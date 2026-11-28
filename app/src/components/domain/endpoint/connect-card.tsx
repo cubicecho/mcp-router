@@ -3,7 +3,7 @@ import { CodeBlock } from '@/components/ui/code';
 import { CopyButton } from '@/components/ui/copy-button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { claudeCodeSnippet, curlSnippet, mcpJsonSnippet, opencodeSnippet } from '@/lib/connect-snippets';
-import { toastCopyError } from '@/lib/toast';
+import { useToasts } from '@/lib/toast';
 
 /** What the snippets carry where the client's API key goes. */
 const API_KEY_PLACEHOLDER = '<YOUR_API_KEY>';
@@ -34,6 +34,7 @@ export function ConnectCard({
   /** Heading rank of the card title: `2` under a page title, `3` inside a dialog. */
   level?: 2 | 3;
 }) {
+  const toasts = useToasts();
   const token = API_KEY_PLACEHOLDER;
 
   const snippets = [
@@ -66,7 +67,7 @@ export function ConnectCard({
                     wrap
                     content={snippet}
                     actionSlot={
-                      <CopyButton variant="ghost" value={snippet} label="Copy snippet" onError={toastCopyError} />
+                      <CopyButton variant="ghost" value={snippet} label="Copy snippet" onError={toasts.copyError} />
                     }
                   />
                 </TabsContent>

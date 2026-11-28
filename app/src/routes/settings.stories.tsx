@@ -122,7 +122,11 @@ export const SavesTheIdleTimeout: Story = {
     await waitFor(() =>
       expect(apiRequest).toHaveBeenCalledWith('UpdateSetting', { set: { idleTimeoutMs: NEW_TIMEOUT_MS } }),
     );
-    await waitFor(() => expect(within(canvasElement.ownerDocument.body).getByText('Idle timeout saved')).toBeVisible());
+    await waitFor(() =>
+      expect(
+        within(canvasElement.ownerDocument.body).getByText('Idle timeout saved. Applies from each server’s next use.'),
+      ).toBeVisible(),
+    );
   },
 };
 
@@ -170,7 +174,9 @@ export const ReloadsTheConfig: Story = {
 
     await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('ReloadConfig', {}));
     await waitFor(() =>
-      expect(within(canvasElement.ownerDocument.body).getByText('Configuration reloaded')).toBeVisible(),
+      expect(
+        within(canvasElement.ownerDocument.body).getByText('Configuration reloaded. Running servers were reconciled.'),
+      ).toBeVisible(),
     );
   },
 };

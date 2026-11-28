@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { toast } from 'sonner';
 import { CardLayout } from '@/components/card-layout';
 import { ConfirmButton } from '@/components/confirm-button';
 import { CreateApiKeyDialog } from '@/components/domain/auth/create-api-key-dialog';
@@ -12,9 +11,9 @@ import { Button } from '@/components/ui/button';
 import { Code } from '@/components/ui/code';
 import { Plus, Trash2 } from '@/components/ui/icons';
 import type { ApiKey } from '@/lib/api';
-import { formatAbsoluteTime, formatRelativeTime } from '@/lib/format';
+import { formatAgo, formatDateTime } from '@/lib/format';
 import { useApiKeys, useRevokeApiKey } from '@/lib/queries';
-import { toastApiError } from '@/lib/toast';
+import { useToasts } from '@/lib/toast';
 
 /** The name the router gives the key it made from the bearer token it was set up with before sign-in. */
 export const IMPORTED_KEY_NAME = 'Imported router token';
@@ -26,9 +25,12 @@ export const IMPORTED_KEY_NAME = 'Imported router token';
  * @returns E.g. "mcpr_a1b2… · created 3d ago", with when it expires for a key that does.
  */
 function keyDescription(key: ApiKey): string {
-  const parts = [key.start ? `${key.start}…` : null, `created ${formatRelativeTime(key.createdAt)}`];
+  const parts = [
+    key.start ? `${key.start}…` : null,
+    `created ${formatAgo(key.createdAt, Date.now(), { style: 'narrow' })}`,
+  ];
   if (key.expiresAt) {
-    parts.push(`expires ${formatAbsoluteTime(key.expiresAt)}`);
+    parts.push(`expires ${formatDateTime(key.expiresAt)}`);
   }
   return parts.filter((part) => part !== null).join(' · ');
 }
@@ -40,7 +42,7 @@ function keyDescription(key: ApiKey): string {
  * @returns E.g. "used 2h ago", or "never used".
  */
 function lastUsed(key: ApiKey): string {
-  return key.lastUsedAt ? `used ${formatRelativeTime(key.lastUsedAt)}` : 'never used';
+  return key.lastUsedAt ? `used ${formatAgo(key.lastUsedAt, Date.now(), { style: 'narrow' })}` : 'never used';
 }
 
 /**
@@ -50,6 +52,7 @@ function lastUsed(key: ApiKey): string {
  * @returns The card.
  */
 export function ApiKeysCard() {
+  const toasts = useToasts();
   const query = useApiKeys();
   const revoke = useRevokeApiKey();
   const [isCreating, setIsCreating] = useState(false);
@@ -92,7 +95,7 @@ export function ApiKeysCard() {
                   meta={
                     <span
                       className="text-foreground/60 text-xs"
-                      title={key.lastUsedAt ? formatAbsoluteTime(key.lastUsedAt) : undefined}
+                      title={key.lastUsedAt ? formatDateTime(key.lastUsedAt) : undefined}
                     >
                       {lastUsed(key)}
                     </span>
@@ -107,8 +110,8 @@ export function ApiKeysCard() {
                       confirmLabel="Revoke key"
                       onConfirm={() =>
                         revoke.mutate(key.id, {
-                          onSuccess: () => toast.success(`Revoked ${key.name}`),
-                          onError: toastApiError,
+                          onSuccess: () => toasts.success(`Revoked ${key.name}`),
+                          onError: toasts.apiError,
                         })
                       }
                       iconSlot={<Trash2 className="text-negative" />}

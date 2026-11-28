@@ -1,4 +1,3 @@
-import { toast } from 'sonner';
 import { SsoSource } from '@/__generated__/graphql';
 import { CardLayout } from '@/components/card-layout';
 import { ConfirmButton } from '@/components/confirm-button';
@@ -9,7 +8,7 @@ import { Code } from '@/components/ui/code';
 import { CopyButton } from '@/components/ui/copy-button';
 import type { SsoSetup } from '@/lib/api';
 import { useSsoSetup, useUnpairSso } from '@/lib/queries';
-import { toastApiError, toastCopyError } from '@/lib/toast';
+import { useToasts } from '@/lib/toast';
 
 /**
  * Says where the provider in use comes from.
@@ -40,6 +39,7 @@ function sourceHint(setup: SsoSetup) {
  * @returns The card.
  */
 export function SignInCard() {
+  const toasts = useToasts();
   const query = useSsoSetup();
   const unpair = useUnpairSso();
   const setup = query.data;
@@ -76,7 +76,7 @@ export function SignInCard() {
                         </>
                       }
                       actionSlot={
-                        <CopyButton value={setup.redirectUri} label="Copy redirect URI" onError={toastCopyError} />
+                        <CopyButton value={setup.redirectUri} label="Copy redirect URI" onError={toasts.copyError} />
                       }
                     />
                   </>
@@ -84,7 +84,7 @@ export function SignInCard() {
               />
               {canConnect && (
                 <PairProviderForm
-                  onPaired={(name) => toast.success(name ? `Connected ${name}` : 'Connected the provider')}
+                  onPaired={(name) => toasts.success(name ? `Connected ${name}` : 'Connected the provider')}
                 />
               )}
             </>
@@ -105,8 +105,8 @@ export function SignInCard() {
             loading={unpair.isPending}
             onConfirm={() =>
               unpair.mutate(undefined, {
-                onSuccess: () => toast.success(`Disconnected ${providerName}`),
-                onError: toastApiError,
+                onSuccess: () => toasts.success(`Disconnected ${providerName}`),
+                onError: toasts.apiError,
               })
             }
             content="Disconnect provider"

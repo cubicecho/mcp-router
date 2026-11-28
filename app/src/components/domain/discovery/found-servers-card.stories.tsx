@@ -66,6 +66,10 @@ export const DismissesAFoundServer: Story = {
       }),
     );
     const body = within(canvasElement.ownerDocument.body);
-    await waitFor(() => expect(body.getByText('Dismissed MCP Skills on nas')).toBeVisible());
+    await waitFor(() =>
+      expect(
+        body.getByText('Dismissed MCP Skills on nas. Offer it again from Settings, on the Network tab.'),
+      ).toBeVisible(),
+    );
   },
 };

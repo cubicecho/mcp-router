@@ -8,7 +8,7 @@ import { CopyButton } from '@/components/ui/copy-button';
 import type { CreatedApiKey } from '@/lib/api';
 import { failureMessage } from '@/lib/failure-message';
 import { useCreateApiKey } from '@/lib/queries';
-import { toastCopyError } from '@/lib/toast';
+import { useToasts } from '@/lib/toast';
 
 const FORM_ID = 'create-api-key-form';
 
@@ -26,6 +26,7 @@ export interface CreateApiKeyDialogProps {
  * @returns The dialog.
  */
 export function CreateApiKeyDialog({ open, onOpenChange }: CreateApiKeyDialogProps) {
+  const toasts = useToasts();
   const create = useCreateApiKey();
   const [created, setCreated] = useState<CreatedApiKey | null>(null);
   const form = useAppForm({
@@ -63,7 +64,7 @@ export function CreateApiKeyDialog({ open, onOpenChange }: CreateApiKeyDialogPro
               title="API key"
               content={created.key}
               actionSlot={
-                <CopyButton variant="ghost" value={created.key} label="Copy API key" onError={toastCopyError} />
+                <CopyButton variant="ghost" value={created.key} label="Copy API key" onError={toasts.copyError} />
               }
             />
             <Alert

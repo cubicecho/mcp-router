@@ -1,5 +1,4 @@
 import { TRANSPORT_STDIO, type WorkspaceMember } from '@mcp-router/shared';
-import { toast } from 'sonner';
 import { CardLayout } from '@/components/card-layout';
 import { ServerStateBadge } from '@/components/domain/server/state-badge';
 import { EmptyState } from '@/components/empty-state';
@@ -9,7 +8,7 @@ import { Switch } from '@/components/ui/switch';
 import { type WorkspaceMemberView, type WorkspaceView, workspaceSaveOf } from '@/lib/api';
 import { useSaveWorkspace, useServers } from '@/lib/queries';
 import { serverLabel } from '@/lib/server-name';
-import { toastApiError } from '@/lib/toast';
+import { useToasts } from '@/lib/toast';
 
 /**
  * Names the overrides a member carries, for the hint badges.
@@ -41,6 +40,7 @@ function overrideLabels(member: WorkspaceMember): string[] {
  * @returns The card.
  */
 export function MembersCard({ workspace }: { workspace: WorkspaceView }) {
+  const toasts = useToasts();
   const { data: servers } = useServers();
   const update = useSaveWorkspace();
 
@@ -54,8 +54,8 @@ export function MembersCard({ workspace }: { workspace: WorkspaceView }) {
       [name]: { ...member, enabled: on },
     };
     update.mutate(workspaceSaveOf({ ...workspace, members }), {
-      onSuccess: () => toast.success(`${on ? 'Enabled' : 'Disabled'} ${name} in ${workspace.name}`),
-      onError: toastApiError,
+      onSuccess: () => toasts.success(`${on ? 'Enabled' : 'Disabled'} ${name} in ${workspace.name}`),
+      onError: toasts.apiError,
     });
   };
 

@@ -1,7 +1,6 @@
 import { slugify, TRANSPORT_STDIO, TRANSPORT_STREAMABLE_HTTP, type WorkspaceMember } from '@mcp-router/shared';
 import { useStore } from '@tanstack/react-form';
 import { type ReactElement, useMemo, useState } from 'react';
-import { toast } from 'sonner';
 import { InputField, SwitchField, TextareaField, useAppForm } from '@/components/app-form';
 import { DialogLayout } from '@/components/dialog-layout';
 import { ConnectCard } from '@/components/domain/endpoint/connect-card';
@@ -23,7 +22,7 @@ import { argsFromLines } from '@/lib/arg-lines';
 import { endpointPath, endpointUrl } from '@/lib/endpoint';
 import { useSaveWorkspace, useServers } from '@/lib/queries';
 import { serverLabel } from '@/lib/server-name';
-import { toastApiError } from '@/lib/toast';
+import { useToasts } from '@/lib/toast';
 
 /**
  * One server's membership while editing: whether it is in the workspace, and its
@@ -164,6 +163,7 @@ interface WorkspaceDialogProps {
  * The URL slug follows the name, so renaming a workspace moves its endpoint.
  */
 export function WorkspaceDialog({ open, onOpenChange, workspace, onSaved }: WorkspaceDialogProps) {
+  const toasts = useToasts();
   const isEdit = workspace !== undefined;
   // Undefined until the installed servers are known. The member list is drawn from them and rebuilt from
   // them on save, so until then there is nothing to choose from and nothing safe to send.
@@ -196,11 +196,11 @@ export function WorkspaceDialog({ open, onOpenChange, workspace, onSaved }: Work
       };
       try {
         const saved = await save.mutateAsync(input);
-        toast.success(isEdit ? `Saved workspace ${saved.name}` : `Created workspace ${saved.name}`);
+        toasts.success(isEdit ? `Saved workspace ${saved.name}` : `Created workspace ${saved.name}`);
         onSaved?.(saved);
         onOpenChange(false);
       } catch (error) {
-        toastApiError(error);
+        toasts.apiError(error);
       }
     },
   });
