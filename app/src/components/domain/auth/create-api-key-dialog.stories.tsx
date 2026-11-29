@@ -23,9 +23,13 @@ export const CreatesAKeyAndShowsItOnce: Story = {
     const dialog = within(await body.findByRole('dialog', { name: 'Create API key' }));
     await expect(dialog.getByRole('textbox', { name: 'Name' })).toHaveFocus();
     await userEvent.type(dialog.getByRole('textbox', { name: 'Name' }), '  Claude Code ');
+    // Never expires unless a lifetime is chosen.
+    await expect(dialog.getByRole('combobox', { name: 'Expires' })).toHaveTextContent('Never');
     await userEvent.click(dialog.getByRole('button', { name: 'Create API key' }));
 
-    await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('CreateApiKey', { name: 'Claude Code' }));
+    await waitFor(() =>
+      expect(apiRequest).toHaveBeenCalledWith('CreateApiKey', { name: 'Claude Code', expiresInDays: null }),
+    );
     const ready = within(await body.findByRole('dialog', { name: 'Claude Code is ready' }));
     await expect(ready.getByText(SECRET)).toBeVisible();
     await expect(ready.getByText(/It is not shown again/)).toBeVisible();
@@ -34,6 +38,22 @@ export const CreatesAKeyAndShowsItOnce: Story = {
 
     await userEvent.click(ready.getByRole('button', { name: 'Done' }));
     await expect(args.onOpenChange).toHaveBeenCalledWith(false);
+  },
+};
+
+export const ExpiresAfterTheChosenDays: Story = {
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body);
+    const dialog = within(await body.findByRole('dialog', { name: 'Create API key' }));
+    await userEvent.type(dialog.getByRole('textbox', { name: 'Name' }), 'ci');
+    await userEvent.click(dialog.getByRole('combobox', { name: 'Expires' }));
+    await userEvent.click(await body.findByRole('option', { name: 'In 90 days' }));
+    await waitFor(() => expect(body.queryByRole('option')).not.toBeInTheDocument());
+    await userEvent.click(dialog.getByRole('button', { name: 'Create API key' }));
+
+    await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('CreateApiKey', { name: 'ci', expiresInDays: 90 }));
+    // The mocked answer names the key Claude Code, whatever was asked.
+    await expect(await body.findByRole('dialog', { name: 'Claude Code is ready' })).toBeVisible();
   },
 };
 

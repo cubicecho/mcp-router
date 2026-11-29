@@ -82,6 +82,24 @@ export const WithoutAStatusLine: Story = {
   },
 };
 
+export const NamesWhoIsSignedInOnAWideScreen: Story = {
+  args: { account: 'Ada Lovelace' },
+  globals: { viewport: { value: 'desktop' } },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText('Signed in as Ada Lovelace')).toBeVisible();
+  },
+};
+
+export const LeavesTheAccountOutOfTheNarrowBar: Story = {
+  args: { account: 'Ada Lovelace' },
+  globals: { viewport: { value: 'mobile1' } },
+  play: async ({ canvasElement }) => {
+    // Only the sidebar draws it, and the sidebar is hidden here.
+    await expect(within(canvasElement).getByText('Signed in as Ada Lovelace')).not.toBeVisible();
+    await expect(canvasElement.ownerDocument.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
+  },
+};
+
 export const PlacesAnActionBesideTheThemePicker: Story = {
   args: {
     actionSlot: <Button variant="ghost" size="icon-sm" aria-label="Lock" onClick={onLock} iconSlot={<Lock />} />,

@@ -7,7 +7,7 @@ import { Layers, Library, LogOut, Server, Settings } from '@/components/ui/icons
 import { useThemePreference } from '@/components/ui/theme-preference';
 import { ToastProvider } from '@/components/ui/toast';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { useRouterStatus, useSignOut } from '@/lib/queries';
+import { useMe, useRouterStatus, useSignOut } from '@/lib/queries';
 import { useHasSession } from '@/lib/session';
 
 /** The root route: the app frame around every signed-in page, or the sign-in pages on their own. */
@@ -80,7 +80,8 @@ function RootComponent() {
 }
 
 /**
- * The signed-in app: the layout with its navigation, the running-servers status, the sign-out button and the page.
+ * The signed-in app: the layout with its navigation, the running-servers status, who is signed in, the sign-out button
+ * and the page.
  *
  * @returns The frame around the matched route.
  */
@@ -88,6 +89,8 @@ function AppFrame() {
   const pathname = useLocation({ select: (location) => location.pathname });
   const { data } = useRouterStatus();
   const signOut = useSignOut();
+  const me = useMe();
+  const account = me.data ? me.data.name || me.data.email : undefined;
   const status = data ? `${data.runningCount}/${data.serverCount} servers running` : undefined;
   // Servers owns "/" and the detail pages under /servers; every other place owns the paths under it.
   const isActive = (to: string) =>
@@ -107,12 +110,13 @@ function AppFrame() {
         <BarLink key={to} to={to} label={label} iconSlot={<Icon />} active={isActive(to)} />
       ))}
       status={status}
+      account={account}
       actionSlot={
         <Button
           variant="ghost"
           size="icon-sm"
           aria-label="Sign out"
-          hint="Sign out"
+          hint={account ? `Sign out ${account}` : 'Sign out'}
           loading={signOut.isPending}
           onClick={() => signOut.mutate()}
           iconSlot={<LogOut />}

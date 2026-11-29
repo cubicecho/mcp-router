@@ -7,6 +7,12 @@ import { useSyncExternalStore } from 'react';
 /** The `localStorage` key the session token is kept under. */
 export const SESSION_STORAGE_KEY = 'mcp-router.session';
 
+/**
+ * The `sessionStorage` key set when the user signed out, so a trusted network's sign-in page waits for them rather
+ * than signing them straight back in. Per tab: a new tab, or the next sign-in, clears it.
+ */
+export const SIGNED_OUT_STORAGE_KEY = 'mcp-router.signed-out';
+
 /** A subscriber to the session. */
 type Listener = () => void;
 
@@ -39,17 +45,56 @@ export function sessionToken(): string | null {
  */
 export function keepSession(token: string): void {
   window.localStorage.setItem(SESSION_STORAGE_KEY, token);
+  try {
+    window.sessionStorage.removeItem(SIGNED_OUT_STORAGE_KEY);
+  } catch {
+    // Nothing kept, so nothing to clear.
+  }
   emit();
 }
 
-/** Forgets the session token, signing the UI out. */
-export function forgetSession(): void {
+/** How the session was dropped. */
+export interface ForgetSessionOptions {
+  /**
+   * The user signed out, rather than the server refusing the session: remembered for this tab, see
+   * {@link hasSignedOut}.
+   * @defaultValue false
+   */
+  signedOut?: boolean;
+}
+
+/**
+ * Forgets the session token, signing the UI out.
+ *
+ * @param [options] - Whether the user asked to sign out.
+ */
+export function forgetSession({ signedOut = false }: ForgetSessionOptions = {}): void {
   try {
     window.localStorage.removeItem(SESSION_STORAGE_KEY);
   } catch {
     // Nothing kept, so nothing to forget.
   }
+  if (signedOut) {
+    try {
+      window.sessionStorage.setItem(SIGNED_OUT_STORAGE_KEY, 'true');
+    } catch {
+      // Without storage the sign-in page cannot tell, and a trusted network signs the user back in.
+    }
+  }
   emit();
+}
+
+/**
+ * Tells whether the user signed out in this tab, since they last signed in.
+ *
+ * @returns True after a sign-out the user asked for; false otherwise, or when storage is unavailable.
+ */
+export function hasSignedOut(): boolean {
+  try {
+    return window.sessionStorage.getItem(SIGNED_OUT_STORAGE_KEY) !== null;
+  } catch {
+    return false;
+  }
 }
 
 /**
