@@ -172,8 +172,11 @@ describe('api client', () => {
     };
     fetchMock.mockResolvedValue(jsonResponse(200, { data: { createApiKey: { apiKey, key: 'mcpr_secret' } } }));
 
-    await expect(createApiKey('ci')).resolves.toEqual({ apiKey, key: 'mcpr_secret' });
-    expect(sentBody(fetchMock)).toMatchObject({ operationName: 'CreateApiKey', variables: { name: 'ci' } });
+    await expect(createApiKey({ name: 'ci', expiresInDays: 30 })).resolves.toEqual({ apiKey, key: 'mcpr_secret' });
+    expect(sentBody(fetchMock)).toMatchObject({
+      operationName: 'CreateApiKey',
+      variables: { name: 'ci', expiresInDays: 30 },
+    });
   });
 
   it('reads the first GraphQL error into a typed error, with its code and detail', async () => {

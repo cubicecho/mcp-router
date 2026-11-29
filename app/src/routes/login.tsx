@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CenteredCardLayout } from '@/components/centered-card-layout';
 import { PairProviderForm } from '@/components/domain/auth/pair-provider-form';
 import { LoadError } from '@/components/load-state';
@@ -11,6 +11,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { failureMessage } from '@/lib/failure-message';
 import { safeNextPath } from '@/lib/next-path';
 import { useAuthConfig, useSignInOnTrustedNetwork } from '@/lib/queries';
+import { hasSignedOut } from '@/lib/session';
 
 /** What the sign-in page is opened with. */
 interface LoginSearch {
@@ -44,13 +45,17 @@ function LoginPage() {
   const trusted = useSignInOnTrustedNetwork();
   const isTrusted = config.data?.authConfig.trustedNetwork === true;
   const open = () => navigate({ href: next ?? '/', replace: true });
+  const signInOnTrustedNetwork = () => trusted.mutate(undefined, { onSuccess: open });
+  // Read once: a sign-out in this tab means the user left on purpose, so the page waits for them.
+  const [isWaiting] = useState(hasSignedOut);
+  const isAutomatic = isTrusted && isWaiting === false;
 
   // Once: on a trusted network, opening the UI is signing in. Strict mode runs effects twice.
   const hasStarted = useRef(false);
   useEffect(() => {
-    if (isTrusted && hasStarted.current === false) {
+    if (isAutomatic && hasStarted.current === false) {
       hasStarted.current = true;
-      trusted.mutate(undefined, { onSuccess: open });
+      signInOnTrustedNetwork();
     }
   });
 
@@ -72,31 +77,26 @@ function LoginPage() {
       iconSlot={<KeyRound />}
       title="Sign in to MCP Router"
       description={
-        isTrusted
+        isAutomatic
           ? 'This router is on a trusted network, so opening it signs you in.'
-          : sso === null && canPair
-            ? 'No sign-in provider is set up yet. Connect one to sign in with it.'
-            : undefined
+          : isTrusted
+            ? 'You signed out. This router is on a trusted network, so signing in needs no password.'
+            : sso === null && canPair
+              ? 'No sign-in provider is set up yet. Connect one to sign in with it.'
+              : undefined
       }
       loading={config.isPending}
       contentClassName="flex flex-col gap-4"
       contentSlot={
         <>
           {error !== undefined && <Alert variant="destructive" description={SIGN_IN_FAILED} />}
-          {isTrusted && trusted.isError === false && <Spinner label="Signing in" />}
+          {isAutomatic && trusted.isError === false && <Spinner label="Signing in" />}
           {trusted.isError && (
             <Alert
               variant="destructive"
               title="Couldn't sign in"
               description={failureMessage(trusted.error)}
-              actionSlot={
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => trusted.mutate(undefined, { onSuccess: open })}
-                  content="Try again"
-                />
-              }
+              actionSlot={<Button variant="outline" size="sm" onClick={signInOnTrustedNetwork} content="Try again" />}
             />
           )}
           {isTrusted === false && sso === null && canPair && <PairProviderForm />}
@@ -115,11 +115,16 @@ function LoginPage() {
         </>
       }
       footerActionsSlot={
-        sso !== null &&
-        isTrusted === false && (
-          // A full-page navigation to the server, not a fetch: the provider's pages follow.
-          <Button linkSlot={<a href={sso.signInUrl} />} content={`Sign in with ${sso.name}`} />
-        )
+        isTrusted && isWaiting
+          ? // After a failure the alert's Try again takes over.
+            trusted.isError === false && (
+              <Button onClick={signInOnTrustedNetwork} loading={trusted.isPending} content="Sign in" />
+            )
+          : sso !== null &&
+            isTrusted === false && (
+              // A full-page navigation to the server, not a fetch: the provider's pages follow.
+              <Button linkSlot={<a href={sso.signInUrl} />} content={`Sign in with ${sso.name}`} />
+            )
       }
     />
   );

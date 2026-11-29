@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { InputField, useAppForm } from '@/components/app-form';
+import { InputField, SelectField, type SelectOption, useAppForm } from '@/components/app-form';
 import { DialogLayout } from '@/components/dialog-layout';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -12,6 +12,18 @@ import { useToasts } from '@/lib/toast';
 
 const FORM_ID = 'create-api-key-form';
 
+/** The select's value for a key that never expires. */
+const NEVER = 'never';
+
+/** How long a new key may last, in days; the value is what `expiresInDays` is sent as. */
+const EXPIRY_OPTIONS: readonly SelectOption[] = [
+  { value: NEVER, label: 'Never' },
+  { value: '7', label: 'In 7 days' },
+  { value: '30', label: 'In 30 days' },
+  { value: '90', label: 'In 90 days' },
+  { value: '365', label: 'In a year' },
+];
+
 /** What the create-API-key dialog is given. */
 export interface CreateApiKeyDialogProps {
   open: boolean;
@@ -19,7 +31,7 @@ export interface CreateApiKeyDialogProps {
 }
 
 /**
- * Makes an API key: asks for its name, then shows the secret once, with a copy button and how a client sends it.
+ * Makes an API key: asks for its name and when it expires, then shows the secret once, with a copy button and how a client sends it.
  *
  * @param props.open - Whether the dialog is open.
  * @param props.onOpenChange - Called with false when it closes; closing forgets the secret.
@@ -30,10 +42,11 @@ export function CreateApiKeyDialog({ open, onOpenChange }: CreateApiKeyDialogPro
   const create = useCreateApiKey();
   const [created, setCreated] = useState<CreatedApiKey | null>(null);
   const form = useAppForm({
-    defaultValues: { name: '' },
+    defaultValues: { name: '', expires: NEVER },
     onSubmit: async ({ value }) => {
+      const expiresInDays = value.expires === NEVER ? null : Number(value.expires);
       try {
-        setCreated(await create.mutateAsync(value.name.trim()));
+        setCreated(await create.mutateAsync({ name: value.name.trim(), expiresInDays }));
       } catch {
         // Said in the dialog, from the mutation's error.
       }
@@ -109,6 +122,13 @@ export function CreateApiKeyDialog({ open, onOpenChange }: CreateApiKeyDialogPro
             placeholder="Claude Code on my laptop"
             description="What uses the key, so you know which to revoke."
             validators={{ onChange: ({ value }) => (value.trim() === '' ? 'Name the key.' : undefined) }}
+          />
+          <SelectField
+            form={form}
+            name="expires"
+            label="Expires"
+            options={EXPIRY_OPTIONS}
+            description="After this the key stops working, and a client holding it needs a new one."
           />
           {create.isError && (
             <Alert

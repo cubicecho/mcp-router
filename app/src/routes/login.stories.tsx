@@ -1,7 +1,7 @@
 import { ErrorCode, HttpStatus } from '@mcp-router/shared';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
-import { forgetSession, sessionToken } from '@/lib/session';
+import { forgetSession, hasSignedOut, sessionToken } from '@/lib/session';
 import { appRoutes, authConfig, ssoSetup } from '@/storybook/fixtures';
 import { apiError, apiRequest, pending } from '@/storybook/mock-api';
 
@@ -43,6 +43,28 @@ export const SignsInOnATrustedNetwork: Story = {
     await expect(await canvas.findByRole('navigation', { name: 'Main' })).toBeVisible();
     await expect(sessionToken()).toBe('local-session');
     await expect(apiRequest).toHaveBeenCalledWith('SignInOnTrustedNetwork', {});
+  },
+};
+
+export const WaitsAfterASignOutOnATrustedNetwork: Story = {
+  parameters: {
+    api: { ...appRoutes(), AuthConfig: authConfig({ trustedNetwork: true }), SignInOnTrustedNetwork: TRUSTED_SESSION },
+  },
+  beforeEach: () => {
+    forgetSession({ signedOut: true });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    // Signing out is not undone by the page: it waits for the user.
+    await expect(await canvas.findByText(/^You signed out\./)).toBeVisible();
+    await expect(canvas.queryByRole('status', { name: 'Signing in' })).not.toBeInTheDocument();
+    await expect(apiRequest).not.toHaveBeenCalledWith('SignInOnTrustedNetwork', expect.anything());
+
+    await userEvent.click(canvas.getByRole('button', { name: 'Sign in' }));
+    await expect(await canvas.findByRole('navigation', { name: 'Main' })).toBeVisible();
+    await expect(sessionToken()).toBe('local-session');
+    // Signing in again ends the wait: the next sign-out starts it over.
+    await expect(hasSignedOut()).toBe(false);
   },
 };
 

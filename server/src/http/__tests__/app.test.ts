@@ -311,8 +311,9 @@ describe('the built web UI', () => {
     delete process.env.MCP_ROUTER_TOKEN;
     database = await createTestDb();
     dataDir = await mkdtemp(path.join(tmpdir(), 'mcp-router-spa-'));
-    const appDist = path.join(dataDir, 'dist');
-    await mkdir(appDist);
+    // Under a dot-folder, as in a checkout under .claude/: the fallback must not refuse it as a dotfile.
+    const appDist = path.join(dataDir, '.checkout', 'dist');
+    await mkdir(appDist, { recursive: true });
     await writeFile(path.join(appDist, 'index.html'), '<!doctype html><title>MCP Router</title>');
     const store = await createTestStore(database, dataDir);
     manager = new GatewayManager(() => store.getSettings());

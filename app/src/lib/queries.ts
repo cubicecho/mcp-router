@@ -37,6 +37,7 @@ export const queryKeys = {
   discovery: ['discovery'] as const,
   auth: ['auth'] as const,
   authConfig: ['auth', 'config'] as const,
+  me: ['auth', 'me'] as const,
   ssoSetup: ['auth', 'sso'] as const,
   apiKeys: ['api-keys'] as const,
 };
@@ -558,10 +559,19 @@ export function useSignOut() {
   return useMutation({
     mutationFn: () => api.signOut(),
     onSettled: () => {
-      forgetSession();
+      forgetSession({ signedOut: true });
       queryClient.clear();
     },
   });
+}
+
+/**
+ * Reads who the UI is signed in as.
+ *
+ * @returns The query; `data` is the signed-in user.
+ */
+export function useMe() {
+  return useQuery({ queryKey: queryKeys.me, queryFn: api.getMe });
 }
 
 /**
@@ -611,12 +621,13 @@ export function useApiKeys() {
 /**
  * Makes an API key.
  *
- * @returns The mutation; takes the key's name, yields the key with its secret, and invalidates the key list.
+ * @returns The mutation; takes the key's name and lifetime, yields the key with its secret, and invalidates the key
+ * list.
  */
 export function useCreateApiKey() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: (name: string) => api.createApiKey(name),
+    mutationFn: (input: api.CreateApiKeyInput) => api.createApiKey(input),
     onSuccess: () => invalidate(queryKeys.apiKeys),
   });
 }

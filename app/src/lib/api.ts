@@ -31,6 +31,7 @@ import type {
   McpResourceListingFieldsFragment,
   McpToolFieldsFragment,
   McpToolResultFieldsFragment,
+  MeQuery,
   ReloadConfigMutation,
   RouterStatusFieldsFragment,
   SaveWorkspaceInput,
@@ -1354,6 +1355,29 @@ export async function verifyOneTimeToken(token: string): Promise<string> {
   return (await request(VerifyOneTimeTokenMutationDocument, { token })).verifyOneTimeToken.token;
 }
 
+const MeQueryDocument = graphql(`
+  query Me {
+    me {
+      id
+      name
+      email
+      role
+    }
+  }
+`);
+
+/** Who the UI is signed in as. */
+export type Viewer = MeQuery['me'];
+
+/**
+ * Reads who the UI is signed in as.
+ *
+ * @returns The signed-in user.
+ */
+export async function getMe(): Promise<Viewer> {
+  return (await request(MeQueryDocument, {})).me;
+}
+
 const SignOutMutationDocument = graphql(`
   mutation SignOut {
     signOut {
@@ -1441,8 +1465,8 @@ export async function listApiKeys(): Promise<ApiKey[]> {
 }
 
 const CreateApiKeyMutationDocument = graphql(`
-  mutation CreateApiKey($name: String!) {
-    createApiKey(name: $name) {
+  mutation CreateApiKey($name: String!, $expiresInDays: Int) {
+    createApiKey(name: $name, expiresInDays: $expiresInDays) {
       apiKey {
         ...ApiKeyFields
       }
@@ -1451,14 +1475,22 @@ const CreateApiKeyMutationDocument = graphql(`
   }
 `);
 
+/** What a new API key is made with. */
+export interface CreateApiKeyInput {
+  /** What the key is called, trimmed. */
+  name: string;
+  /** Days until it stops working; null or left out, it never expires. */
+  expiresInDays?: number | null;
+}
+
 /**
  * Makes an API key.
  *
- * @param name - What the key is called, trimmed.
+ * @param input - Its name, and how many days it lasts.
  * @returns The key, with its secret.
  */
-export async function createApiKey(name: string): Promise<CreatedApiKey> {
-  return (await request(CreateApiKeyMutationDocument, { name })).createApiKey;
+export async function createApiKey({ name, expiresInDays = null }: CreateApiKeyInput): Promise<CreatedApiKey> {
+  return (await request(CreateApiKeyMutationDocument, { name, expiresInDays })).createApiKey;
 }
 
 const RevokeApiKeyMutationDocument = graphql(`

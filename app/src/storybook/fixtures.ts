@@ -17,6 +17,7 @@ import {
   ServerRuntimeState,
   type ServersQuery,
   SsoSource,
+  UsersRoleEnum,
   type WorkspaceFieldsFragment,
   type WorkspaceMemberFieldsFragment,
   type WorkspaceQuery,
@@ -41,6 +42,7 @@ import type {
   SavedSettings,
   SsoSetup,
   ToolCallResult,
+  Viewer,
   WorkspaceView,
 } from '@/lib/api';
 import type { ApiRoutes } from './mock-api.ts';
@@ -356,6 +358,22 @@ export function apiKey(overrides: Partial<ApiKey> = {}): ApiKey {
     createdAt: '2026-11-01T09:00:00.000Z',
     lastUsedAt: '2026-11-26T15:30:00.000Z',
     expiresAt: null,
+    ...overrides,
+  };
+}
+
+/**
+ * Builds the signed-in user.
+ *
+ * @param [overrides] - Any part of the user to replace.
+ * @returns An admin who signed in through the provider.
+ */
+export function viewer(overrides: Partial<Viewer> = {}): Viewer {
+  return {
+    id: '00000000-0000-4000-8000-0000000000c1',
+    name: 'Ada Lovelace',
+    email: 'ada@example.test',
+    role: UsersRoleEnum.Admin,
     ...overrides,
   };
 }
@@ -700,6 +718,7 @@ export function appRoutes(): ApiRoutes {
     AuthConfig: authConfig(),
     SsoSetup: { ssoSetup: ssoSetup() },
     ApiKeys: { apiKeys: [apiKey()] },
+    Me: { me: viewer() },
     SignOut: { signOut: { success: true } },
     ...serverCapabilityAnswers(),
     ...workspaceCapabilityAnswers(),

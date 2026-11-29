@@ -27,6 +27,8 @@ interface AppLayoutProps {
   barNavSlot: SlotNode;
   /** One line about the app's state, under the navigation. */
   status?: string;
+  /** Who is signed in, drawn at the foot of the sidebar; the narrow-screen bar has no room for it. */
+  account?: string;
   /** Actions that sit beside the theme picker. */
   actionSlot?: SlotNode;
   contentSlot: SlotNode;
@@ -39,6 +41,7 @@ interface AppLayoutProps {
  * @param [props.sidebarFooterNavSlot] - Places drawn at the foot of the sidebar, over the status — Settings.
  * @param props.barNavSlot - The same places as bar items, shown on narrow screens.
  * @param [props.status] - One line about the app's state, under the navigation.
+ * @param [props.account] - Who is signed in, at the foot of the sidebar.
  * @param [props.actionSlot] - Actions that sit beside the theme picker.
  * @param props.contentSlot - The page, which scrolls inside the frame.
  * @returns The frame.
@@ -51,6 +54,7 @@ export function AppLayout({
   sidebarFooterNavSlot,
   barNavSlot,
   status,
+  account,
   actionSlot,
   contentSlot,
 }: AppLayoutProps) {
@@ -71,6 +75,7 @@ export function AppLayout({
             <div className="flex flex-col gap-2">
               {sidebarFooterNavSlot}
               {status && <span className="text-foreground/60 text-xs">{status}</span>}
+              {account && <span className="truncate text-foreground/60 text-xs">Signed in as {account}</span>}
               <div className="flex items-center gap-1">
                 <div className="min-w-0 flex-1">
                   <ThemePicker variant="compact" />
