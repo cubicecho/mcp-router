@@ -149,7 +149,8 @@ export function createApp(deps: AppDeps): express.Express {
     app.use((req, res, next) => {
       const isBackendPath = BACKEND_PATH_PREFIXES.some((prefix) => isUnder(req.path, prefix));
       if (req.method === 'GET' && isBackendPath === false) {
-        res.sendFile(path.join(appDist, 'index.html'));
+        // From `root`, so a dot-folder above the build (a checkout under .claude/, say) is not refused as a dotfile.
+        res.sendFile('index.html', { root: appDist });
         return;
       }
       next();
