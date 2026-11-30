@@ -298,7 +298,9 @@ typed-in client forgets the tokens and registered client.
 ## How the `@cubicecho/agent-*` packages are used
 
 Reviewed 2026-09-06, re-reviewed 2026-09-08 against `agent-core@2.2.4` and
-`agent-mcp-pool@2.5.0`; pool taken to `3.1.0` on 2026-09-13.
+`agent-mcp-pool@2.5.0`; pool taken to `3.1.0` on 2026-09-13 and to `4.0.1` on
+2026-11-30. Both 4.x changes are to session hooks and `contextBlocks`, which the
+router does not call.
 
 **`@cubicecho/agent-core` — wrong layer, still closed.** It is the
 endpoint-agnostic half of an OpenAI-compatible agent loop: capability
