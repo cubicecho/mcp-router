@@ -127,7 +127,7 @@ They serve one permissioned schema (`server/src/graphql/build-schema.ts`) throug
 then as a key (an imported token has no prefix). Two different keys in one request are BAD_USER_INPUT.
 
 - **Schema:** drizzle-graphql `buildSchema` over `server/src/db/schema.ts` (create/update/delete
-  prefixes, singular type names, `complexity: true`, page sizes from `OPERATION_LIMIT_DEFAULTS`),
+  prefixes, singular type names, `complexity: true`, page sizes from server-kit's `OPERATION_LIMIT_DEFAULTS`),
   plus hand-written fields for what no table holds, and better-auth's endpoints (`auth/endpoints.ts`). `servers.oauth`,
   `settings.authToken` and `settings.authEnabled` are never readable, and better-auth's tables are not served. `features.nestedWrites` is off: a workspace's members can't be replaced through a nested
   update (the NOT NULL `workspace_id` leaves only `create`/`connect`), so `saveWorkspace` does it.
@@ -157,7 +157,7 @@ then as a key (an imported token has no prefix). Two different keys in one reque
   { description, messages }`, the open-ended parts as JSON; a tool that reports its own failure answers
   `isError: true`, a server that fails is UPSTREAM_FAILED. Each is recorded to the activity log under
   via `ui` (`gateway/ui-calls.ts`). They are not in `ADMIN_TOOLS`: an agent calls a server's tools on `/mcp`.
-- **Bounds:** depth, aliases and cost per operation (`OPERATION_LIMIT_DEFAULTS`, refused as
+- **Bounds:** depth, aliases and cost per operation (server-kit's `OPERATION_LIMIT_DEFAULTS`, refused as
   `QUERY_TOO_COMPLEX`); a `limit` over `maxPageSize` is drizzle-graphql's `DRIZZLE_LIMIT_EXCEEDED`.
   `/admin/mcp` offers the tools in `ADMIN_TOOLS` (`graphql/admin-mcp.ts`), bounded by server-kit's `MCP_DEFAULTS`.
 - **Errors:** `GraphQLError` with `extensions.code` from the shared `ErrorCode` (the envelope's codes,

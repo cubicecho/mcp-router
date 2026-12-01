@@ -1,4 +1,4 @@
-import { graphqlLogger, REQUEST_ID } from '@cubicecho/server-kit/graphql';
+import { graphqlLogger, REQUEST_ID, useOperationLimits } from '@cubicecho/server-kit/graphql';
 import { ErrorCode } from '@mcp-router/shared';
 import type { Request } from 'express';
 import type { GraphQLSchema } from 'graphql';
@@ -7,7 +7,6 @@ import { ConflictingKeysError } from '../auth/caller.ts';
 import { isProduction } from '../config/env.ts';
 import type { Context, ContextFactory } from '../core/context.ts';
 import { codedError } from '../core/errors.ts';
-import { operationLimitsPlugin } from './operation-limits.ts';
 
 /** The path /graphql is served at. */
 export const GRAPHQL_PATH = '/graphql';
@@ -33,7 +32,7 @@ export function createGraphQLHandler(schema: GraphQLSchema, contextFor: ContextF
     // Masked errors are logged here with their real cause. Variables never are.
     logging: graphqlLogger,
     requestId: REQUEST_ID,
-    plugins: [operationLimitsPlugin()],
+    plugins: [useOperationLimits()],
     context: async ({ request, req }) => {
       try {
         // Express's view of the client, which honours TRUST_PROXY.

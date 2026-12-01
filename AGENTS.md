@@ -25,7 +25,7 @@ Monorepo (npm workspaces): `shared/` (zod schemas + types — the contract),
 | `core/` | what every other folder reads: defaults, errors and error codes, version |
 | `config/` | env flags and the config store (cached over the config tables; first-boot import of old config files) |
 | `db/` | the Drizzle tables, the node-postgres client (`requiresSsl` for remote hosts), `waitForDatabase` |
-| `http/` | the Express app (`createApp`), the JSON error middleware, server timeouts, graceful shutdown |
+| `http/` | the Express app (`createApp`), the JSON error middleware, server timeouts |
 | `auth/` | better-auth sign-in, API keys, the caller, the credential and origin guards |
 | `sso/` | pairing an OIDC provider from a setup URL |
 | `gateway/` | downstream MCP connections, the `/mcp*` endpoints, sessions, activity log, the UI's try-it calls, reconciling to the config |

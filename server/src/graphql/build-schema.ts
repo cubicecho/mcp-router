@@ -1,10 +1,10 @@
+import { OPERATION_LIMIT_DEFAULTS } from '@cubicecho/server-kit/graphql';
 import { ErrorCode } from '@mcp-router/shared';
 import { buildSchema, type SchemaFeatures } from '@vantreeseba/drizzle-graphql';
 import { applyPermissions } from '@vantreeseba/graphql-casl';
 import { GraphQLObjectType, GraphQLSchema } from 'graphql';
 import { applyBetterAuthExtension } from '../auth/endpoints.ts';
 import { authMutations, authQueries } from '../auth/resolvers.ts';
-import { OPERATION_LIMIT_DEFAULTS } from '../core/defaults.ts';
 import { codedError } from '../core/errors.ts';
 import type { DB } from '../db/client.ts';
 import { ssoMutations, ssoQueries } from '../sso/resolvers.ts';

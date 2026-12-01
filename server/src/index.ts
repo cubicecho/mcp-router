@@ -1,4 +1,5 @@
 import { createAdvertiser } from '@cubicecho/mcp-discovery/mdns';
+import { stopOnSignals } from '@cubicecho/server-kit/http';
 import { TRANSPORT_STREAMABLE_HTTP } from '@mcp-router/shared';
 import { endLocalAdmin } from './auth/admin.ts';
 import { createAuthHost } from './auth/auth-host.ts';
@@ -24,7 +25,6 @@ import { createLanServers } from './discovery/lan-servers.ts';
 import { GatewayManager } from './gateway/manager.ts';
 import { reconcileOnChange } from './gateway/reconcile.ts';
 import { createApp } from './http/app.ts';
-import { stopOnSignals } from './http/shutdown.ts';
 import { tuneInbound } from './http/tuning.ts';
 import { OAuthService } from './oauth/service.ts';
 

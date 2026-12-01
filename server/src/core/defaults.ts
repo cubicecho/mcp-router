@@ -15,13 +15,6 @@ export interface HttpSettings {
   outboundKeepAliveTimeoutMs: number;
   /** Largest JSON body /graphql, /admin/mcp and /mcp accept, as `express.json` reads it. */
   bodyLimit: string;
-  /** How long in-flight requests get to finish after a stop signal, in seconds. Open streams are cut after it. */
-  drainSeconds: number;
-  /**
-   * How long the whole shutdown may take before the process exits anyway, in seconds. Under the 10 s Docker waits
-   * before SIGKILL.
-   */
-  shutdownDeadlineSeconds: number;
 }
 
 /** The fixed HTTP settings this build ships with. */
@@ -29,8 +22,6 @@ export const HTTP_DEFAULTS: Readonly<HttpSettings> = Object.freeze({
   keepAliveTimeoutMs: 75_000,
   outboundKeepAliveTimeoutMs: 30_000,
   bodyLimit: '4mb',
-  drainSeconds: 5,
-  shutdownDeadlineSeconds: 8,
 });
 
 /** Settings for the sign-in throttle. */
@@ -197,30 +188,4 @@ export const OAUTH_DEFAULTS: Readonly<OAuthSettings> = Object.freeze({
   clientName: 'MCP Router',
   callbackPath: '/oauth/callback',
   clientMetadataPath: '/oauth/client-metadata.json',
-});
-
-/** Bounds on one GraphQL operation. */
-export interface OperationLimitSettings {
-  /** Rows a list returns when the request names no `limit`. */
-  defaultPageSize: number;
-  /** The largest `limit` a request may ask for. */
-  maxPageSize: number;
-  /** Deepest selection accepted. */
-  maxDepth: number;
-  /** Aliases per operation. */
-  maxAliases: number;
-  /** Cost per operation. One full page of rows with about 10 fields fits. A page of full pages doesn't. */
-  maxCost: number;
-  /** What a field costs when nothing prices it. */
-  defaultFieldCost: number;
-}
-
-/** The fixed GraphQL operation limits this build ships with. */
-export const OPERATION_LIMIT_DEFAULTS: Readonly<OperationLimitSettings> = Object.freeze({
-  defaultPageSize: 50,
-  maxPageSize: 500,
-  maxDepth: 8,
-  maxAliases: 15,
-  maxCost: 10_000,
-  defaultFieldCost: 1,
 });

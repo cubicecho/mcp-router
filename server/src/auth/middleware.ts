@@ -1,3 +1,4 @@
+import { toHeaders } from '@cubicecho/server-kit/http';
 import type { RequestHandler } from 'express';
 import type { Identity } from '../core/context.ts';
 import { badInput, errorMessage, forbidden, sendError, unauthenticated } from '../core/errors.ts';
@@ -45,22 +46,6 @@ export function createOriginMiddleware(getAllowedOrigins: () => string[]): Reque
   };
 }
 
-/**
- * Copies Express's headers into fetch `Headers`, which better-auth reads.
- *
- * @param raw - The request's headers as Express parsed them.
- * @returns The same headers, repeated ones appended.
- */
-export function toFetchHeaders(raw: Record<string, string | string[] | undefined>): Headers {
-  const headers = new Headers();
-  for (const [name, value] of Object.entries(raw)) {
-    for (const one of [value ?? []].flat()) {
-      headers.append(name, one);
-    }
-  }
-  return headers;
-}
-
 /** Reads who a request is from, for a guard. */
 type ReadIdentity = (auth: Auth, headers: Headers) => Promise<Identity>;
 
@@ -74,7 +59,7 @@ type ReadIdentity = (auth: Auth, headers: Headers) => Promise<Identity>;
  */
 function credentialGuard(authHost: AuthHost, read: ReadIdentity, refusal: string): RequestHandler {
   return (req, res, next) => {
-    read(authHost.current(), toFetchHeaders(req.headers))
+    read(authHost.current(), toHeaders(req.headers))
       .then((identity) => {
         if (identity.caller === null) {
           sendError(res, unauthenticated(refusal));
