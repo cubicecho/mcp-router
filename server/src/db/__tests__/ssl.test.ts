@@ -22,7 +22,15 @@ describe('isPrivateHost', () => {
     expect(isPrivateHost(host)).toBe(true);
   });
 
-  it.each(['db.example.com', '8.8.8.8', '172.32.0.1', '2001:db8::1'])('counts %s as public', (host) => {
+  it.each([
+    'db.example.com',
+    '8.8.8.8',
+    '172.32.0.1',
+    '2001:db8::1',
+    'fd.example.com',
+    'fcdn.example.com',
+    'feb.example.com',
+  ])('counts %s as public', (host) => {
     expect(isPrivateHost(host)).toBe(false);
   });
 });

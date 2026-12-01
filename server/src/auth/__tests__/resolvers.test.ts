@@ -2,12 +2,15 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { ErrorCode } from '@mcp-router/shared';
+import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestDb, createTestStore, resetTestDb } from '../../db/__tests__/test-db.ts';
 import type { Database } from '../../db/client.ts';
+import { users } from '../../db/tables/users.ts';
 import { GatewayManager } from '../../gateway/manager.ts';
 import { createApp } from '../../http/app.ts';
+import { endLocalAdmin } from '../admin.ts';
 import type { AuthHost } from '../auth-host.ts';
 import { KEY_PREFIX } from '../better-auth.ts';
 import { createRateLimiter } from '../rate-limit.ts';
@@ -100,6 +103,53 @@ describe('signing in and API keys', () => {
     const { data } = await gql(TRUSTED_SIGN_IN);
     const me = await gql(ME, bearer(data.signInOnTrustedNetwork.token));
     expect(me.data.me).toEqual({ email: LOCAL_ADMIN_EMAIL, role: 'admin' });
+  });
+
+  /** Signs a person in, as a provider would have. */
+  const signInPerson = async (email: string) => {
+    const { internalAdapter } = await authHost.current().$context;
+    const user = await internalAdapter.createUser({ email, name: 'Ada', emailVerified: true }, { method: 'test' });
+    await internalAdapter.createAccount({ userId: user.id, providerId: 'oidc', accountId: email });
+    const { token } = await internalAdapter.createSession(user.id);
+    return { id: user.id, token };
+  };
+  const roleOf = async (token: string) => (await gql(ME, bearer(token))).data.me.role;
+
+  it('ends the local admin once the network is no longer trusted, and keeps its keys', async () => {
+    const local = await signInTestOperator(database.db, authHost);
+    const key = await mintTestKey(database.db, authHost);
+    await endLocalAdmin(database.db);
+    expect((await gql(ME, bearer(local.token))).errors[0].extensions.code).toBe(ErrorCode.Unauthenticated);
+    expect((await gql(STATUS, bearer(key))).data.routerStatus).toEqual({ serverCount: 0 });
+    // The account stays, so a stranger cannot pair a provider with a router that is in use.
+    expect((await gql('{ ssoSetup { canPair } }')).data.ssoSetup.canPair).toBe(false);
+    const person = await signInPerson('ada@example.com');
+    expect(await roleOf(person.token)).toBe('admin');
+  });
+
+  it('makes the first person the admin beside a local one', async () => {
+    const local = await signInTestOperator(database.db, authHost);
+    const first = await signInPerson('ada@example.com');
+    const second = await signInPerson('bob@example.com');
+    expect([await roleOf(first.token), await roleOf(second.token)]).toEqual(['admin', 'user']);
+    await endLocalAdmin(database.db);
+    expect([await roleOf(first.token), await roleOf(second.token)]).toEqual(['admin', 'user']);
+    expect((await gql(ME, bearer(local.token))).errors[0].extensions.code).toBe(ErrorCode.Unauthenticated);
+  });
+
+  it('makes the first who signed in the admin where an earlier version left it to the local one', async () => {
+    await signInTestOperator(database.db, authHost);
+    const first = await signInPerson('ada@example.com');
+    const second = await signInPerson('bob@example.com');
+    await database.db.update(users).set({ role: 'user' }).where(eq(users.id, first.id));
+    await endLocalAdmin(database.db);
+    expect([await roleOf(first.token), await roleOf(second.token)]).toEqual(['admin', 'user']);
+  });
+
+  it('changes nothing on a router that never trusted its network', async () => {
+    const first = await signInPerson('ada@example.com');
+    await endLocalAdmin(database.db);
+    expect(await roleOf(first.token)).toBe('admin');
   });
 
   it('refuses everything but signing in to nobody', async () => {
