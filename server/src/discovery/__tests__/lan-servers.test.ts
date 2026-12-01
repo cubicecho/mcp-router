@@ -147,6 +147,23 @@ describe('createLanServers', () => {
     expect(onMoved).toHaveBeenCalledWith(config, 'http://192.168.1.99:3000/mcp');
   });
 
+  it('leaves a query the user added to a found server alone', async () => {
+    const { lan, state, announce, onMoved } = setup();
+    await lan.sync();
+    const url = 'http://192.168.1.20:3000/mcp?team=a';
+    state.servers = [remote('skills', url, { key: skills.key, cardName: skills.card.name })];
+    announce(skills);
+    expect(onMoved).not.toHaveBeenCalled();
+  });
+
+  it('drops a server whose card no longer has a URL it can use', async () => {
+    const { lan, announce } = setup();
+    await lan.sync();
+    announce(skills);
+    announce({ ...skills, connection: null });
+    expect(lan.list()).toEqual([]);
+  });
+
   it('watches only while the setting is on', async () => {
     const { lan, state, watch, stop, announce } = setup();
     state.wanted = false;

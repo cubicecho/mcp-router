@@ -1,4 +1,4 @@
-import { createAdvertiser, watchServers } from '@cubicecho/mcp-discovery/mdns';
+import { createAdvertiser } from '@cubicecho/mcp-discovery/mdns';
 import { TRANSPORT_STREAMABLE_HTTP } from '@mcp-router/shared';
 import { endLocalAdmin } from './auth/admin.ts';
 import { createAuthHost } from './auth/auth-host.ts';
@@ -114,8 +114,7 @@ async function main(): Promise<void> {
       await store.saveServer({ ...server, transport: { ...server.transport, url } });
       await manager.reconcile(store.getServers(), store.getWorkspaces());
     },
-    log: console.log,
-    watch: (handlers) => watchServers(handlers),
+    log: (message) => console.log(`[discovery] ${message}`),
   });
   // A toggle in the UI writes the settings, so it arrives as a change.
   store.on('change', () => {
