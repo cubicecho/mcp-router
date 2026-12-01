@@ -141,7 +141,9 @@ two ways:
   the only one who may pair or disconnect the provider afterwards.
 - **`SECURE_LOCAL_NET=true`**: whoever opens the UI is signed in as the local admin, with no provider. Only on
   a network nothing hostile can reach. The router refuses to start with it when `publicUrl` is not a private
-  address, unless `I_KNOW_SECURE_LOCAL_NET_IS_PUBLIC=true`.
+  address, unless `I_KNOW_SECURE_LOCAL_NET_IS_PUBLIC=true`. The first person to sign in through a provider is the
+  admin there too. Turning it off ends the local admin's sessions at the next start. API keys made there keep
+  working, so revoke the ones you do not know. To move to a provider, pair it in Settings before turning it off.
 
 Sessions are signed with `BETTER_AUTH_SECRET`, which production requires (at least 32 characters:
 `openssl rand -hex 32`). Sign-in attempts are throttled per client address; behind a reverse proxy set

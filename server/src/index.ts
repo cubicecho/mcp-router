@@ -1,5 +1,6 @@
 import { createAdvertiser, watchServers } from '@cubicecho/mcp-discovery/mdns';
 import { TRANSPORT_STREAMABLE_HTTP } from '@mcp-router/shared';
+import { endLocalAdmin } from './auth/admin.ts';
 import { createAuthHost } from './auth/auth-host.ts';
 import { ImportedFrom } from './auth/keys.ts';
 import { carryOverRouterTokens } from './auth/router-token.ts';
@@ -66,6 +67,9 @@ async function main(): Promise<void> {
       '[auth] authEnabled is false in the settings, which no longer turns auth off: /mcp takes an API key, and the UI a ' +
         'sign-in. Set SECURE_LOCAL_NET=true on a private network to sign the UI in without a provider.',
     );
+  }
+  if (secureLocalNet() === false) {
+    await endLocalAdmin(database.db);
   }
   const authHost = await createAuthHost(database.db, { baseUrl: () => routerUrl(store.getSettings()) });
   // better-auth is built for one address: a new publicUrl needs a new instance. Sessions are rows, so nobody is signed out.

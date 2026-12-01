@@ -106,6 +106,17 @@ jobs:
           BETTER_AUTH_SECRET: ci-boot-only-secret-0123456789abcdef0123456789abcdef
       - name: Check /healthz
         run: curl -fsS http://127.0.0.1:3000/healthz
+      - name: A trusted network's session ends with the trust
+        env:
+          BETTER_AUTH_SECRET: ci-boot-only-secret-0123456789abcdef0123456789abcdef
+        run: |
+          ask() { curl -sS "${@:2}" -H 'Content-Type: application/json' -d "$(jq -n --arg query "$1" '{$query}')" http://127.0.0.1:3000/graphql; }
+          SECURE_LOCAL_NET=true docker compose up -d --no-build --wait --wait-timeout 180
+          session="$(ask 'mutation { signInOnTrustedNetwork { token } }' | jq -er '.data.signInOnTrustedNetwork.token')"
+          echo "::add-mask::$session"
+          ask '{ me { role } }' -H "Authorization: Bearer $session" | jq -e '.data.me.role == "admin"'
+          SECURE_LOCAL_NET=false docker compose up -d --no-build --wait --wait-timeout 180
+          ask '{ me { role } }' -H "Authorization: Bearer $session" | jq -e '.errors[0].extensions.code == "UNAUTHENTICATED"'
       - name: Logs
         if: failure()
         run: docker compose logs
