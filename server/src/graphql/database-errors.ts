@@ -22,7 +22,10 @@ const FOREIGN_KEY_MESSAGE = 'A member names a server or workspace that does not 
 /** The parts of a driver error this reads. */
 interface PgErrorFields {
   code?: unknown;
+  /** The broken constraint's name, as PGlite names the field. */
   constraint?: unknown;
+  /** The same, as postgres-js names it. */
+  constraint_name?: unknown;
 }
 
 /**
@@ -34,7 +37,7 @@ interface PgErrorFields {
 function pgErrorOf(error: unknown): PgErrorFields | null {
   let current: unknown = error;
   while (typeof current === 'object' && current !== null) {
-    if ('constraint' in current) {
+    if ('constraint_name' in current || 'constraint' in current) {
       return current;
     }
     current = 'cause' in current ? current.cause : 'originalError' in current ? current.originalError : null;
@@ -51,7 +54,8 @@ function pgErrorOf(error: unknown): PgErrorFields | null {
  */
 export function constraintError(error: unknown): GraphQLError | undefined {
   const pgError = pgErrorOf(error);
-  const constraint = typeof pgError?.constraint === 'string' ? pgError.constraint : '';
+  const name = pgError?.constraint_name ?? pgError?.constraint;
+  const constraint = typeof name === 'string' ? name : '';
   const uniqueMessage = UNIQUE_MESSAGES[constraint];
   if (pgError?.code === PG_UNIQUE_VIOLATION && uniqueMessage !== undefined) {
     return codedError(ErrorCode.Conflict, uniqueMessage);

@@ -56,12 +56,13 @@ Node's defaults allow for:
 ## Where config is stored
 
 The config lives in the Postgres that `DATABASE_URL` names. The compose files in this repo and in
-[`deploy/`](../deploy/README.md) run a `postgres:17` beside the router, with its data in its own volume, and
-start the router once Postgres is healthy. Any other Postgres works too: point `DATABASE_URL` at it. For
+[`deploy/`](../deploy/README.md) run a `postgres:18` beside the router, with its data in its own volume, and
+start the router once Postgres is healthy. Any other Postgres 18 or later works too: point `DATABASE_URL` at it. For
 `npm run dev`, `npm run db:up` starts one on `localhost:5433` (`docker-compose.dev.yml`).
 
 Boot waits for Postgres to answer (up to `DB_CONNECT_TIMEOUT_MS`), retrying while it is still starting, and
-fails at once on a wrong password or a missing database. In production (`NODE_ENV=production`, as in the
+creates the database when it is missing, and fails at once on a wrong password. A Postgres older than 18 is
+refused before anything is changed. In production (`NODE_ENV=production`, as in the
 image) TLS is required for a host the internet could reach; a private or local host (a compose service name,
 `localhost`, an RFC 1918 or link-local address, a `.lan`, `.local`, `.internal` or `.home.arpa` name) is
 connected to without it. A `sslmode` in the URL always wins, e.g. `?sslmode=disable` or `?sslmode=require`.

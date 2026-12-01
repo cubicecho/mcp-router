@@ -1,7 +1,8 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { discoveryMiddleware } from '@cubicecho/mcp-discovery';
-import type { Health } from '@mcp-router/shared';
+import { checkHealth } from '@cubicecho/server-kit/http';
+import { HttpStatus } from '@mcp-router/shared';
 import express from 'express';
 import type { AuthHost } from '../auth/auth-host.ts';
 import { createApiKeyMiddleware, createCallerMiddleware, createOriginMiddleware } from '../auth/middleware.ts';
@@ -98,11 +99,11 @@ export function createApp(deps: AppDeps): express.Express {
   // Origin check first, so a DNS-rebound browser request is rejected whatever credential it carries.
   const originGuard = createOriginMiddleware(() => store.getSettings().allowedOrigins);
 
-  // Before any credential check: Docker's healthcheck and a load balancer carry no key. It reads nothing the
-  // router holds, so a healthy answer means only that the process is serving.
-  app.get('/healthz', (_req, res) => {
-    const health: Health = { ok: true, version: SERVER_VERSION };
-    res.json(health);
+  // Before any credential check: Docker's healthcheck and a load balancer carry no key. 503 while Postgres does not
+  // answer; why it did not is in the log, never in the answer.
+  app.get('/healthz', async (_req, res) => {
+    const health = await checkHealth(deps.db, SERVER_VERSION);
+    res.status(health.ok ? HttpStatus.Ok : HttpStatus.ServiceUnavailable).json(health);
   });
 
   // Also public: the AI Catalog and each endpoint's Server Card name the endpoints and say a key is needed, but never

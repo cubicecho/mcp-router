@@ -184,13 +184,6 @@ export const promptGetRequestSchema = z.object({
 /** One prompt get the UI makes. */
 export type PromptGetRequest = z.infer<typeof promptGetRequestSchema>;
 
-/** What `GET /healthz` answers. No auth, so it says nothing but that the process is serving. */
-export interface Health {
-  ok: boolean;
-  /** The released version. */
-  version: string;
-}
-
 /** The router's own status: version, uptime and server counts. */
 const routerStatusSchema = z.object({
   version: z.string(),

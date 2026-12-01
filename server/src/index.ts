@@ -1,4 +1,5 @@
 import { createAdvertiser } from '@cubicecho/mcp-discovery/mdns';
+import { DatabaseBootError, prepareDatabase } from '@cubicecho/server-kit/db';
 import { stopOnSignals } from '@cubicecho/server-kit/http';
 import { TRANSPORT_STREAMABLE_HTTP } from '@mcp-router/shared';
 import { endLocalAdmin } from './auth/admin.ts';
@@ -20,7 +21,6 @@ import {
 } from './config/env.ts';
 import { ConfigStore } from './config/store.ts';
 import { openDatabase } from './db/client.ts';
-import { waitForDatabase } from './db/wait.ts';
 import { createLanServers } from './discovery/lan-servers.ts';
 import { GatewayManager } from './gateway/manager.ts';
 import { reconcileOnChange } from './gateway/reconcile.ts';
@@ -42,9 +42,18 @@ async function main(): Promise<void> {
   const dataDir = envDataDir();
   const database = openDatabase(url, { isProduction: isProduction() });
   try {
-    await waitForDatabase(database.db, { connectTimeoutMs: dbConnectTimeoutMs() });
+    // Before migrating, so a Postgres that is too old is refused with nothing changed.
+    await prepareDatabase(database.db, {
+      url,
+      isProduction: isProduction(),
+      connectTimeoutMs: dbConnectTimeoutMs(),
+    });
   } catch (error) {
-    throw new Error(`[db] Could not reach ${database.location}`, { cause: error });
+    if (error instanceof DatabaseBootError) {
+      console.error(`[db] ${error.message}`);
+      process.exit(1);
+    }
+    throw new Error(`[db] Could not use ${database.location}`, { cause: error });
   }
   await database.ensureSchema();
   console.log(`[db] using ${database.location}`);

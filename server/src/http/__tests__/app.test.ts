@@ -103,6 +103,17 @@ describe('the management API over /graphql', () => {
     expect(res.body).toEqual({ ok: true, version: SERVER_VERSION });
   });
 
+  it('answers /healthz with 503, and no reason, when Postgres does not answer', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const execute = vi.spyOn(database.db, 'execute').mockRejectedValueOnce(new Error('connect ECONNREFUSED db.lan'));
+    const res = await request(app).get('/healthz');
+    expect(res.status).toBe(503);
+    expect(res.body).toEqual({ ok: false, version: SERVER_VERSION });
+    expect(error).toHaveBeenCalled();
+    execute.mockRestore();
+    error.mockRestore();
+  });
+
   it('reports router status', async () => {
     const { data } = await gql('{ routerStatus { version serverCount runningCount } }');
     expect(data.routerStatus).toEqual({ version: SERVER_VERSION, serverCount: 0, runningCount: 0 });

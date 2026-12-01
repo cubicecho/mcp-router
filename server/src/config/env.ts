@@ -1,9 +1,10 @@
 // The one module that reads `process.env`. Every getter reads at call time and takes the environment as an
 // argument, so a test passes its own.
+
 import path from 'node:path';
+import { DATABASE_DEFAULTS, isPrivateHost } from '@cubicecho/server-kit/db';
 import type { SettingsFile } from '@mcp-router/shared';
-import { AUTH_DEFAULTS, type AuthSettings, DATABASE_DEFAULTS, HTTP_DEFAULTS } from '../core/defaults.ts';
-import { isPrivateHost } from '../db/ssl.ts';
+import { AUTH_DEFAULTS, type AuthSettings, HTTP_DEFAULTS } from '../core/defaults.ts';
 
 /** The token `.env.example` used to ship with, which protects nothing once it is public. */
 const PLACEHOLDER_TOKEN = 'change-me';

@@ -25,13 +25,13 @@ services:
       SECURE_LOCAL_NET: 'true'
     restart: unless-stopped
   postgres:
-    image: postgres:17-alpine
+    image: postgres:18-alpine
     environment:
       POSTGRES_USER: mcp_router
       POSTGRES_PASSWORD: pg-change-me
       POSTGRES_DB: mcp_router
     volumes:
-      - /share/Container/mcp-router/postgres:/var/lib/postgresql/data
+      - /share/Container/mcp-router/postgres:/var/lib/postgresql
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U mcp_router -d mcp_router']
       interval: 5s

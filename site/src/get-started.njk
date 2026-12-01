@@ -49,13 +49,13 @@ permalink: /get-started/
       SECURE_LOCAL_NET: 'true' <span class="cmt"># private network: opening the UI signs you in</span>
     restart: unless-stopped
   postgres:
-    image: postgres:17-alpine
+    image: postgres:18-alpine
     environment:
       POSTGRES_USER: mcp_router
       POSTGRES_PASSWORD: pg-change-me <span class="cmt"># and in DATABASE_URL above</span>
       POSTGRES_DB: mcp_router
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - pgdata:/var/lib/postgresql
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U mcp_router -d mcp_router']
       interval: 5s

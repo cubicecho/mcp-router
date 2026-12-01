@@ -12,7 +12,7 @@ Ready-made files for running the published image
 | [`qnap/app-template.json`](qnap/app-template.json) | QNAP Container Station: a custom App Template |
 
 The router keeps its config in Postgres, which it needs to start: the compose files run one beside it
-(`postgres:17`, its data in a named volume or a NAS folder), and the single-container templates take a
+(`postgres:18`, its data in a named volume or a NAS folder), and the single-container templates take a
 `DATABASE_URL` pointing at one you already run. Installed server packages and caches go in a data folder
 mounted at `/data`. Either way the router ends up on port 3000. Open
 `http://<host>:3000` and sign in: as the local admin with `SECURE_LOCAL_NET=true`, or through your OIDC provider

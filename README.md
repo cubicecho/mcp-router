@@ -41,13 +41,13 @@ services:
       SECURE_LOCAL_NET: 'true' # on a private network: opening the UI signs you in. See Authentication
     restart: unless-stopped
   postgres:
-    image: postgres:17-alpine
+    image: postgres:18-alpine
     environment:
       POSTGRES_USER: mcp_router
       POSTGRES_PASSWORD: pg-change-me # and in DATABASE_URL above
       POSTGRES_DB: mcp_router
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - pgdata:/var/lib/postgresql
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U mcp_router -d mcp_router']
       interval: 5s
@@ -93,6 +93,26 @@ Ready-made files are in [`deploy/`](deploy/README.md):
 - **Portainer** and **Dockhand:** an app-template catalog with the router as a stack or a single container
 - **QNAP Container Station:** a compose file to paste in as an Application, and a custom App Template
 - **A fuller compose file**, with the port, data folder, database password and image tag set from `.env`
+
+### Upgrading from Postgres 17
+
+The router needs Postgres 18 or later, and refuses to start on an older one before it changes anything. 18 can't read
+17's files, and its image mounts the volume at `/var/lib/postgresql`. So upgrade the volume **before** starting the
+new compose file, and keep the volume's name (`docker volume ls`; the one below is the repo's compose file's):
+
+```bash
+docker compose down
+# The way back: a copy of the volume.
+docker run --rm -v mcp-router_mcp_router_pgdata:/from -v mcp-router_pgdata_17:/to alpine cp -a /from/. /to/
+docker run --rm -e PGAUTO_ONESHOT=yes -e POSTGRES_USER=mcp_router \
+  -v mcp-router_mcp_router_pgdata:/var/lib/postgresql pgautoupgrade/pgautoupgrade:18-alpine
+docker compose up -d --wait
+```
+
+For a folder instead of a volume (QNAP), put its path in place of the volume's name. If the upgrade fails, don't start
+18, since the half-made folder looks like an empty database: put the copy back. A Postgres you run elsewhere has to be
+18 or later too. The development database can be started empty: `docker compose -f docker-compose.dev.yml down -v`,
+which deletes its data.
 
 ### Upgrading from 2.x
 

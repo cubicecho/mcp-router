@@ -85,25 +85,14 @@ export const KEY_DEFAULTS: Readonly<KeySettings> = Object.freeze({
   length: 48,
 });
 
-/** Settings for reaching Postgres at boot. */
-export interface DatabaseSettings {
-  /** How long boot waits for Postgres before giving up, in ms. `DB_CONNECT_TIMEOUT_MS` overrides it. */
-  connectTimeoutMs: number;
-  /** The wait before the first retry, in ms. */
-  firstRetryDelayMs: number;
-  /** The longest wait between two retries, in ms. */
-  maxRetryDelayMs: number;
-  /** How much the wait grows after each failed attempt. */
-  retryBackoffFactor: number;
+/** Settings for leaving Postgres. Reaching it is server-kit's `DATABASE_DEFAULTS`. */
+export interface PoolSettings {
+  /** How long running queries get at shutdown before they are cancelled. */
+  closeTimeoutSeconds: number;
 }
 
-/** The fixed database settings this build ships with. */
-export const DATABASE_DEFAULTS: Readonly<DatabaseSettings> = Object.freeze({
-  connectTimeoutMs: 60_000,
-  firstRetryDelayMs: 500,
-  maxRetryDelayMs: 5_000,
-  retryBackoffFactor: 2,
-});
+/** The fixed database pool settings this build ships with. */
+export const POOL_DEFAULTS: Readonly<PoolSettings> = Object.freeze({ closeTimeoutSeconds: 2 });
 
 /** Settings for the downstream connections and the MCP sessions in front of them. */
 export interface GatewaySettings {

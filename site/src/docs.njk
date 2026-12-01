@@ -36,7 +36,7 @@ permalink: /docs/
         <h2 id="config">Configuration</h2>
         <p>All config lives in the Postgres that <code>DATABASE_URL</code> names, which must be a
           <code>postgres://</code> URL: the router refuses to start without one. The compose files run a
-          <code>postgres:17</code> beside it (<code>DB_CONNECT_TIMEOUT_MS</code> bounds how long boot waits for it).
+          <code>postgres:18</code> beside it (<code>DB_CONNECT_TIMEOUT_MS</code> bounds how long boot waits for it).
           Migrations run on boot. Manage it from the web UI or <code>/graphql</code>; there are no config files to
           edit. The shapes below are what each row holds, written as JSON.
           If something other than the router writes the tables, have it re-read them:</p>

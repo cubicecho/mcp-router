@@ -1,0 +1,137 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "211e40a1-7bb3-4091-98bc-d30fe471414b",
+  "prevIds": ["fdb13a6a-0c43-4ed2-b4ac-5e90fd0068e4"],
+  "footprints": [
+    {
+      "statementType": "alter_column",
+      "statementTarget": ["column", "public", "registries", "id"],
+      "writes": ["s|colprop|public.registries.id.default"],
+      "reads": ["n|tbl|public.registries", "n|sch|public", "n|col|public.registries.id"],
+      "sqlHash": "1dce103489f6e69a"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": ["column", "public", "servers", "id"],
+      "writes": ["s|colprop|public.servers.id.default"],
+      "reads": ["n|tbl|public.servers", "n|sch|public", "n|col|public.servers.id"],
+      "sqlHash": "7d66b89a19af860b"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": ["column", "public", "workspace_members", "id"],
+      "writes": ["s|colprop|public.workspace_members.id.default"],
+      "reads": ["n|tbl|public.workspace_members", "n|sch|public", "n|col|public.workspace_members.id"],
+      "sqlHash": "fb8b84183ea0ba09"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": ["column", "public", "workspaces", "id"],
+      "writes": ["s|colprop|public.workspaces.id.default"],
+      "reads": ["n|tbl|public.workspaces", "n|sch|public", "n|col|public.workspaces.id"],
+      "sqlHash": "d2b354bfe6ea59f7"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": ["column", "public", "accounts", "id"],
+      "writes": ["s|colprop|public.accounts.id.default"],
+      "reads": ["n|tbl|public.accounts", "n|sch|public", "n|col|public.accounts.id"],
+      "sqlHash": "ae1bd582ff14d6ea"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": ["column", "public", "apikeys", "id"],
+      "writes": ["s|colprop|public.apikeys.id.default"],
+      "reads": ["n|tbl|public.apikeys", "n|sch|public", "n|col|public.apikeys.id"],
+      "sqlHash": "ea2cd839713d98b3"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": ["column", "public", "sessions", "id"],
+      "writes": ["s|colprop|public.sessions.id.default"],
+      "reads": ["n|tbl|public.sessions", "n|sch|public", "n|col|public.sessions.id"],
+      "sqlHash": "b42fa8dd15620509"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": ["column", "public", "users", "id"],
+      "writes": ["s|colprop|public.users.id.default"],
+      "reads": ["n|tbl|public.users", "n|sch|public", "n|col|public.users.id"],
+      "sqlHash": "fc7619aa66227ccc"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": ["column", "public", "verifications", "id"],
+      "writes": ["s|colprop|public.verifications.id.default"],
+      "reads": ["n|tbl|public.verifications", "n|sch|public", "n|col|public.verifications.id"],
+      "sqlHash": "9ed91abb05889b13"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"registries\",\"id\"]",
+      "set": {
+        "default": "uuidv7()"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"servers\",\"id\"]",
+      "set": {
+        "default": "uuidv7()"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"workspace_members\",\"id\"]",
+      "set": {
+        "default": "uuidv7()"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"workspaces\",\"id\"]",
+      "set": {
+        "default": "uuidv7()"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"accounts\",\"id\"]",
+      "set": {
+        "default": "uuidv7()"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"apikeys\",\"id\"]",
+      "set": {
+        "default": "uuidv7()"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"sessions\",\"id\"]",
+      "set": {
+        "default": "uuidv7()"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"users\",\"id\"]",
+      "set": {
+        "default": "uuidv7()"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"verifications\",\"id\"]",
+      "set": {
+        "default": "uuidv7()"
+      }
+    }
+  ]
+}

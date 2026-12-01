@@ -1,4 +1,5 @@
-import { boolean, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { id } from '@cubicecho/server-kit/columns';
+import { boolean, index, integer, pgTable, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
 
 /**
  * An API key a machine caller (an agent, an MCP client, a script) sends as `x-api-key` or `Authorization: Bearer`.
@@ -8,7 +9,7 @@ import { boolean, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } 
 export const apikeys = pgTable(
   'apikeys',
   {
-    id: uuid('id').primaryKey().defaultRandom(),
+    id: id(),
     /** The plugin's configuration the key was made under. There is only `default`. */
     configId: text('config_id').notNull().default('default'),
     /** What the operator called it. */

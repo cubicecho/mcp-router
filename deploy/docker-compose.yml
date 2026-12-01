@@ -43,7 +43,7 @@ services:
       MCP_ROUTER_TOKEN: ${MCP_ROUTER_TOKEN:-}
     restart: unless-stopped
   postgres:
-    image: postgres:17-alpine
+    image: postgres:18-alpine
     environment:
       POSTGRES_USER: mcp_router
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mcp_router}
@@ -51,7 +51,7 @@ services:
     # No `ports`: the database is for the router beside it. Back up with
     # `docker compose exec postgres pg_dump -U mcp_router mcp_router > backup.sql`.
     volumes:
-      - mcp_router_pgdata:/var/lib/postgresql/data
+      - mcp_router_pgdata:/var/lib/postgresql
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U mcp_router -d mcp_router']
       interval: 5s

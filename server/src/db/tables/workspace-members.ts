@@ -1,3 +1,4 @@
+import { id } from '@cubicecho/server-kit/columns';
 import { boolean, index, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { servers } from './servers.ts';
 import { workspaces } from './workspaces.ts';
@@ -9,7 +10,7 @@ import { workspaces } from './workspaces.ts';
 export const workspaceMembers = pgTable(
   'workspace_members',
   {
-    id: uuid('id').primaryKey().defaultRandom(),
+    id: id(),
     workspaceId: uuid('workspace_id')
       .notNull()
       .references(() => workspaces.id, { onDelete: 'cascade' }),

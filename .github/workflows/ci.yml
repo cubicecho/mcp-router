@@ -42,7 +42,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:17-alpine
+        image: postgres:18-alpine
         env: { POSTGRES_USER: ci, POSTGRES_PASSWORD: ci, POSTGRES_DB: ci }
         ports: ['5432:5432']
         options: >-
@@ -115,6 +115,13 @@ jobs:
           session="$(ask 'mutation { signInOnTrustedNetwork { token } }' | jq -er '.data.signInOnTrustedNetwork.token')"
           echo "::add-mask::$session"
           ask '{ me { role } }' -H "Authorization: Bearer $session" | jq -e '.data.me.role == "admin"'
+          # The tests run on PGlite, which is one connection and another driver. This is the real pool and Postgres.
+          for _ in $(seq 20); do
+            ask '{ registries { name } servers { name } workspaces { slug } apiKeys { name } }' -H "Authorization: Bearer $session" |
+              jq -e '.data.registries[0].name == "official"'
+          done
+          ask 'mutation { createRegistry(values: { name: "official", url: "https://example.com" }) { id } }' -H "Authorization: Bearer $session" |
+            jq -e '.errors[0].extensions.code == "CONFLICT"'
           SECURE_LOCAL_NET=false docker compose up -d --no-build --wait --wait-timeout 180
           ask '{ me { role } }' -H "Authorization: Bearer $session" | jq -e '.errors[0].extensions.code == "UNAUTHENTICATED"'
       - name: Logs

@@ -81,7 +81,7 @@ them.
 
 ## Health
 
-`GET /healthz` takes **no auth**: `{ "ok": true, "version": "…" }`. It is what the container healthcheck calls.
+`GET /healthz` takes **no auth**: `{ "ok": true, "version": "…" }`, or 503 with `"ok": false` while Postgres does not answer. It is what the container healthcheck calls.
 
 ## MCP endpoints
 

@@ -53,14 +53,14 @@ services:
       start_period: 15s
       retries: 3
   postgres:
-    image: postgres:17-alpine
+    image: postgres:18-alpine
     restart: unless-stopped
     environment:
       POSTGRES_USER: mcp_router
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mcp_router}
       POSTGRES_DB: mcp_router
     # No `ports`: the database is for the router beside it.
-    volumes: [mcp_router_pgdata:/var/lib/postgresql/data]
+    volumes: [mcp_router_pgdata:/var/lib/postgresql]
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U mcp_router -d mcp_router']
       interval: 5s
