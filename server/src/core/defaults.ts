@@ -224,20 +224,3 @@ export const OPERATION_LIMIT_DEFAULTS: Readonly<OperationLimitSettings> = Object
   maxCost: 10_000,
   defaultFieldCost: 1,
 });
-
-/** Bounds on the router's own MCP door, /admin/mcp. */
-export interface McpSettings {
-  /** Levels of relations a tool's selection includes. Deeper pulls whole relations into the agent's context. */
-  selectionDepth: number;
-  /** Largest schema one tool may have, in bytes of JSON. */
-  maxToolSchemaBytes: number;
-  /** Largest `tools/list` response, in bytes of JSON. */
-  maxToolListBytes: number;
-}
-
-/** The fixed /admin/mcp bounds this build ships with. */
-export const MCP_DEFAULTS: Readonly<McpSettings> = Object.freeze({
-  selectionDepth: 1,
-  maxToolSchemaBytes: 40_000,
-  maxToolListBytes: 250_000,
-});

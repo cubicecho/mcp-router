@@ -1,4 +1,10 @@
-import type { LanServer, ServerWatch, ServerWatchHandlers } from '@cubicecho/mcp-discovery/mdns';
+import { isSameEndpoint } from '@cubicecho/mcp-discovery';
+import {
+  createServerFinder,
+  type FoundServer,
+  type ServerFinder,
+  type ServerFinderDeps,
+} from '@cubicecho/mcp-discovery/mdns';
 import {
   type DiscoveredServer,
   DiscoveredServerState,
@@ -10,63 +16,50 @@ import {
 import { ROUTER_ROLE_META_KEY } from './endpoints.ts';
 
 /** What the LAN watch needs from the router. */
-export interface LanServersDeps {
-  /** Whether to watch; read on every `sync`, so it follows `settings.lanDiscovery`. */
-  isWanted: () => boolean;
-  /** The router's own mDNS instance name, so it never offers itself. */
-  ownInstanceName: () => string;
+export interface LanServersDeps extends Pick<ServerFinderDeps, 'isWanted' | 'ownInstanceName' | 'log' | 'watch'> {
   /** The server configs, to tell which found servers are already added. */
   servers: () => ServerConfig[];
   /** The discovery keys the user dismissed. */
   dismissed: () => string[];
   /** Called when a server added from the network turns up at a new URL, to point its config there. */
   onMoved: (server: ServerConfig, url: string) => Promise<void>;
-  /** Writes a line to the log. */
-  log: (message: string) => void;
-  /** Starts the network watch; `watchServers` from `@cubicecho/mcp-discovery/mdns`, replaced in tests. */
-  watch: (handlers: ServerWatchHandlers) => Promise<Pick<ServerWatch, 'stop'>>;
 }
 
 /** The servers found on the local network, as the router offers them. */
-export interface LanServers {
-  /** Starts or stops watching to match `isWanted()`. */
-  sync: () => Promise<void>;
+export interface LanServers extends Pick<ServerFinder, 'sync' | 'close'> {
   /** Every found server, with whether it is available, added or dismissed. */
   list: () => DiscoveredServer[];
-  /** Stops watching; call on shutdown. */
-  close: () => Promise<void>;
 }
 
 /**
- * The same endpoint URL however it was written, so a hand-added server matches the one found.
+ * A URL without its query, which a user may have added to a server found on the network.
  *
  * @param url - A URL.
- * @returns It without a trailing slash, or as given when it does not parse.
+ * @returns It without one, or as given when it does not parse.
  */
-function sameUrl(url: string): string {
-  try {
-    const parsed = new URL(url);
-    return `${parsed.origin}${parsed.pathname.replace(/\/+$/, '')}`;
-  } catch {
+function withoutQuery(url: string): string {
+  if (URL.canParse(url) === false) {
     return url;
   }
+  const { origin, pathname } = new URL(url);
+  return `${origin}${pathname}`;
 }
 
 /**
  * The config, if any, that a found server was added as or that already points at its URL.
  *
- * @param found - A found server with a usable connection.
- * @param url - Its endpoint URL.
+ * @param found - A found server.
  * @param servers - The router's server configs.
  * @returns The config, or undefined when none matches.
  */
-function addedAs(found: LanServer, url: string, servers: ServerConfig[]): ServerConfig | undefined {
+function addedAs(found: FoundServer, servers: ServerConfig[]): ServerConfig | undefined {
   const byKey = servers.find((server) => server.discovered?.key === found.key);
   if (byKey) {
     return byKey;
   }
   return servers.find(
-    (server) => server.transport.type === TRANSPORT_STREAMABLE_HTTP && sameUrl(server.transport.url) === sameUrl(url),
+    ({ transport }) =>
+      transport.type === TRANSPORT_STREAMABLE_HTTP && isSameEndpoint(transport.url, found.connection.url),
   );
 }
 
@@ -77,7 +70,7 @@ function addedAs(found: LanServer, url: string, servers: ServerConfig[]): Server
  * @param servers - The router's server configs.
  * @returns E.g. `skills`, or `skills-2` when `skills` is taken.
  */
-function freeName(found: LanServer, servers: ServerConfig[]): string {
+function freeName(found: FoundServer, servers: ServerConfig[]): string {
   const taken = new Set(servers.map((server) => server.name));
   const base = suggestServerName(found.card.name) || 'server';
   let candidate = base;
@@ -112,107 +105,49 @@ function stateOf(config: ServerConfig | undefined, isDismissed: boolean): Discov
  * never add each other in a loop. A found server with no streamable-HTTP URL it can use as it stands is left out
  * too.
  */
-export function createLanServers(deps: LanServersDeps): LanServers {
-  const found = new Map<string, LanServer>();
-  let watch: Pick<ServerWatch, 'stop'> | null = null;
-  let queue: Promise<void> = Promise.resolve();
-
-  const isOffered = (server: LanServer): boolean => {
-    const isSelf = server.host.name === deps.ownInstanceName();
-    const isRouter = server.card._meta?.[ROUTER_ROLE_META_KEY] !== undefined;
-    return isSelf === false && isRouter === false && server.connection !== null;
-  };
-
-  const followMove = (server: LanServer): void => {
-    const url = server.connection?.url;
-    const config = deps.servers().find((candidate) => candidate.discovered?.key === server.key);
-    const hasMoved =
-      url !== undefined &&
-      config?.transport.type === TRANSPORT_STREAMABLE_HTTP &&
-      sameUrl(config.transport.url) !== sameUrl(url);
-    if (hasMoved && config) {
-      deps.log(`[discovery] ${config.name} moved to ${url}`);
-      deps.onMoved(config, url).catch((error: unknown) => {
-        deps.log(`[discovery] could not point ${config.name} at ${url}: ${String(error)}`);
-      });
-    }
-  };
-
-  const handlers: ServerWatchHandlers = {
-    onUp: (server) => {
-      if (isOffered(server) === false) {
-        return;
-      }
-      found.set(server.key, server);
-      followMove(server);
-    },
-    onDown: (server) => {
-      found.delete(server.key);
-    },
-    onError: (error) => deps.log(`[discovery] ${error.message}`),
-  };
-
-  const apply = async (): Promise<void> => {
-    const isWanted = deps.isWanted();
-    if (isWanted && watch === null) {
-      try {
-        watch = await deps.watch(handlers);
-        deps.log('[discovery] watching the local network for MCP servers');
-      } catch (error) {
-        deps.log(`[discovery] could not watch the local network: ${String(error)}`);
-      }
+export function createLanServers({ servers, dismissed, onMoved, ...deps }: LanServersDeps): LanServers {
+  const followMove = ({ key, connection: { url } }: FoundServer): void => {
+    const config = servers().find((candidate) => candidate.discovered?.key === key);
+    if (config?.transport.type !== TRANSPORT_STREAMABLE_HTTP) {
       return;
     }
-    if (isWanted === false && watch) {
-      const stopping = watch;
-      watch = null;
-      found.clear();
-      await stopping.stop();
-      deps.log('[discovery] stopped watching the local network');
+    if (isSameEndpoint(withoutQuery(config.transport.url), withoutQuery(url))) {
+      return;
     }
+    deps.log(`${config.name} moved to ${url}`);
+    onMoved(config, url).catch((error: unknown) => {
+      deps.log(`could not point ${config.name} at ${url}: ${String(error)}`);
+    });
   };
 
-  const stop = async (): Promise<void> => {
-    if (watch) {
-      const stopping = watch;
-      watch = null;
-      await stopping.stop();
-    }
-  };
-
-  const enqueue = (step: () => Promise<void>): Promise<void> => {
-    queue = queue.then(step, step);
-    return queue;
-  };
+  const finder = createServerFinder({
+    ...deps,
+    isOffered: ({ card }) => card._meta?.[ROUTER_ROLE_META_KEY] === undefined,
+    onUp: followMove,
+  });
 
   return {
-    sync: () => enqueue(apply),
-    close: () => enqueue(stop),
+    sync: finder.sync,
+    close: finder.close,
     list: () => {
-      const servers = deps.servers();
-      const dismissed = new Set(deps.dismissed());
-      return [...found.values()].flatMap((server): DiscoveredServer[] => {
-        const { connection, card } = server;
-        if (!connection) {
-          return [];
-        }
-        const config = addedAs(server, connection.url, servers);
-        const state = stateOf(config, dismissed.has(server.key));
-        return [
-          {
-            key: server.key,
-            cardName: card.name,
-            ...(card.title ? { title: card.title } : {}),
-            description: card.description,
-            version: card.version,
-            host: server.host.name,
-            url: connection.url,
-            requiredHeaders: connection.requiredHeaders,
-            suggestedName: freeName(server, servers),
-            state,
-            ...(config ? { serverName: config.name } : {}),
-          },
-        ];
+      const known = servers();
+      const hidden = new Set(dismissed());
+      return finder.servers().map((server): DiscoveredServer => {
+        const { key, host, card, connection } = server;
+        const config = addedAs(server, known);
+        return {
+          key,
+          cardName: card.name,
+          ...(card.title ? { title: card.title } : {}),
+          description: card.description,
+          version: card.version,
+          host: host.name,
+          url: connection.url,
+          requiredHeaders: connection.requiredHeaders,
+          suggestedName: freeName(server, known),
+          state: stateOf(config, hidden.has(key)),
+          ...(config ? { serverName: config.name } : {}),
+        };
       });
     },
   };

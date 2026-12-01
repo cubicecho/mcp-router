@@ -3,6 +3,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { checkMcpBudget } from '@cubicecho/server-kit/testing';
 import { ErrorCode, HttpStatus } from '@mcp-router/shared';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
@@ -11,7 +12,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createTestAuthHost, mintTestKey } from '../../auth/__tests__/test-auth.ts';
 import type { AuthHost } from '../../auth/auth-host.ts';
 import type { ConfigStore } from '../../config/store.ts';
-import { MCP_DEFAULTS, OPERATION_LIMIT_DEFAULTS } from '../../core/defaults.ts';
+import { OPERATION_LIMIT_DEFAULTS } from '../../core/defaults.ts';
 import { createTestDb, createTestStore } from '../../db/__tests__/test-db.ts';
 import type { Database } from '../../db/client.ts';
 import { GatewayManager } from '../../gateway/manager.ts';
@@ -119,13 +120,13 @@ describe('/graphql and /admin/mcp', () => {
       await new Promise<void>((resolve) => httpServer.close(() => resolve()));
     });
 
-    it('offers the listed tools, within the size budgets', async () => {
+    it('offers the listed tools', async () => {
       const { tools } = await client.listTools();
       expect(tools.length).toBe(ADMIN_TOOLS.length);
-      expect(JSON.stringify({ tools }).length).toBeLessThanOrEqual(MCP_DEFAULTS.maxToolListBytes);
-      const largest = Math.max(...tools.map((tool) => JSON.stringify(tool).length));
-      expect(largest).toBeLessThanOrEqual(MCP_DEFAULTS.maxToolSchemaBytes);
+      expect(tools.find(({ name }) => name === 'servers')?.description).toMatch(/^Every installed MCP server/);
     });
+
+    checkMcpBudget(async () => (await client.listTools()).tools);
 
     it("calls a tool with the operator's context", async () => {
       const result = await client.callTool({ name: 'router_status', arguments: {} });
