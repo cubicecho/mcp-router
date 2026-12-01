@@ -99,3 +99,21 @@ export async function hasUsers(db: DB): Promise<boolean> {
   const [row] = await db.select({ id: users.id }).from(users).limit(1);
   return row !== undefined;
 }
+
+/**
+ * Whether a caller may change how people sign in: pair or unpair a provider, and see its issuer.
+ *
+ * @param db - The database.
+ * @param userId - The signed-in user, or null.
+ * @returns True for the admin, or for anyone while there are no accounts. Once anyone has one, a stranger could otherwise
+ * point sign-in at a provider of their own and, with accounts linked by address, sign in as any existing one.
+ */
+export async function mayChangeSignIn(db: DB, userId: string | null): Promise<boolean> {
+  if (userId !== null) {
+    const [user] = await db.select({ role: users.role }).from(users).where(eq(users.id, userId));
+    if (user?.role === Role.Admin) {
+      return true;
+    }
+  }
+  return (await hasUsers(db)) === false;
+}

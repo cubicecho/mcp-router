@@ -68,9 +68,10 @@ function LoginPage() {
       />
     );
   }
-  const sso = config.data?.authConfig.sso ?? null;
+  const providers = config.data?.authConfig.ssoProviders ?? [];
+  const hasProvider = providers.length > 0;
   const canPair = config.data?.ssoSetup.canPair === true;
-  const hasNoWay = config.data !== undefined && isTrusted === false && sso === null && canPair === false;
+  const hasNoWay = config.data !== undefined && isTrusted === false && hasProvider === false && canPair === false;
 
   return (
     <CenteredCardLayout
@@ -81,7 +82,7 @@ function LoginPage() {
           ? 'This router is on a trusted network, so opening it signs you in.'
           : isTrusted
             ? 'You signed out. This router is on a trusted network, so signing in needs no password.'
-            : sso === null && canPair
+            : hasProvider === false && canPair
               ? 'No sign-in provider is set up yet. Connect one to sign in with it.'
               : undefined
       }
@@ -99,7 +100,7 @@ function LoginPage() {
               actionSlot={<Button variant="outline" size="sm" onClick={signInOnTrustedNetwork} content="Try again" />}
             />
           )}
-          {isTrusted === false && sso === null && canPair && <PairProviderForm />}
+          {isTrusted === false && hasProvider === false && canPair && <PairProviderForm />}
           {hasNoWay && (
             <Alert
               variant="warning"
@@ -120,11 +121,11 @@ function LoginPage() {
             trusted.isError === false && (
               <Button onClick={signInOnTrustedNetwork} loading={trusted.isPending} content="Sign in" />
             )
-          : sso !== null &&
-            isTrusted === false && (
-              // A full-page navigation to the server, not a fetch: the provider's pages follow.
-              <Button linkSlot={<a href={sso.signInUrl} />} content={`Sign in with ${sso.name}`} />
-            )
+          : isTrusted === false &&
+            // Full-page navigations to the server, not fetches: the provider's pages follow.
+            providers.map(({ name, signInUrl }) => (
+              <Button key={signInUrl} linkSlot={<a href={signInUrl} />} content={`Sign in with ${name}`} />
+            ))
       }
     />
   );

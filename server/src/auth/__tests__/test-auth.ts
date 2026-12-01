@@ -16,9 +16,9 @@ const TEST_SECRET = 'test-secret-for-the-router-tests-only-0123456789';
  *
  * @param db - The test database.
  * @param [baseUrl] - The router's address.
- * @returns The host, built with no OIDC provider unless the database holds a pairing.
+ * @returns The host, whose OIDC providers are the database's.
  */
-export function createTestAuthHost(db: DB, baseUrl: string = TEST_ROUTER_URL): Promise<AuthHost> {
+export function createTestAuthHost(db: DB, baseUrl: string = TEST_ROUTER_URL): AuthHost {
   return createAuthHost(db, { baseUrl: () => baseUrl, secret: TEST_SECRET });
 }
 

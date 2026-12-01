@@ -1263,11 +1263,16 @@ export async function setDismissed(change: { key: string; dismissed: boolean }):
 
 graphql(`
   fragment SsoSetupFields on SsoSetup {
-    source
-    issuer
-    name
+    providers {
+      providerId
+      name
+      source
+      issuer
+      redirectUri
+    }
     canPair
-    redirectUri
+    maxProviders
+    envRedirectUri
   }
 
   fragment ApiKeyFields on ApiKey {
@@ -1280,7 +1285,7 @@ graphql(`
   }
 `);
 
-/** How the sign-in page may sign someone in: the trusted network, the provider, and whether pairing is allowed. */
+/** How the sign-in page may sign someone in: the trusted network, the providers, and whether pairing is allowed. */
 export type AuthConfig = AuthConfigQuery;
 
 /** How sign-in through an OIDC provider is set up, and whether the operator may change it. */
@@ -1296,15 +1301,13 @@ const AuthConfigQueryDocument = graphql(`
   query AuthConfig {
     authConfig {
       trustedNetwork
-      sso {
+      ssoProviders {
         name
         signInUrl
       }
     }
     ssoSetup {
-      source
       canPair
-      redirectUri
     }
   }
 `);
@@ -1312,7 +1315,7 @@ const AuthConfigQueryDocument = graphql(`
 /**
  * Reads how the sign-in page may sign someone in. Answered signed out.
  *
- * @returns The trusted-network flag, the provider to offer, and whether a provider may be paired.
+ * @returns The trusted-network flag, the providers to offer, and whether one may be paired.
  */
 export async function getAuthConfig(): Promise<AuthConfig> {
   return request(AuthConfigQueryDocument, {});
@@ -1336,9 +1339,9 @@ export async function signInOnTrustedNetwork(): Promise<string> {
   return (await request(SignInOnTrustedNetworkMutationDocument, {})).signInOnTrustedNetwork.token;
 }
 
-const VerifyOneTimeTokenMutationDocument = graphql(`
-  mutation VerifyOneTimeToken($token: String!) {
-    verifyOneTimeToken(token: $token) {
+const VerifyOidcSignInMutationDocument = graphql(`
+  mutation VerifyOidcSignIn($token: String!) {
+    verifyOidcSignIn(token: $token) {
       token
       userId
     }
@@ -1351,8 +1354,8 @@ const VerifyOneTimeTokenMutationDocument = graphql(`
  * @param token - The one-time token from the callback's URL.
  * @returns The session token to keep.
  */
-export async function verifyOneTimeToken(token: string): Promise<string> {
-  return (await request(VerifyOneTimeTokenMutationDocument, { token })).verifyOneTimeToken.token;
+export async function verifyOidcSignIn(token: string): Promise<string> {
+  return (await request(VerifyOidcSignInMutationDocument, { token })).verifyOidcSignIn.token;
 }
 
 const MeQueryDocument = graphql(`
@@ -1406,7 +1409,7 @@ const SsoSetupQueryDocument = graphql(`
 /**
  * Reads how sign-in through an OIDC provider is set up.
  *
- * @returns Where the provider comes from, its name, whether it may be changed, and the redirect URI.
+ * @returns The providers, whether they may be changed, and the redirect URI to register by hand.
  */
 export async function getSsoSetup(): Promise<SsoSetup> {
   return (await request(SsoSetupQueryDocument, {})).ssoSetup;
@@ -1431,20 +1434,21 @@ export async function pairSso(setupUrl: string): Promise<SsoSetup> {
 }
 
 const UnpairSsoMutationDocument = graphql(`
-  mutation UnpairSso {
-    unpairSso {
+  mutation UnpairSso($providerId: String!) {
+    unpairSso(providerId: $providerId) {
       ...SsoSetupFields
     }
   }
 `);
 
 /**
- * Disconnects the paired provider, so the sign-in page stops offering it.
+ * Disconnects a paired provider, so the sign-in page stops offering it.
  *
+ * @param providerId - The provider.
  * @returns How sign-in is set up afterwards.
  */
-export async function unpairSso(): Promise<SsoSetup> {
-  return (await request(UnpairSsoMutationDocument, {})).unpairSso;
+export async function unpairSso(providerId: string): Promise<SsoSetup> {
+  return (await request(UnpairSsoMutationDocument, { providerId })).unpairSso;
 }
 
 const ApiKeysQueryDocument = graphql(`

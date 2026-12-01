@@ -1,6 +1,6 @@
 import { createAdvertiser } from '@cubicecho/mcp-discovery/mdns';
 import { DatabaseBootError, prepareDatabase } from '@cubicecho/server-kit/db';
-import { stopOnSignals } from '@cubicecho/server-kit/http';
+import { oidcRedirectUri, stopOnSignals } from '@cubicecho/server-kit/http';
 import { TRANSPORT_STREAMABLE_HTTP } from '@mcp-router/shared';
 import { endLocalAdmin } from './auth/admin.ts';
 import { createAuthHost } from './auth/auth-host.ts';
@@ -13,20 +13,23 @@ import {
   isProduction,
   listenHost,
   listenPort,
-  oidcRedirectUri,
+  OIDC_PROVIDER_ID,
+  type OidcConfig,
+  oidcConfig,
   publicLocalNetError,
   refuseBadAuthConfig,
   routerUrl,
   secureLocalNet,
 } from './config/env.ts';
 import { ConfigStore } from './config/store.ts';
-import { openDatabase } from './db/client.ts';
+import { type DB, openDatabase } from './db/client.ts';
 import { createLanServers } from './discovery/lan-servers.ts';
 import { GatewayManager } from './gateway/manager.ts';
 import { reconcileOnChange } from './gateway/reconcile.ts';
 import { createApp } from './http/app.ts';
 import { tuneInbound } from './http/tuning.ts';
 import { OAuthService } from './oauth/service.ts';
+import { movePairing, PairingMove } from './sso/migrate.ts';
 
 /** Hosts that only this machine can reach. */
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', '::1', 'localhost']);
@@ -80,18 +83,13 @@ async function main(): Promise<void> {
   if (secureLocalNet() === false) {
     await endLocalAdmin(database.db);
   }
-  const authHost = await createAuthHost(database.db, { baseUrl: () => routerUrl(store.getSettings()) });
+  const pinned = oidcConfig();
+  await moveOldPairing(database.db, routerUrl(store.getSettings()), pinned !== null);
+  const authHost = createAuthHost(database.db, { baseUrl: () => routerUrl(store.getSettings()), pinned });
+  // Writes the environment's provider's row, so a bad table stops the boot and not the first sign-in.
+  const { providers } = await authHost.current().api.listOidcProviders({ headers: new Headers() });
   // better-auth is built for one address: a new publicUrl needs a new instance. Sessions are rows, so nobody is signed out.
-  let builtFor = authHost.baseUrl();
-  store.on('change', () => {
-    const next = routerUrl(store.getSettings());
-    if (next !== builtFor) {
-      builtFor = next;
-      authHost.rebuild().catch((error: unknown) => {
-        console.error('[auth] could not rebuild sign-in for the new publicUrl:', error);
-      });
-    }
-  });
+  store.on('change', () => authHost.refresh());
 
   const oauth = new OAuthService(store);
   const manager = new GatewayManager(() => store.getSettings(), oauth);
@@ -145,7 +143,7 @@ async function main(): Promise<void> {
   });
   const onListen = () => {
     console.log(`[server] listening on http://${host ?? 'localhost'}:${port} (data dir: ${dataDir})`);
-    logSignIn(authHost.oidc(), authHost.baseUrl());
+    logSignIn(pinned, providers.length > 0, authHost.baseUrl());
     // After listen, so whoever finds the announcement can already read the catalog.
     void advertiser.sync();
     void lanServers.sync();
@@ -168,25 +166,47 @@ async function main(): Promise<void> {
 }
 
 /**
+ * Moves the pairing of a router before 4.0, and says what came of it.
+ *
+ * @param db - The database.
+ * @param baseUrl - The router's address.
+ * @param hasEnvProvider - Whether the environment names a provider.
+ */
+async function moveOldPairing(db: DB, baseUrl: string, hasEnvProvider: boolean): Promise<void> {
+  const { move, reason } = await movePairing(db, { baseUrl, hasEnvProvider });
+  if (move === PairingMove.Moved) {
+    console.log('[auth] moved the paired OIDC provider to its new redirect URI');
+  }
+  if (move === PairingMove.Dropped) {
+    console.warn(`[auth] the paired OIDC provider could not be moved, so pair it again: ${reason}`);
+  }
+  if (move === PairingMove.Deferred) {
+    console.warn(`[auth] the paired OIDC provider could not be moved yet; the next start tries again: ${reason}`);
+  }
+}
+
+/**
  * Says at boot how people sign in to the UI, and warns when nobody can.
  *
- * @param oidc - The provider sign-in uses, or null.
+ * @param pinned - The environment's provider, or null.
+ * @param hasProvider - Whether there is any provider to sign in with.
  * @param baseUrl - The router's address.
  */
-function logSignIn(oidc: { name: string; issuer: string } | null, baseUrl: string): void {
+function logSignIn(pinned: OidcConfig | null, hasProvider: boolean, baseUrl: string): void {
   console.log(`[auth] router address ${baseUrl}; MCP clients and agents send an API key, made in Settings`);
   if (secureLocalNet()) {
     console.warn(
       '[auth] SECURE_LOCAL_NET is on: whoever opens the UI is signed in as the local admin. Private networks only.',
     );
   }
-  if (oidc !== null) {
-    console.log(`[auth] sign-in with ${oidc.name} (${oidc.issuer}); redirect URI ${oidcRedirectUri(baseUrl)}`);
+  if (pinned !== null) {
+    const redirectUri = oidcRedirectUri(baseUrl, OIDC_PROVIDER_ID);
+    console.log(`[auth] sign-in with ${pinned.name} (${pinned.issuer}); redirect URI ${redirectUri}`);
   }
-  if (oidc === null && secureLocalNet() === false) {
+  if (hasProvider === false && secureLocalNet() === false) {
     console.warn(
       '[auth] no way to sign in to the UI yet: paste a setup URL from your OIDC provider on the login page, set ' +
-        'OIDC_ISSUER and OIDC_CLIENT_ID, or set SECURE_LOCAL_NET=true on a private network.',
+        'OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET, or set SECURE_LOCAL_NET=true on a private network.',
     );
   }
 }

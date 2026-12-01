@@ -28,7 +28,7 @@ mkdir -p mcp-router/data && cd mcp-router
 sudo chown 1000:1000 data
 curl -O https://raw.githubusercontent.com/cubicecho/mcp-router/main/deploy/docker-compose.yml
 echo "BETTER_AUTH_SECRET=$(openssl rand -hex 32)" > .env
-echo "SECURE_LOCAL_NET=true" >> .env   # on a private network; or set OIDC_ISSUER and OIDC_CLIENT_ID
+echo "SECURE_LOCAL_NET=true" >> .env   # on a private network; or set OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET
 echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)" >> .env
 docker compose up -d
 ```

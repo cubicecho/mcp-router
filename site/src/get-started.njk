@@ -86,7 +86,7 @@ DATABASE_URL=postgres://mcp_router:mcp_router@localhost:5433/mcp_router \
           <strong>Signing in.</strong> The router won't start without a strong <code>BETTER_AUTH_SECRET</code>,
           which signs your sessions. <code>SECURE_LOCAL_NET=true</code> signs whoever opens the UI in as the local
           admin, so use it only on a private network. Otherwise sign in through an OIDC provider: set
-          <code>OIDC_ISSUER</code> and <code>OIDC_CLIENT_ID</code>, or paste your provider's setup URL on the login
+          <code>OIDC_ISSUER</code>, <code>OIDC_CLIENT_ID</code> and <code>OIDC_CLIENT_SECRET</code>, or paste your provider's setup URL on the login
           page. Upgrading? Your old <code>MCP_ROUTER_TOKEN</code> is imported as an API key, so clients keep working.
         </div>
       </div>

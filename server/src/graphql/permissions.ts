@@ -116,9 +116,9 @@ export const permissions: PermissionsMap = {
     getWorkspacePrompt: isCaller,
     setLanServerDismissed: isCaller,
     // Signing in.
-    verifyOneTimeToken: notAKey,
+    verifyOidcSignIn: notAKey,
     signInOnTrustedNetwork: notAKey,
-    // canPairSso decides who: the admin, or anyone while there are no accounts.
+    // mayChangeSignIn decides who: the admin, or anyone while there are no accounts.
     pairSso: notAKey,
     unpairSso: notAKey,
     // A person's own sessions.

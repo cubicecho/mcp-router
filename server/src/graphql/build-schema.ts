@@ -28,7 +28,7 @@ const SECRET_COLUMNS = { servers: ['oauth'], settings: ['authToken', 'authEnable
  * the OIDC pairing, which hold credentials. Sign-in, the signed-in person and the keys are served by hand-written
  * fields instead (auth/resolvers.ts, auth/endpoints.ts, sso/resolvers.ts).
  */
-const SERVER_TABLES = ['users', 'sessions', 'accounts', 'verifications', 'apikeys', 'oidcSettings'];
+const SERVER_TABLES = ['users', 'sessions', 'accounts', 'verifications', 'apikeys', 'oidcSettings', 'ssoProviders'];
 
 /** Tables whose rows are created by hand-written mutations or by first boot: `installServer`, the settings row. */
 const CREATE_RESERVED = new Set<string>(['settings']);

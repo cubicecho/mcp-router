@@ -1,6 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { createRateLimiter } from '@cubicecho/server-kit/auth';
 import { ErrorCode } from '@mcp-router/shared';
 import { eq } from 'drizzle-orm';
 import request from 'supertest';
@@ -13,13 +14,12 @@ import { createApp } from '../../http/app.ts';
 import { endLocalAdmin } from '../admin.ts';
 import type { AuthHost } from '../auth-host.ts';
 import { KEY_PREFIX } from '../better-auth.ts';
-import { createRateLimiter } from '../rate-limit.ts';
 import { LOCAL_ADMIN_EMAIL } from '../trusted-network.ts';
 import { createTestAuthHost, mintTestKey, signInTestOperator } from './test-auth.ts';
 
 // Signing in to the UI and the API keys machine callers use, over the real HTTP doors.
 
-const AUTH_CONFIG = '{ authConfig { trustedNetwork sso { name signInUrl } } }';
+const AUTH_CONFIG = '{ authConfig { trustedNetwork ssoProviders { name signInUrl } } }';
 const TRUSTED_SIGN_IN = 'mutation { signInOnTrustedNetwork { token userId } }';
 const ME = '{ me { email role } }';
 const CREATE_KEY = 'mutation ($name: String!) { createApiKey(name: $name) { key apiKey { id name start expiresAt } } }';
@@ -80,14 +80,19 @@ describe('signing in and API keys', () => {
 
   it('tells a signed-out sign-in page there is no provider and no trusted network', async () => {
     const { data } = await gql(AUTH_CONFIG);
-    expect(data.authConfig).toEqual({ trustedNetwork: false, sso: null });
+    expect(data.authConfig).toEqual({ trustedNetwork: false, ssoProviders: [] });
   });
 
-  it('refuses the trusted-network sign-in without SECURE_LOCAL_NET, and throttles the attempts', async () => {
-    const first = await gql(TRUSTED_SIGN_IN);
-    expect(first.errors[0].extensions.code).toBe(ErrorCode.Forbidden);
-    await gql(TRUSTED_SIGN_IN);
-    const third = await gql(TRUSTED_SIGN_IN);
+  it('refuses the trusted-network sign-in without SECURE_LOCAL_NET', async () => {
+    const { errors } = await gql(TRUSTED_SIGN_IN);
+    expect(errors[0].extensions.code).toBe(ErrorCode.Forbidden);
+  });
+
+  it('throttles spending a one-time token, whose refusal is never UNAUTHENTICATED', async () => {
+    const spend = () => gql('mutation { verifyOidcSignIn(token: "guess") { token } }');
+    expect((await spend()).errors[0].extensions.code).toBe(ErrorCode.BadUserInput);
+    await spend();
+    const third = await spend();
     expect(third.errors[0].extensions.code).toBe(ErrorCode.TooManyRequests);
     expect(third.errors[0].extensions.retryAfter).toBeGreaterThan(0);
   });
@@ -95,7 +100,7 @@ describe('signing in and API keys', () => {
   it('signs whoever opens the UI in as the local admin under SECURE_LOCAL_NET, again and again', async () => {
     process.env.SECURE_LOCAL_NET = 'true';
     expect((await gql(AUTH_CONFIG)).data.authConfig.trustedNetwork).toBe(true);
-    // More than the throttle's budget: a sign-in that succeeds is given back.
+    // More than the throttle's budget.
     for (let attempt = 0; attempt < 3; attempt++) {
       const { data } = await gql(TRUSTED_SIGN_IN);
       expect(data.signInOnTrustedNetwork.token).toEqual(expect.any(String));

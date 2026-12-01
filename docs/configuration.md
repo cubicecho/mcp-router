@@ -21,9 +21,9 @@ or the `/admin/mcp` MCP endpoint over it. There are no config files to edit.
 | `BETTER_AUTH_SECRET` | dev secret | Signs UI sessions. Required in production (`NODE_ENV=production`, as in the image): boot refuses one that is unset, shorter than 32 characters or a published placeholder. `openssl rand -hex 32` |
 | `SECURE_LOCAL_NET` | off | `true` (or `1`, `yes`, `on`) signs whoever opens the UI in as the local admin, with no provider. It does not open `/mcp`, `/graphql` or `/admin/mcp` to a request with no credential: MCP clients and agents still send an API key. Only on a network you trust |
 | `I_KNOW_SECURE_LOCAL_NET_IS_PUBLIC` | off | Boot refuses `SECURE_LOCAL_NET` when `publicUrl` is not a private address (localhost, a dotless name, an RFC 1918 or link-local address, `.lan`, `.local`, `.internal`, `.home.arpa`, ...). `true` accepts it anyway |
-| `OIDC_ISSUER` | unset | Sign the UI in through this OpenID Connect provider. Needs `OIDC_CLIENT_ID`; set both or neither. Wins over a provider paired from the UI, which can then not be changed there |
+| `OIDC_ISSUER` | unset | Sign the UI in through this OpenID Connect provider. As its discovery document names it, trailing slash included. Set it with `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET`, or none of them. Can't be changed from the UI; providers paired there are offered beside it |
 | `OIDC_CLIENT_ID` | unset | The router's client id at the provider |
-| `OIDC_CLIENT_SECRET` | unset | The client secret. Unset is a public client, which proves itself with PKCE alone |
+| `OIDC_CLIENT_SECRET` | unset | The client secret. Required: a public client is not supported |
 | `OIDC_CLIENT_AUTH` | `client_secret_basic` | How the secret is sent: `client_secret_basic` or `client_secret_post`. The provider must expect the same |
 | `OIDC_NAME` | `SSO` | What the login page's button calls the provider |
 | `TRUST_PROXY` | off | How far to believe `X-Forwarded-For`, as Express's `trust proxy` takes it: a hop count (`1`), `true`, or `loopback` / a subnet. Sign-in attempts are throttled per client address, so behind a reverse proxy set it, or every client shares the proxy's budget |
@@ -39,7 +39,7 @@ or the `/admin/mcp` MCP endpoint over it. There are no config files to edit.
 Run from source, `npm start` and `npm run dev` also load a `.env` file from the repo root if there is one
 (`cp .env.example .env`). Variables already set in your shell win over `.env`.
 
-**Signing in.** The OIDC redirect URI to register with a provider by hand is `<publicUrl>/api/auth/callback/oidc`
+**Signing in.** The OIDC redirect URI to register with a provider by hand is `<publicUrl>/api/auth/sso/callback/oidc`
 (the boot log prints it). Without `OIDC_ISSUER`, a provider can be paired by pasting its setup URL on the login page
 of a router with no accounts yet, or in Settings as the admin (the first person to sign in). With no provider and
 no `SECURE_LOCAL_NET`, nobody can sign in to the UI, and boot says so.
@@ -129,7 +129,7 @@ restarting.
   "callTimeoutMs": 600000,
   // The router's address as your browser and a remote server's login reach it.
   // The OIDC sign-in starts, returns and lands here (its redirect URI is
-  // <publicUrl>/api/auth/callback/oidc), and a remote server's OAuth sign-in comes
+  // <publicUrl>/api/auth/sso/callback/oidc), and a remote server's OAuth sign-in comes
   // back here. Omit to use http://localhost:<port> for sign-in, and the address the
   // web UI is open at for a remote server's login. Under SECURE_LOCAL_NET it must be
   // a private address.

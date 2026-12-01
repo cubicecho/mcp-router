@@ -42,11 +42,11 @@ curl -s http://localhost:3000/graphql \
 
 | To | Use | Who |
 | --- | --- | --- |
-| How people sign in (trusted network, the OIDC button) | `authConfig` | anyone but an API key, signed out too |
+| How people sign in (trusted network, the OIDC buttons) | `authConfig` | anyone but an API key, signed out too |
 | How OIDC is set up, and whether the caller may pair | `ssoSetup` | anyone but an API key, signed out too |
 | Sign the UI in as the local admin under `SECURE_LOCAL_NET` | `signInOnTrustedNetwork` | anyone but an API key |
-| Swap the OIDC callback's one-time token for a session | `verifyOneTimeToken(token)` | anyone but an API key |
-| Pair or disconnect an OIDC provider from a setup URL | `pairSso(setupUrl)`, `unpairSso` | the admin, or anyone on a router with no accounts |
+| Swap the OIDC callback's one-time token for a session | `verifyOidcSignIn(token)` | anyone but an API key |
+| Pair or disconnect an OIDC provider from a setup URL | `pairSso(setupUrl)`, `unpairSso(providerId)` | the admin, or anyone on a router with no accounts |
 | The signed-in person | `me` | a session |
 | Sessions | `getSession`, `listSessions`, `signOut`, `revokeSession(token)`, `revokeSessions`, `revokeOtherSessions` | a session |
 | API keys | `apiKeys`, `createApiKey(name, expiresInDays)`, `revokeApiKey(id)` | a session |

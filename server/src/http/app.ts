@@ -1,12 +1,12 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { discoveryMiddleware } from '@cubicecho/mcp-discovery';
-import { checkHealth } from '@cubicecho/server-kit/http';
+import { createRateLimiter, type RateLimiter } from '@cubicecho/server-kit/auth';
+import { checkHealth, mountAuthRedirects } from '@cubicecho/server-kit/http';
 import { HttpStatus } from '@mcp-router/shared';
 import express from 'express';
 import type { AuthHost } from '../auth/auth-host.ts';
 import { createApiKeyMiddleware, createCallerMiddleware, createOriginMiddleware } from '../auth/middleware.ts';
-import { createRateLimiter, type RateLimiter } from '../auth/rate-limit.ts';
 import { trustProxy } from '../config/env.ts';
 import type { ConfigStore } from '../config/store.ts';
 import { createContextFactory } from '../core/context.ts';
@@ -24,7 +24,6 @@ import { createOAuthRoutes } from '../oauth/routes.ts';
 import { OAuthService } from '../oauth/service.ts';
 import { RegistryClient } from '../registry/client.ts';
 import { errorMiddleware } from './error-middleware.ts';
-import { mountSso, SSO_CALLBACK_PATH, SSO_START_PATH } from './sso.ts';
 
 /** What the Express app is built over. */
 export interface AppDeps {
@@ -63,8 +62,7 @@ const BACKEND_PATH_PREFIXES: readonly string[] = Object.freeze([
   ADMIN_MCP_PATH,
   '/mcp',
   '/oauth',
-  SSO_START_PATH,
-  SSO_CALLBACK_PATH,
+  '/api/auth',
 ]);
 
 /**
@@ -116,7 +114,18 @@ export function createApp(deps: AppDeps): express.Express {
 
   // The two legs of the operator's OIDC sign-in a browser is redirected through. Mounted always: a provider can be
   // paired while the router runs.
-  mountSso(app, authHost);
+  // Getters, read on each request: a new `publicUrl` swaps the instance and the address.
+  mountAuthRedirects(app, {
+    get auth() {
+      return authHost.current();
+    },
+    get serverUrl() {
+      return authHost.baseUrl();
+    },
+    get appUrl() {
+      return authHost.baseUrl();
+    },
+  });
 
   const lanServers = deps.lanServers ?? idleLanServers();
   // The proxied servers take an API key only, in Authorization: Bearer or x-api-key.

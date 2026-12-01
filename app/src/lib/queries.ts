@@ -541,9 +541,9 @@ export function useSignInOnTrustedNetwork() {
  *
  * @returns The mutation; takes the one-time token, and keeps the session token it yields.
  */
-export function useVerifyOneTimeToken() {
+export function useVerifyOidcSignIn() {
   return useMutation({
-    mutationFn: (token: string) => api.verifyOneTimeToken(token),
+    mutationFn: (token: string) => api.verifyOidcSignIn(token),
     onSuccess: (session) => keepSession(session),
   });
 }
@@ -597,14 +597,14 @@ export function usePairSso() {
 }
 
 /**
- * Disconnects the paired OIDC provider.
+ * Disconnects a paired OIDC provider.
  *
- * @returns The mutation; takes nothing, yields the new setup, and invalidates every sign-in query.
+ * @returns The mutation; takes the provider's id, yields the new setup, and invalidates every sign-in query.
  */
 export function useUnpairSso() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: () => api.unpairSso(),
+    mutationFn: (providerId: string) => api.unpairSso(providerId),
     onSuccess: () => invalidate(queryKeys.auth),
   });
 }

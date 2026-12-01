@@ -114,6 +114,16 @@ For a folder instead of a volume (QNAP), put its path in place of the volume's n
 18 or later too. The development database can be started empty: `docker compose -f docker-compose.dev.yml down -v`,
 which deletes its data.
 
+### Upgrading from 3.x: OIDC sign-in
+
+- **Register the new redirect URI** when you set `OIDC_ISSUER`: `<publicUrl>/api/auth/sso/callback/oidc` (it was
+  `/api/auth/callback/oidc`). Until then the provider refuses the sign-in. Boot prints it.
+- **`OIDC_CLIENT_SECRET` is required** with `OIDC_ISSUER`. Make a public client a confidential one at the provider.
+- **`OIDC_ISSUER` is used as written.** Give it the trailing slash if the provider's discovery document has one.
+- **A paired provider moves by itself** on the first boot: the router updates its client at the provider. If the
+  provider can't be reached, the next boot tries again. If it refuses, the boot log says so and it has to be paired
+  again.
+
 ### Upgrading from 2.x
 
 - **The router now needs a Postgres.** Add one beside it (the `postgres` service in the
@@ -152,11 +162,11 @@ The single bearer token is replaced by a sign-in for the UI and API keys for MCP
 **People sign in to the UI**, and their sessions live in Postgres, so a restart signs nobody out. There are
 two ways:
 
-- **An OIDC provider** (heautou, Keycloak, Authentik, ...). Either set `OIDC_ISSUER` and `OIDC_CLIENT_ID` (plus
-  `OIDC_CLIENT_SECRET` for a confidential client, `OIDC_CLIENT_AUTH` and `OIDC_NAME` for the button), or leave
+- **An OIDC provider** (heautou, Keycloak, Authentik, ...). Either set `OIDC_ISSUER`, `OIDC_CLIENT_ID` and
+  `OIDC_CLIENT_SECRET` (plus `OIDC_CLIENT_AUTH`, and `OIDC_NAME` for the button), or leave
   them unset and paste a setup URL from your provider on the login page (on a new router) or in Settings (as
-  the admin): the router registers itself with the provider by Dynamic Client Registration. The environment
-  wins and can't be changed from the UI. The redirect URI is `<publicUrl>/api/auth/callback/oidc`, so set
+  the admin): the router registers itself with the provider by Dynamic Client Registration. Several can be
+  used side by side, and the environment's can't be changed from the UI. Its redirect URI is `<publicUrl>/api/auth/sso/callback/oidc`, so set
   `publicUrl` in Settings to the address your browser uses. The first person to sign in becomes the admin,
   the only one who may pair or disconnect the provider afterwards.
 - **`SECURE_LOCAL_NET=true`**: whoever opens the UI is signed in as the local admin, with no provider. Only on
@@ -301,7 +311,7 @@ The main environment variables:
 | --- | --- |
 | `BETTER_AUTH_SECRET` | Signs sessions. Required in production: `openssl rand -hex 32` |
 | `SECURE_LOCAL_NET` | `true` signs whoever opens the UI in as the local admin. Only on a network you trust |
-| `OIDC_ISSUER` / `OIDC_CLIENT_ID` | Sign in through this OIDC provider (or pair one from the login page) |
+| `OIDC_ISSUER` / `OIDC_CLIENT_ID` / `OIDC_CLIENT_SECRET` | Sign in through this OIDC provider (or pair one from the login page) |
 | `TRUST_PROXY` | How many proxies to believe `X-Forwarded-For` from, for the sign-in throttle |
 | `MCP_ROUTER_TOKEN` | Optional. Imported on boot as an API key with this value |
 | `PORT` / `HOST` | Where to listen (default `3000` on all interfaces) |

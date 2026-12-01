@@ -1,54 +1,99 @@
+import {
+  DeleteOutcome,
+  OidcPairingErrorCode,
+  PAIRING_DEFAULTS,
+  PairingFailure,
+  ProviderSource,
+} from '@cubicecho/better-auth-oidc-pairing';
+import { throttle } from '@cubicecho/server-kit/auth';
+import { oidcRedirectUri } from '@cubicecho/server-kit/http';
 import { ErrorCode } from '@mcp-router/shared';
+import { isAPIError } from 'better-auth/api';
 import {
   GraphQLBoolean,
   GraphQLEnumType,
   GraphQLError,
   type GraphQLFieldConfigMap,
+  GraphQLInt,
+  GraphQLList,
   GraphQLNonNull,
   GraphQLObjectType,
   GraphQLString,
 } from 'graphql';
-import { hasUsers } from '../auth/admin.ts';
-import { oidcRedirectUri } from '../config/env.ts';
-import { CALLER_OPERATOR, type Context } from '../core/context.ts';
-import { badInput, conflict, forbidden } from '../core/errors.ts';
-import { Role } from '../db/tables/users.ts';
+import { AuthFlow } from '../auth/flows.ts';
+import { OIDC_PROVIDER_ID } from '../config/env.ts';
+import type { Context } from '../core/context.ts';
+import { badInput } from '../core/errors.ts';
 import { handField } from '../graphql/hand-field.ts';
-import { PairingError, PairingFailure, pair, unpair } from './pairing.ts';
-import { effectiveOidc, SsoSource } from './settings.ts';
 
-// Pairing the router with an OIDC provider from the UI (pairing.ts): paste the setup URL the provider gave you, and
-// its button appears on the login page without a restart.
-//
-// Who may pair: the admin, or anyone at all while the router is brand new (no accounts yet), so whoever installs the
-// router can set sign-in up from the login page before there is an admin to ask. The first account to be created
-// becomes the admin (auth/admin.ts). Once anyone has an account, a stranger could otherwise point sign-in at a
-// provider of their own and sign in as any existing address, so only the admin may.
-//
-// A provider set in the environment (OIDC_ISSUER) wins, and cannot be changed from here.
+// Pairing the router with OIDC providers from the UI: paste the setup URL a provider gave you, and its button appears on
+// the login page without a restart. The work is @cubicecho/better-auth-oidc-pairing's, through `auth.api`; this is the
+// GraphQL over it. Who may is `mayChangeSignIn` (auth/admin.ts), which the plugin asks.
+
+/** Where a provider came from. The GraphQL enum `SsoSource` has the same values. */
+export const SsoSource = { Env: 'ENV', Paired: 'PAIRED' } as const;
+/** One of the values in `SsoSource`. */
+export type SsoSource = (typeof SsoSource)[keyof typeof SsoSource];
+
+/** What deleting a client at the provider may say without it being worth a warning. */
+const QUIET_OUTCOMES: readonly string[] = [DeleteOutcome.Removed, DeleteOutcome.AlreadyGone, DeleteOutcome.NotManaged];
+
+/** The failures a provider answered a pairing with. */
+const PAIRING_FAILURES: readonly string[] = Object.values(PairingFailure);
+
+/** How the plugin's own refusals are answered, by its code. */
+const REFUSAL_CODES: Readonly<Partial<Record<string, ErrorCode>>> = {
+  [OidcPairingErrorCode.NotAllowed]: ErrorCode.Forbidden,
+  [OidcPairingErrorCode.AlreadyPaired]: ErrorCode.Conflict,
+  [OidcPairingErrorCode.TooManyProviders]: ErrorCode.Conflict,
+  [OidcPairingErrorCode.NoSuchProvider]: ErrorCode.NotFound,
+  // About the router, not a row: changed in the environment, never here.
+  [OidcPairingErrorCode.SetByEnvironment]: ErrorCode.Forbidden,
+  [PairingFailure.RateLimited]: ErrorCode.TooManyRequests,
+};
+
+/** What a caller who may not pair is told. */
+const ADMIN_ONLY = 'Only the admin can change how people sign in.';
 
 const SsoSourceType = new GraphQLEnumType({
   name: 'SsoSource',
-  description: "Where the router's OIDC provider comes from.",
+  description: 'Where an OIDC provider comes from.',
   values: {
     ENV: { value: SsoSource.Env, description: "OIDC_ISSUER in the server's environment. Read-only from the UI." },
     PAIRED: { value: SsoSource.Paired, description: 'Paired from a setup URL.' },
-    NONE: { value: SsoSource.None, description: 'There is none.' },
+  },
+});
+
+const SsoProviderSetupType = new GraphQLObjectType({
+  name: 'SsoProviderSetup',
+  description: 'An OIDC provider the router signs in with, as someone setting sign-in up sees it.',
+  fields: {
+    providerId: { type: new GraphQLNonNull(GraphQLString), description: 'What `unpairSso` takes.' },
+    name: { type: new GraphQLNonNull(GraphQLString), description: "What the login page's button calls it." },
+    source: { type: new GraphQLNonNull(SsoSourceType) },
+    issuer: { type: GraphQLString, description: "The provider's issuer URL. Only for a caller who may pair." },
+    redirectUri: {
+      type: new GraphQLNonNull(GraphQLString),
+      description: 'The redirect URI it signs in through. Pairing registers it.',
+    },
   },
 });
 
 const SsoSetupType = new GraphQLObjectType({
   name: 'SsoSetup',
-  description: 'How sign-in through an OIDC provider is set up, and whether the caller may change it.',
+  description: 'How sign-in through OIDC providers is set up, and whether the caller may change it.',
   fields: {
-    source: { type: new GraphQLNonNull(SsoSourceType) },
-    issuer: { type: GraphQLString, description: "The provider's issuer URL. Only for a caller who may pair." },
-    name: { type: GraphQLString, description: "What the login page's button calls the provider." },
+    providers: { type: new GraphQLNonNull(new GraphQLList(new GraphQLNonNull(SsoProviderSetupType))) },
     canPair: {
       type: new GraphQLNonNull(GraphQLBoolean),
-      description: 'Whether the caller may pair a provider, or disconnect the paired one.',
+      description:
+        'Whether the caller may pair and unpair providers: the admin, or anyone while there are no accounts.',
     },
-    redirectUri: {
+    maxProviders: {
+      type: new GraphQLNonNull(GraphQLInt),
+      description: "How many providers may be paired at once, beside the environment's.",
+    },
+    envRedirectUri: {
       type: new GraphQLNonNull(GraphQLString),
       description: 'The redirect URI to register with a provider by hand, for an OIDC_ISSUER setup.',
     },
@@ -60,74 +105,55 @@ interface PairArgs {
   setupUrl: string;
 }
 
-/**
- * Whether the caller may pair or disconnect a provider.
- *
- * @param ctx - The request.
- * @param source - Where the provider in use comes from.
- * @returns False for a provider from the environment; otherwise true for the admin, or for anyone while there are
- * no accounts.
- */
-export async function canPairSso(ctx: Context, source: SsoSource): Promise<boolean> {
-  if (source === SsoSource.Env) {
-    return false;
-  }
-  const isAdminCaller = ctx.caller === CALLER_OPERATOR && ctx.role === Role.Admin;
-  if (isAdminCaller) {
-    return true;
-  }
-  return (await hasUsers(ctx.db)) === false;
+/** The arguments of `unpairSso`. */
+interface UnpairArgs {
+  providerId: string;
 }
 
 /**
- * Answers `ssoSetup` for the caller.
+ * Answers `SsoSetup` for the caller.
  *
  * @param ctx - The request.
- * @returns How sign-in is set up, with the issuer only for a caller who may pair.
+ * @returns The providers, with each issuer only for a caller who may pair.
  */
 async function ssoSetup(ctx: Context) {
-  const { config, source } = await effectiveOidc(ctx.db);
-  const canPair = await canPairSso(ctx, source);
+  const { canPair, providers } = await ctx.auth.api.listOidcProviders({ headers: ctx.headers });
+  const baseUrl = ctx.authHost.baseUrl();
   return {
-    source,
-    issuer: canPair ? (config?.issuer ?? null) : null,
-    name: config?.name ?? null,
+    providers: providers.map(({ providerId, name, source, issuer }) => ({
+      providerId,
+      name,
+      source: source === ProviderSource.Paired ? SsoSource.Paired : SsoSource.Env,
+      issuer,
+      redirectUri: oidcRedirectUri(baseUrl, providerId),
+    })),
     canPair,
-    redirectUri: oidcRedirectUri(ctx.authHost.baseUrl()),
+    maxProviders: PAIRING_DEFAULTS.maxPairedProviders,
+    envRedirectUri: oidcRedirectUri(baseUrl, OIDC_PROVIDER_ID),
   };
 }
 
 /**
- * Refuses a caller who may not pair.
+ * Turns the plugin's refusal into an API error, with the plugin's code as `extensions.reason`.
  *
- * @param ctx - The request.
- * @returns Where the provider in use comes from.
- * @throws FORBIDDEN, saying where it can be changed instead. This is about the router, not a row, so it is not the
- * NOT_FOUND a row would be.
- */
-async function requirePairing(ctx: Context): Promise<SsoSource> {
-  const { source } = await effectiveOidc(ctx.db);
-  if (source === SsoSource.Env) {
-    throw forbidden("Sign-in is set by OIDC_ISSUER in the server's environment. Change it there.");
-  }
-  if ((await canPairSso(ctx, source)) === false) {
-    throw forbidden('Only the admin can change how people sign in.');
-  }
-  return source;
-}
-
-/**
- * Turns a pairing failure into an API error that carries its reason for the UI.
- *
- * @param error - What pairing threw.
- * @returns The API error, or `error` itself when it is not a pairing failure.
+ * @param error - What the plugin threw.
+ * @returns The API error, or `error` itself when it is no refusal.
  */
 function pairingError(error: unknown): unknown {
-  if (error instanceof PairingError === false) {
+  if (isAPIError(error) === false) {
     return error;
   }
-  const code = error.reason === PairingFailure.RateLimited ? ErrorCode.TooManyRequests : ErrorCode.BadUserInput;
-  return new GraphQLError(error.message, { extensions: { code, reason: error.reason } });
+  const reason = typeof error.body?.code === 'string' ? error.body.code : undefined;
+  if (reason === undefined) {
+    return error;
+  }
+  const fallback = PAIRING_FAILURES.includes(reason) ? ErrorCode.BadUserInput : undefined;
+  const code = REFUSAL_CODES[reason] ?? fallback;
+  if (code === undefined) {
+    return error;
+  }
+  const message = reason === OidcPairingErrorCode.NotAllowed ? ADMIN_ONLY : (error.body?.message ?? error.message);
+  return new GraphQLError(message, { extensions: { code, reason } });
 }
 
 /**
@@ -156,34 +182,42 @@ export function ssoMutations(): GraphQLFieldConfigMap<unknown, Context> {
     pairSso: handField<PairArgs>({
       type: new GraphQLNonNull(SsoSetupType),
       description:
-        'Pairs with the provider a setup URL names (`<issuer>#setup=<token>&name=<name>`). The admin, or anyone on a ' +
-        'router with no accounts. BAD_USER_INPUT or TOO_MANY_REQUESTS with `extensions.reason` when the provider would not pair.',
+        'Pairs with the provider a setup URL names (`<issuer>#setup=<token>&name=<name>`), beside any already paired. ' +
+        'The admin, or anyone on a router with no accounts. A refusal says why in `extensions.reason`.',
       args: { setupUrl: { type: new GraphQLNonNull(GraphQLString) } },
       resolve: async (args, ctx) => {
-        const source = await requirePairing(ctx);
-        if (source === SsoSource.Paired) {
-          throw conflict('The router is already paired with a provider. Disconnect it first.');
-        }
-        if (args.setupUrl.trim() === '') {
+        // Each try calls out to an address the caller chose, and may be signed out.
+        throttle(ctx, AuthFlow.PairSso);
+        const setupUrl = args.setupUrl.trim();
+        if (setupUrl === '') {
           throw badInput('Paste the setup URL your provider gave you.');
         }
         try {
-          await pair(ctx.db, args.setupUrl, oidcRedirectUri(ctx.authHost.baseUrl()));
+          await ctx.auth.api.pairOidcProvider({ body: { setupUrl }, headers: ctx.headers });
         } catch (error) {
           throw pairingError(error);
         }
-        await ctx.authHost.rebuild();
         return ssoSetup(ctx);
       },
     }),
-    unpairSso: handField<Record<string, never>>({
+    unpairSso: handField<UnpairArgs>({
       type: new GraphQLNonNull(SsoSetupType),
       description:
-        "Deletes the paired provider's client and stops offering it on the login page. Same rule as pairSso.",
-      resolve: async (_args, ctx) => {
-        await requirePairing(ctx);
-        await unpair(ctx.db);
-        await ctx.authHost.rebuild();
+        "Deletes the router's client at a paired provider and stops offering it on the login page. Same rule as pairSso.",
+      args: { providerId: { type: new GraphQLNonNull(GraphQLString) } },
+      resolve: async ({ providerId }, ctx) => {
+        try {
+          const { deletedAtProvider } = await ctx.auth.api.unpairOidcProvider({
+            body: { providerId },
+            headers: ctx.headers,
+          });
+          const isNoteworthy = QUIET_OUTCOMES.includes(deletedAtProvider) === false;
+          if (isNoteworthy) {
+            console.warn(`[auth] the provider did not delete the client for ${providerId}: ${deletedAtProvider}`);
+          }
+        } catch (error) {
+          throw pairingError(error);
+        }
         return ssoSetup(ctx);
       },
     }),

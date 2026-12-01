@@ -316,13 +316,26 @@ export function authConfig(parts: Partial<AuthConfigParts> = {}): AuthConfig {
   return {
     authConfig: {
       trustedNetwork,
-      sso: provider === null ? null : { name: provider, signInUrl: 'about:blank#sign-in' },
+      ssoProviders: provider === null ? [] : [{ name: provider, signInUrl: 'about:blank#sign-in' }],
     },
-    ssoSetup: {
-      source: provider === null ? SsoSource.None : SsoSource.Paired,
-      canPair,
-      redirectUri: 'http://router.example.test/api/auth/oauth2/callback/oidc',
-    },
+    ssoSetup: { canPair },
+  };
+}
+
+/**
+ * Builds a provider, as Settings lists it.
+ *
+ * @param [overrides] - Any part to replace; by default one paired from a setup URL.
+ * @returns The provider.
+ */
+export function ssoProvider(overrides: Partial<SsoSetup['providers'][number]> = {}): SsoSetup['providers'][number] {
+  return {
+    providerId: 'heautou',
+    name: 'Heautou',
+    source: SsoSource.Paired,
+    issuer: 'https://id.example.test',
+    redirectUri: 'http://router.example.test/api/auth/sso/callback/heautou',
+    ...overrides,
   };
 }
 
@@ -335,11 +348,10 @@ export function authConfig(parts: Partial<AuthConfigParts> = {}): AuthConfig {
  */
 export function ssoSetup(overrides: Partial<SsoSetup> = {}): SsoSetup {
   return {
-    source: SsoSource.Paired,
-    issuer: 'https://id.example.test',
-    name: 'Heautou',
+    providers: [ssoProvider()],
     canPair: true,
-    redirectUri: 'http://router.example.test/api/auth/oauth2/callback/oidc',
+    maxProviders: 5,
+    envRedirectUri: 'http://router.example.test/api/auth/sso/callback/oidc',
     ...overrides,
   };
 }

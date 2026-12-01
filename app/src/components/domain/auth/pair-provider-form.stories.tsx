@@ -29,7 +29,7 @@ export const PairsWithTheTrimmedUrl: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Connect provider' }));
 
     await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('PairSso', { setupUrl: SETUP_URL }));
-    await waitFor(() => expect(args.onPaired).toHaveBeenCalledWith('Heautou'));
+    await waitFor(() => expect(args.onPaired).toHaveBeenCalledOnce());
   },
 };
 

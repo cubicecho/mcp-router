@@ -72,19 +72,30 @@ describe('refuseBadAuthConfig', () => {
   it('refuses half an OIDC setup, an issuer that is not a URL, and an unknown client auth', () => {
     expect(() => refuseBadAuthConfig({ OIDC_ISSUER: 'https://id.example.com' })).toThrow('go together');
     expect(() => refuseBadAuthConfig({ OIDC_CLIENT_ID: 'router' })).toThrow('go together');
-    expect(() => refuseBadAuthConfig({ OIDC_ISSUER: 'nope', OIDC_CLIENT_ID: 'router' })).toThrow('not a URL');
+    expect(() => refuseBadAuthConfig({ OIDC_ISSUER: 'nope', OIDC_CLIENT_ID: 'r', OIDC_CLIENT_SECRET: 's' })).toThrow(
+      'not a URL',
+    );
     expect(() =>
-      refuseBadAuthConfig({ OIDC_ISSUER: 'https://id.example.com', OIDC_CLIENT_ID: 'r', OIDC_CLIENT_AUTH: 'magic' }),
+      refuseBadAuthConfig({ OIDC_ISSUER: 'https://id.example.com', OIDC_CLIENT_ID: 'public-client' }),
+    ).toThrow('confidential');
+    expect(() =>
+      refuseBadAuthConfig({
+        OIDC_ISSUER: 'https://id.example.com',
+        OIDC_CLIENT_ID: 'r',
+        OIDC_CLIENT_SECRET: 's',
+        OIDC_CLIENT_AUTH: 'magic',
+      }),
     ).toThrow('OIDC_CLIENT_AUTH');
   });
 });
 
 describe('oidcConfig', () => {
-  it('reads the provider when issuer and client id are both set', () => {
-    expect(oidcConfig({ OIDC_ISSUER: 'https://id.example.com/', OIDC_CLIENT_ID: 'router' })).toEqual({
-      issuer: 'https://id.example.com',
+  it('reads the provider when all three are set, keeping the issuer as written', () => {
+    const env = { OIDC_ISSUER: 'https://id.example.com/', OIDC_CLIENT_ID: 'router', OIDC_CLIENT_SECRET: 's' };
+    expect(oidcConfig(env)).toEqual({
+      issuer: 'https://id.example.com/',
       clientId: 'router',
-      clientSecret: undefined,
+      clientSecret: 's',
       clientAuth: 'client_secret_basic',
       name: 'SSO',
     });

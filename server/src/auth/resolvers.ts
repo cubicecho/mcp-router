@@ -1,3 +1,4 @@
+import { oidcSignInUrl } from '@cubicecho/server-kit/http';
 import { createApiKeyRequestSchema } from '@mcp-router/shared';
 import { GraphQLDateTime, GraphQLUUID } from '@vantreeseba/drizzle-graphql';
 import { eq } from 'drizzle-orm';
@@ -18,10 +19,7 @@ import { forbidden, notFound, unauthenticated } from '../core/errors.ts';
 import { parseOrThrow } from '../core/validation.ts';
 import { Role, users } from '../db/tables/users.ts';
 import { handField } from '../graphql/hand-field.ts';
-import { SSO_START_PATH } from '../http/sso.ts';
-import { effectiveOidc } from '../sso/settings.ts';
 import { type ApiKeySummary, createKey, listKeys, revokeKey } from './keys.ts';
-import { AuthFlow, throttle } from './throttle.ts';
 import { signInLocalAdmin } from './trusted-network.ts';
 
 // Signing in to the UI, the signed-in person, and the API keys machine callers use. better-auth's own endpoints (the
@@ -59,9 +57,9 @@ const AuthConfigType = new GraphQLObjectType({
       type: required(GraphQLBoolean),
       description: 'Whoever opens the UI is signed in as the local admin (SECURE_LOCAL_NET). Private networks only.',
     },
-    sso: {
-      type: SsoProviderType,
-      description: 'The OIDC provider to sign in with (OIDC_ISSUER, or the paired one), or null when there is none.',
+    ssoProviders: {
+      type: required(new GraphQLList(required(SsoProviderType))),
+      description: 'The OIDC providers to sign in with (OIDC_ISSUER, and the paired ones). Empty when there is none.',
     },
   },
 });
@@ -168,9 +166,12 @@ export function authQueries(): GraphQLFieldConfigMap<unknown, Context> {
       type: required(AuthConfigType),
       description: 'How people sign in to this router. Readable signed out, for the sign-in page.',
       resolve: async (_args, ctx) => {
-        const { config: oidc } = await effectiveOidc(ctx.db);
-        const signInUrl = `${ctx.authHost.baseUrl()}${SSO_START_PATH}`;
-        return { trustedNetwork: secureLocalNet(), sso: oidc === null ? null : { name: oidc.name, signInUrl } };
+        const { providers } = await ctx.auth.api.listOidcProviders({ headers: ctx.headers });
+        const ssoProviders = providers.map(({ providerId, name }) => ({
+          name,
+          signInUrl: oidcSignInUrl(ctx.authHost.baseUrl(), providerId),
+        }));
+        return { trustedNetwork: secureLocalNet(), ssoProviders };
       },
     }),
     me: handField<Record<string, never>>({
@@ -204,13 +205,13 @@ export function authMutations(): GraphQLFieldConfigMap<unknown, Context> {
       type: required(IssuedSessionType),
       description:
         'On a trusted network (SECURE_LOCAL_NET), signs whoever opened the UI in as the local admin. FORBIDDEN anywhere else.',
-      resolve: (_args, ctx) =>
-        throttle(ctx, AuthFlow.TrustedNetwork, async () => {
-          if (secureLocalNet() === false) {
-            throw forbidden(NOT_TRUSTED);
-          }
-          return signInLocalAdmin(ctx.db, ctx.auth);
-        }),
+      // Not throttled: there is nothing to guess, and the kit's throttle would count every opening of the UI.
+      resolve: async (_args, ctx) => {
+        if (secureLocalNet() === false) {
+          throw forbidden(NOT_TRUSTED);
+        }
+        return signInLocalAdmin(ctx.db, ctx.auth);
+      },
     }),
     createApiKey: handField<CreateArgs>({
       type: required(CreatedApiKeyType),
