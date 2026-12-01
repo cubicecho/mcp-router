@@ -159,7 +159,7 @@ then as a key (an imported token has no prefix). Two different keys in one reque
   via `ui` (`gateway/ui-calls.ts`). They are not in `ADMIN_TOOLS`: an agent calls a server's tools on `/mcp`.
 - **Bounds:** depth, aliases and cost per operation (`OPERATION_LIMIT_DEFAULTS`, refused as
   `QUERY_TOO_COMPLEX`); a `limit` over `maxPageSize` is drizzle-graphql's `DRIZZLE_LIMIT_EXCEEDED`.
-  `/admin/mcp` offers the tools in `ADMIN_TOOLS` (`graphql/admin-mcp.ts`), bounded by `MCP_DEFAULTS`.
+  `/admin/mcp` offers the tools in `ADMIN_TOOLS` (`graphql/admin-mcp.ts`), bounded by server-kit's `MCP_DEFAULTS`.
 - **Errors:** `GraphQLError` with `extensions.code` from the shared `ErrorCode` (the envelope's codes,
   plus `QUERY_TOO_COMPLEX`), and the diagnostics, such as a child's stderr, in `extensions.detail`; anything uncoded is masked by Yoga and logged with a `[graphql]` tag,
   never with the operation's variables.
