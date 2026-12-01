@@ -50,6 +50,6 @@ export function signInTestOperator(db: DB, authHost: AuthHost): Promise<TestOper
  */
 export async function mintTestKey(db: DB, authHost: AuthHost, name = 'test agent'): Promise<string> {
   const { userId } = await signInTestOperator(db, authHost);
-  const { key } = await createKey(db, authHost.current(), { userId, name, expiresInDays: null });
+  const { key } = await createKey(db, authHost.current(), { userId, name, expiresInDays: null, canManage: true });
   return key;
 }

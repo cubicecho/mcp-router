@@ -55,10 +55,9 @@ curl -s http://localhost:3000/graphql \
 that is left out `expiresInDays` never expires.
 
 **Who may call what.** The caller comes from the credential: a session is the operator, an API key an agent, neither
-nobody. An agent may do everything above the sign-in table (read everything, install and manage servers and
-workspaces, call their tools), but not manage keys, read or end sessions, change how people sign in, or edit the
-settings: those are `FORBIDDEN` to it, so a leaked key can't mint its successor. Nobody may only sign in.
-`RouterStatus.authEnabled` is gone: auth is always on.
+nobody. An agent reads and uses what is there, without the servers' credentials, as a user does. An admin, or a key an
+admin made with `canManage`, manages servers, workspaces and registries. Only an admin, signed in, edits settings,
+providers and people (`people`, `setUserRole`); only a person manages keys, their own or, for an admin, everyone's.
 
 A workspace's try-it calls take the name its aggregate shows (`<server>__<tool>`) and run on that member's own
 instance, with the workspace's overrides. Every try-it call is recorded in the activity log.

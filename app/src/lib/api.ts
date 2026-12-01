@@ -32,6 +32,7 @@ import type {
   McpToolFieldsFragment,
   McpToolResultFieldsFragment,
   MeQuery,
+  PeopleQuery,
   ReloadConfigMutation,
   RouterStatusFieldsFragment,
   SaveWorkspaceInput,
@@ -40,6 +41,7 @@ import type {
   SsoSetupFieldsFragment,
   StartServerOAuthMutation,
   UpdateSettingInput,
+  UsersRoleEnum,
   WorkspaceFieldsFragment,
 } from '@/__generated__/graphql';
 import { ServerRuntimeState } from '@/__generated__/graphql';
@@ -1282,6 +1284,8 @@ graphql(`
     createdAt
     lastUsedAt
     expiresAt
+    canManage
+    ownerEmail
   }
 `);
 
@@ -1368,6 +1372,48 @@ const MeQueryDocument = graphql(`
     }
   }
 `);
+
+const PeopleQueryDocument = graphql(`
+  query People {
+    people {
+      id
+      name
+      email
+      role
+    }
+  }
+`);
+
+/** Someone who has an account. */
+export type Person = PeopleQuery['people'][number];
+
+/**
+ * Lists everyone who has an account. Only for an admin.
+ *
+ * @returns The people, oldest first.
+ */
+export async function listPeople(): Promise<Person[]> {
+  return (await request(PeopleQueryDocument, {})).people;
+}
+
+const SetUserRoleMutationDocument = graphql(`
+  mutation SetUserRole($userId: UUID!, $role: UsersRoleEnum!) {
+    setUserRole(userId: $userId, role: $role) {
+      id
+      role
+    }
+  }
+`);
+
+/**
+ * Gives a person a role. Only for an admin.
+ *
+ * @param userId - The person.
+ * @param role - Their new role.
+ */
+export async function setUserRole(userId: string, role: UsersRoleEnum): Promise<void> {
+  await request(SetUserRoleMutationDocument, { userId, role });
+}
 
 /** Who the UI is signed in as. */
 export type Viewer = MeQuery['me'];
@@ -1469,8 +1515,8 @@ export async function listApiKeys(): Promise<ApiKey[]> {
 }
 
 const CreateApiKeyMutationDocument = graphql(`
-  mutation CreateApiKey($name: String!, $expiresInDays: Int) {
-    createApiKey(name: $name, expiresInDays: $expiresInDays) {
+  mutation CreateApiKey($name: String!, $expiresInDays: Int, $canManage: Boolean) {
+    createApiKey(name: $name, expiresInDays: $expiresInDays, canManage: $canManage) {
       apiKey {
         ...ApiKeyFields
       }
@@ -1485,6 +1531,8 @@ export interface CreateApiKeyInput {
   name: string;
   /** Days until it stops working; null or left out, it never expires. */
   expiresInDays?: number | null;
+  /** Whether it may manage servers, workspaces and registries. Only an admin may ask for it. */
+  canManage?: boolean;
 }
 
 /**
@@ -1493,8 +1541,9 @@ export interface CreateApiKeyInput {
  * @param input - Its name, and how many days it lasts.
  * @returns The key, with its secret.
  */
-export async function createApiKey({ name, expiresInDays = null }: CreateApiKeyInput): Promise<CreatedApiKey> {
-  return (await request(CreateApiKeyMutationDocument, { name, expiresInDays })).createApiKey;
+export async function createApiKey(input: CreateApiKeyInput): Promise<CreatedApiKey> {
+  const { name, expiresInDays = null, canManage = false } = input;
+  return (await request(CreateApiKeyMutationDocument, { name, expiresInDays, canManage })).createApiKey;
 }
 
 const RevokeApiKeyMutationDocument = graphql(`

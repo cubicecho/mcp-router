@@ -283,6 +283,8 @@ export const createApiKeyRequestSchema = z.object({
   name: z.string().trim().min(1, 'Name the key.').max(API_KEY_NAME_MAX_LENGTH),
   /** Days until it stops working; null or absent for never. */
   expiresInDays: z.number().int().min(1).max(API_KEY_MAX_EXPIRES_IN_DAYS).nullable().default(null),
+  /** Whether it may manage servers, workspaces and registries. Only an admin may ask for it. */
+  canManage: z.boolean().default(false),
 });
 /** One API key the operator asks for. */
 export type CreateApiKeyRequest = z.infer<typeof createApiKeyRequestSchema>;

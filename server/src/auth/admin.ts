@@ -1,8 +1,9 @@
 import { and, asc, eq, exists, ne, sql } from 'drizzle-orm';
+import { badInput, conflict, notFound } from '../core/errors.ts';
 import type { DB } from '../db/client.ts';
 import { accounts } from '../db/tables/accounts.ts';
 import { sessions } from '../db/tables/sessions.ts';
-import { Role, users } from '../db/tables/users.ts';
+import { Role, type User, users } from '../db/tables/users.ts';
 import { LOCAL_ADMIN_EMAIL } from './trusted-network.ts';
 
 /** The advisory lock held while the admin is chosen: an arbitrary number no other lock in the database uses. */
@@ -116,4 +117,38 @@ export async function mayChangeSignIn(db: DB, userId: string | null): Promise<bo
     }
   }
   return (await hasUsers(db)) === false;
+}
+
+/**
+ * Gives a person a role.
+ *
+ * @param db - The database.
+ * @param userId - The person.
+ * @param role - Their new role. It takes effect on their next request.
+ * @returns The person.
+ * @throws NOT_FOUND for nobody, BAD_USER_INPUT for the local admin, CONFLICT for demoting the last admin.
+ */
+export async function setUserRole(db: DB, userId: string, role: Role): Promise<User> {
+  return db.transaction(async (tx) => {
+    await lockAdmin(tx);
+    const [user] = await tx.select().from(users).where(eq(users.id, userId));
+    if (user === undefined) {
+      throw notFound(`No user with id "${userId}".`);
+    }
+    if (user.email === LOCAL_ADMIN_EMAIL) {
+      throw badInput("The local admin's role follows SECURE_LOCAL_NET.");
+    }
+    if (role !== Role.Admin) {
+      const [other] = await tx
+        .select({ id: users.id })
+        .from(users)
+        .where(and(eq(users.role, Role.Admin), ne(users.email, LOCAL_ADMIN_EMAIL), ne(users.id, userId)))
+        .limit(1);
+      if (other === undefined) {
+        throw conflict('Someone has to be the admin. Make another person an admin first.');
+      }
+    }
+    const [updated] = await tx.update(users).set({ role }).where(eq(users.id, userId)).returning();
+    return updated ?? user;
+  });
 }

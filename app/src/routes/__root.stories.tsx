@@ -1,8 +1,9 @@
-import { ErrorCode, HttpStatus } from '@mcp-router/shared';
+import { ErrorCode, HttpStatus, TRANSPORT_STDIO } from '@mcp-router/shared';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
+import { UsersRoleEnum } from '@/__generated__/graphql';
 import { forgetSession, sessionToken } from '@/lib/session';
-import { appRoutes, authConfig, viewer } from '@/storybook/fixtures';
+import { appRoutes, authConfig, serverAnswer, stdioServer, viewer } from '@/storybook/fixtures';
 import { apiError, apiRequest, STORY_SESSION } from '@/storybook/mock-api';
 
 const SIGN_IN_HEADING = 'Sign in to MCP Router';
@@ -208,5 +209,45 @@ export const SignsOutEvenWhenTheServerFails: Story = {
     await userEvent.click(await visibleSignOut(canvasElement));
     await expect(await canvas.findByRole('heading', { name: SIGN_IN_HEADING })).toBeVisible();
     await expect(sessionToken()).toBeNull();
+  },
+};
+
+/** A router seen by someone who is no admin. */
+const USER_ROUTES = { ...appRoutes(), Me: { me: viewer({ role: UsersRoleEnum.User }) } };
+
+export const ShowsAUserOnlyWhatTheyMayUse: Story = {
+  parameters: { api: USER_ROUTES },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole('link', { name: 'Workspaces' })).toBeVisible();
+    await waitFor(() => expect(canvas.queryByRole('link', { name: 'Browse' })).not.toBeInTheDocument());
+    await expect(canvas.queryByRole('link', { name: 'Registries' })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole('button', { name: 'Add server' })).not.toBeInTheDocument();
+    for (const toggle of await canvas.findAllByRole('switch')) {
+      await expect(toggle).toBeDisabled();
+    }
+  },
+};
+
+/** The stdio server as someone who may not manage it is answered: without its command or env. */
+function maskedServer() {
+  const server = stdioServer();
+  return {
+    ...server,
+    config: { ...server.config, transport: { type: TRANSPORT_STDIO, command: '', args: [] }, env: {} },
+  };
+}
+
+export const ShowsAUserAServerWithoutItsCredentials: Story = {
+  parameters: {
+    route: `/servers/${stdioServer().config.name}`,
+    api: { ...USER_ROUTES, Server: serverAnswer(maskedServer()) },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole('heading', { name: 'Overview' })).toBeVisible();
+    await waitFor(() => expect(canvas.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument());
+    await expect(canvas.queryByRole('heading', { name: 'Environment variables' })).not.toBeInTheDocument();
+    await expect(canvas.getByText('stdio')).toBeVisible();
   },
 };

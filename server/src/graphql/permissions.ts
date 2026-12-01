@@ -1,19 +1,27 @@
 import { ErrorCode } from '@mcp-router/shared';
-import { accept, CacheMode, deny, type PermissionsMap, type Rule, rule } from '@vantreeseba/graphql-casl';
+import { accept, CacheMode, chain, deny, type PermissionsMap, type Rule, rule } from '@vantreeseba/graphql-casl';
 import { CALLER_AGENT, CALLER_OPERATOR, type Context } from '../core/context.ts';
 import { codedError } from '../core/errors.ts';
+import { Role } from '../db/tables/users.ts';
+import { readsNoSecrets } from './secrets.ts';
 
 // Who may call what on /graphql and /admin/mcp. The caller comes from the credential (core/context.ts): the operator
 // on a session, an agent on an API key, nobody without either.
 //
-// An agent may do what the router is for: read everything, install and manage servers and workspaces, and call their
-// tools, which is what the old router token allowed. Only a person may manage API keys (so a leaked key can't mint
-// its successor), change how people sign in, read or end sessions, or edit the settings (`publicUrl` is where sign-in
-// lands). Mutations are a whitelist: a generated write a new table adds arrives shut, and so does every bulk form
-// (`deleteServers` with no `where` empties the table).
+// Managing servers, workspaces and registries is running commands on the host, so it takes `canManage`: an admin's
+// session, or a key an admin gave the scope. Workspaces count, because a member's overrides replace a server's arguments.
+// Everyone else uses what is there: they read it, without its credentials (secrets.ts), and call the servers' tools. Only
+// an admin edits the settings, the people and how people sign in, and only a person manages keys (so a leaked key can't
+// mint its successor). Mutations are a whitelist: a generated write a new table adds arrives shut, and so does every bulk
+// form (`deleteServers` with no `where` empties the table).
 
 /** What an API key reaching for something only a person may do is told. */
 const PEOPLE_ONLY = 'Only a person signed in to the router can do this. An API key cannot.';
+
+/** What someone who is no admin is told. */
+const ADMIN_ONLY = 'Only an admin can do this.';
+/** What a caller who may not manage servers is told. */
+const MANAGERS_ONLY = 'Only an admin can do this, or an API key an admin let manage servers.';
 
 /**
  * Refuses nobody.
@@ -30,6 +38,20 @@ const isOperator = rule(
   (_parent, _args, ctx: Context) =>
     refuseAnonymous(ctx) ?? (ctx.caller === CALLER_OPERATOR ? true : codedError(ErrorCode.Forbidden, PEOPLE_ONLY)),
   { name: 'isOperator', cache: CacheMode.Contextual },
+);
+
+/** An admin, signed in. */
+const isAdmin = rule(
+  (_parent, _args, ctx: Context) =>
+    refuseAnonymous(ctx) ?? (ctx.role === Role.Admin ? true : codedError(ErrorCode.Forbidden, ADMIN_ONLY)),
+  { name: 'isAdmin', cache: CacheMode.Contextual },
+);
+
+/** Whoever may manage servers: an admin, or a key with the scope. */
+const isManager = rule(
+  (_parent, _args, ctx: Context) =>
+    refuseAnonymous(ctx) ?? (ctx.canManage ? true : codedError(ErrorCode.Forbidden, MANAGERS_ONLY)),
+  { name: 'isManager', cache: CacheMode.Contextual },
 );
 
 /** A person or an API key: anyone with a live credential. */
@@ -75,6 +97,23 @@ function singleRowWrites(
 /** Every write a table generates. */
 const ALL_WRITES = ['create', 'update', 'delete'] as const;
 
+/** The reads that reach what servers are run with, directly or through a relation. */
+const READS_WITH_SECRETS: Record<string, Rule> = {
+  ...Object.fromEntries(
+    ['servers', 'server', 'workspaces', 'workspace', 'workspaceMembers', 'workspaceMember'].map((name) => [
+      name,
+      chain(isCaller, readsNoSecrets),
+    ]),
+  ),
+  // These answer with values of the columns themselves (the largest `url`), so they can't be masked row by row.
+  ...Object.fromEntries(
+    ['servers', 'workspaces', 'workspaceMembers'].flatMap((name) => [
+      [`${name}Aggregate`, isManager],
+      [`${name}GroupBy`, isManager],
+    ]),
+  ),
+};
+
 /** The schema's permission map. Applied once, in createSchema, so it guards /graphql and /admin/mcp alike. */
 export const permissions: PermissionsMap = {
   '*': accept,
@@ -85,36 +124,42 @@ export const permissions: PermissionsMap = {
     ssoSetup: notAKey,
     me: isOperator,
     apiKeys: isOperator,
+    people: isAdmin,
+    ...READS_WITH_SECRETS,
     // They answer with session tokens.
     getSession: isOperator,
     listSessions: isOperator,
   },
+  // A relation's own arguments filter too.
+  Server: { '*': readsNoSecrets },
+  Workspace: { '*': readsNoSecrets },
+  WorkspaceMember: { '*': readsNoSecrets },
   Mutation: {
     '*': deny,
-    ...singleRowWrites('registry', ALL_WRITES, isCaller),
-    ...singleRowWrites('workspace', ALL_WRITES, isCaller),
-    ...singleRowWrites('workspaceMember', ALL_WRITES, isCaller),
-    // The one settings row exists from first boot; it is only ever edited, and only by a person.
-    ...singleRowWrites('setting', ['update'], isOperator),
+    ...singleRowWrites('registry', ALL_WRITES, isManager),
+    ...singleRowWrites('workspace', ALL_WRITES, isManager),
+    ...singleRowWrites('workspaceMember', ALL_WRITES, isManager),
+    // The one settings row exists from first boot; it is only ever edited, and only by an admin.
+    ...singleRowWrites('setting', ['update'], isAdmin),
     createServer: refuse('A server is added by installing it: call installServer.'),
-    installServer: isCaller,
-    updateServer: isCaller,
-    deleteServer: isCaller,
-    restartServer: isCaller,
-    clearServerActivity: isCaller,
-    startServerOAuth: isCaller,
-    checkServerOAuth: isCaller,
-    signOutServerOAuth: isCaller,
-    saveWorkspace: isCaller,
-    clearWorkspaceActivity: isCaller,
-    reloadConfig: isCaller,
+    installServer: isManager,
+    updateServer: isManager,
+    deleteServer: isManager,
+    restartServer: isManager,
+    clearServerActivity: isManager,
+    startServerOAuth: isManager,
+    checkServerOAuth: isManager,
+    signOutServerOAuth: isManager,
+    saveWorkspace: isManager,
+    clearWorkspaceActivity: isManager,
+    reloadConfig: isManager,
     callServerTool: isCaller,
     readServerResource: isCaller,
     getServerPrompt: isCaller,
     callWorkspaceTool: isCaller,
     readWorkspaceResource: isCaller,
     getWorkspacePrompt: isCaller,
-    setLanServerDismissed: isCaller,
+    setLanServerDismissed: isManager,
     // Signing in.
     verifyOidcSignIn: notAKey,
     signInOnTrustedNetwork: notAKey,
@@ -129,5 +174,6 @@ export const permissions: PermissionsMap = {
     // From a session only, so a leaked key can't mint its successor or revoke the others.
     createApiKey: isOperator,
     revokeApiKey: isOperator,
+    setUserRole: isAdmin,
   },
 };

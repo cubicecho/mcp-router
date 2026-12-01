@@ -31,6 +31,11 @@ export interface Identity {
   role: Role | null;
   /** Set only for an API-key request. */
   keyId: string | null;
+  /**
+   * May manage servers, workspaces and registries, which is running commands on the host: an admin's session, or a key an
+   * admin gave the scope and whose owner is still an admin.
+   */
+  canManage: boolean;
 }
 
 /** What every request's context carries, whoever the caller is. */

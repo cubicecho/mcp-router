@@ -14,6 +14,9 @@ import {
 } from '../middleware.ts';
 import { createTestAuthHost, mintTestKey, signInTestOperator } from './test-auth.ts';
 
+/** An admin's access to keys. */
+const EVERYONE = { userId: '', isAdmin: true };
+
 describe('the credential guards', () => {
   let database: Database;
   let authHost: AuthHost;
@@ -54,8 +57,8 @@ describe('the credential guards', () => {
   it('refuses a wrong key, a non-bearer scheme, and a revoked key', async () => {
     expect((await request(appWith()).post('/mcp').set('Authorization', 'Bearer mcpr_wrong')).status).toBe(401);
     expect((await request(appWith()).post('/mcp').set('Authorization', `Basic ${key}`)).status).toBe(401);
-    const [listed] = await listKeys(database.db);
-    await revokeKey(database.db, listed?.id ?? '');
+    const [listed] = await listKeys(database.db, EVERYONE);
+    await revokeKey(database.db, listed?.id ?? '', EVERYONE);
     expect((await request(appWith()).post('/mcp').set('x-api-key', key)).status).toBe(401);
   });
 

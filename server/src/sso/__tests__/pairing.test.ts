@@ -205,7 +205,7 @@ interface Caller extends Identity {
 }
 
 /** Nobody: the login page, signed out. */
-const NOBODY: Caller = { caller: null, userId: null, role: null, keyId: null };
+const NOBODY: Caller = { caller: null, userId: null, role: null, keyId: null, canManage: false };
 
 /** A GraphQL client bound to one caller, over the real host, so pairing rebuilds what sign-in uses. */
 interface Client {
@@ -250,7 +250,7 @@ async function createUser(email: string, role: Role = Role.User): Promise<Caller
   }
   const { internalAdapter } = await host.current().$context;
   const { token } = await internalAdapter.createSession(user.id);
-  return { caller: CALLER_OPERATOR, userId: user.id, role, keyId: null, token };
+  return { caller: CALLER_OPERATOR, userId: user.id, role, keyId: null, canManage: role === Role.Admin, token };
 }
 
 /**

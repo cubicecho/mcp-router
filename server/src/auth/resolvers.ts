@@ -1,7 +1,7 @@
 import { oidcSignInUrl } from '@cubicecho/server-kit/http';
 import { createApiKeyRequestSchema } from '@mcp-router/shared';
 import { GraphQLDateTime, GraphQLUUID } from '@vantreeseba/drizzle-graphql';
-import { eq } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import {
   GraphQLBoolean,
   GraphQLEnumType,
@@ -19,7 +19,8 @@ import { forbidden, notFound, unauthenticated } from '../core/errors.ts';
 import { parseOrThrow } from '../core/validation.ts';
 import { Role, users } from '../db/tables/users.ts';
 import { handField } from '../graphql/hand-field.ts';
-import { type ApiKeySummary, createKey, listKeys, revokeKey } from './keys.ts';
+import { setUserRole } from './admin.ts';
+import { type ApiKeySummary, createKey, type KeyAccess, listKeys, revokeKey } from './keys.ts';
 import { signInLocalAdmin } from './trusted-network.ts';
 
 // Signing in to the UI, the signed-in person, and the API keys machine callers use. better-auth's own endpoints (the
@@ -75,7 +76,8 @@ const IssuedSessionType = new GraphQLObjectType({
 
 const RoleType = new GraphQLEnumType({
   name: 'UsersRoleEnum',
-  description: 'What a signed-in person may do. Only an admin may pair or disconnect the OIDC provider.',
+  description:
+    'What a signed-in person may do. An admin manages servers, settings, providers and people; a user uses what is there.',
   values: { admin: { value: Role.Admin }, user: { value: Role.User } },
 });
 
@@ -111,6 +113,11 @@ const ApiKeyType = new GraphQLObjectType<ApiKeySummary>({
     createdAt: { type: required(GraphQLDateTime) },
     lastUsedAt: { type: GraphQLDateTime, description: 'When the key last authenticated a request.' },
     expiresAt: { type: GraphQLDateTime, description: 'Null for a key that never expires.' },
+    canManage: {
+      type: required(GraphQLBoolean),
+      description: 'Whether it may manage servers, workspaces and registries. Counts only while its owner is an admin.',
+    },
+    ownerEmail: { type: GraphQLString, description: 'Whose it is. Null for one carried over from the router token.' },
   },
 });
 
@@ -130,6 +137,7 @@ const CreatedApiKeyType = new GraphQLObjectType({
 interface CreateArgs {
   name: string;
   expiresInDays?: number | null;
+  canManage?: boolean | null;
 }
 
 /** The arguments of `revokeApiKey`. */
@@ -153,6 +161,22 @@ function requireOperator(ctx: Context): string {
     throw forbidden('Only a person signed in to the router can do this. An API key cannot.');
   }
   return ctx.userId;
+}
+
+/**
+ * Whose keys the signed-in person may see and revoke.
+ *
+ * @param ctx - The request.
+ * @returns Their access.
+ */
+function keyAccess(ctx: Context): KeyAccess {
+  return { userId: requireOperator(ctx), isAdmin: ctx.role === Role.Admin };
+}
+
+/** The arguments of `setUserRole`. */
+interface RoleArgs {
+  userId: string;
+  role: Role;
 }
 
 /**
@@ -186,10 +210,15 @@ export function authQueries(): GraphQLFieldConfigMap<unknown, Context> {
         return user;
       },
     }),
+    people: handField<Record<string, never>>({
+      type: required(new GraphQLList(required(UserType))),
+      description: 'Everyone who has an account, oldest first. Only for an admin.',
+      resolve: (_args, ctx) => ctx.db.select().from(users).orderBy(asc(users.createdAt), asc(users.id)),
+    }),
     apiKeys: handField<Record<string, never>>({
       type: required(new GraphQLList(required(ApiKeyType))),
-      description: 'Every API key, newest first. Never the keys themselves.',
-      resolve: (_args, ctx) => listKeys(ctx.db),
+      description: "The caller's API keys, or everyone's for an admin, newest first. Never the keys themselves.",
+      resolve: (_args, ctx) => listKeys(ctx.db, keyAccess(ctx)),
     }),
   };
 }
@@ -219,20 +248,36 @@ export function authMutations(): GraphQLFieldConfigMap<unknown, Context> {
       args: {
         name: { type: required(GraphQLString), description: 'What to call it: the agent or client that will hold it.' },
         expiresInDays: { type: GraphQLInt, description: 'Days until it stops working. Left out, it never expires.' },
+        canManage: {
+          type: GraphQLBoolean,
+          description: 'Lets it manage servers, workspaces and registries. Only an admin may ask for it.',
+        },
       },
       resolve: async (args, ctx) => {
         const userId = requireOperator(ctx);
-        const input = parseOrThrow(createApiKeyRequestSchema, args, 'API key');
+        const input = parseOrThrow(
+          createApiKeyRequestSchema,
+          { ...args, canManage: args.canManage ?? false },
+          'API key',
+        );
+        if (input.canManage && ctx.role !== Role.Admin) {
+          throw forbidden('Only an admin can make a key that manages servers.');
+        }
         return createKey(ctx.db, ctx.auth, { userId, ...input });
       },
+    }),
+    setUserRole: handField<RoleArgs>({
+      type: required(UserType),
+      description: 'Gives a person a role. Only for an admin. CONFLICT for demoting the last one.',
+      args: { userId: { type: new GraphQLNonNull(GraphQLUUID) }, role: { type: required(RoleType) } },
+      resolve: ({ userId, role }, ctx) => setUserRole(ctx.db, userId, role),
     }),
     revokeApiKey: handField<RevokeArgs>({
       type: required(GraphQLBoolean),
       description: 'Revokes an API key: it stops working on its next request. Only from a session.',
       args: { id: { type: new GraphQLNonNull(GraphQLUUID) } },
       resolve: async (args, ctx) => {
-        requireOperator(ctx);
-        await revokeKey(ctx.db, args.id);
+        await revokeKey(ctx.db, args.id, keyAccess(ctx));
         return true;
       },
     }),

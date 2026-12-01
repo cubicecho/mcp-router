@@ -1,5 +1,6 @@
 import { createLink, createRootRoute, Navigate, Outlet, useLocation, useRouterState } from '@tanstack/react-router';
 import { CompassIcon } from 'lucide-react';
+import { UsersRoleEnum } from '@/__generated__/graphql';
 import { AppLayout } from '@/components/layouts/app-layout';
 import { AppBarItem, SidebarItem } from '@/components/sidebar';
 import { Button } from '@/components/ui/button';
@@ -9,6 +10,7 @@ import { ToastProvider } from '@/components/ui/toast';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { useMe, useRouterStatus, useSignOut } from '@/lib/queries';
 import { useHasSession } from '@/lib/session';
+import { CanManageProvider } from '@/lib/viewer';
 
 /** The root route: the app frame around every signed-in page, or the sign-in pages on their own. */
 export const Route = createRootRoute({
@@ -79,6 +81,9 @@ function RootComponent() {
   );
 }
 
+/** The pages only someone who may manage servers has a use for. */
+const MANAGER_PATHS: ReadonlySet<string> = new Set(['/browse', '/registries']);
+
 /**
  * The signed-in app: the layout with its navigation, the running-servers status, who is signed in, the sign-out button
  * and the page.
@@ -90,6 +95,8 @@ function AppFrame() {
   const { data } = useRouterStatus();
   const signOut = useSignOut();
   const me = useMe();
+  // Until it is known, as for an admin: the server refuses what a user may not do.
+  const canManage = me.data === undefined || me.data.role === UsersRoleEnum.Admin;
   const account = me.data ? me.data.name || me.data.email : undefined;
   const status = data ? `${data.runningCount}/${data.serverCount} servers running` : undefined;
   // Servers owns "/" and the detail pages under /servers; every other place owns the paths under it.
@@ -98,15 +105,18 @@ function AppFrame() {
       ? pathname === '/' || pathname.startsWith('/servers/')
       : pathname === to || pathname.startsWith(`${to}/`);
 
+  /** Browse and Registries are for installing. */
+  const isShown = ({ to }: { to: string }) => canManage || MANAGER_PATHS.has(to) === false;
+
   return (
     <AppLayout
-      sidebarNavSlot={MAIN_ITEMS.map(({ to, label, icon: Icon }) => (
+      sidebarNavSlot={MAIN_ITEMS.filter(isShown).map(({ to, label, icon: Icon }) => (
         <SidebarLink key={to} to={to} label={label} iconSlot={<Icon />} active={isActive(to)} />
       ))}
-      sidebarFooterNavSlot={FOOTER_ITEMS.map(({ to, label, icon: Icon }) => (
+      sidebarFooterNavSlot={FOOTER_ITEMS.filter(isShown).map(({ to, label, icon: Icon }) => (
         <SidebarLink key={to} to={to} label={label} iconSlot={<Icon />} active={isActive(to)} />
       ))}
-      barNavSlot={NAV_ITEMS.map(({ to, label, icon: Icon }) => (
+      barNavSlot={NAV_ITEMS.filter(isShown).map(({ to, label, icon: Icon }) => (
         <BarLink key={to} to={to} label={label} iconSlot={<Icon />} active={isActive(to)} />
       ))}
       status={status}
@@ -122,7 +132,11 @@ function AppFrame() {
           iconSlot={<LogOut />}
         />
       }
-      contentSlot={<Outlet />}
+      contentSlot={
+        <CanManageProvider value={canManage}>
+          <Outlet />
+        </CanManageProvider>
+      }
     />
   );
 }

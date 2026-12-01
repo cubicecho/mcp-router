@@ -114,6 +114,16 @@ For a folder instead of a volume (QNAP), put its path in place of the volume's n
 18 or later too. The development database can be started empty: `docker compose -f docker-compose.dev.yml down -v`,
 which deletes its data.
 
+### Upgrading from 3.x: roles
+
+- **Only an admin manages the router**: servers, workspaces, registries, settings, providers and people. The first
+  person to sign in is the admin, and makes others admins in **Settings → People**. Everyone else uses what is there:
+  they see servers without their commands, env or headers, call their tools, and keep keys of their own.
+- **A key no longer manages servers.** An agent that installs or edits them through `/admin/mcp` needs a new key, made
+  by an admin with **Can manage servers** on. That includes keys imported from the old router token. The proxied `/mcp`
+  endpoints take any key, as before.
+- The scope counts only while the key's owner is an admin.
+
 ### Upgrading from 3.x: OIDC sign-in
 
 - **Register the new redirect URI** when you set `OIDC_ISSUER`: `<publicUrl>/api/auth/sso/callback/oidc` (it was
@@ -183,9 +193,8 @@ Sessions are signed with `BETTER_AUTH_SECRET`, which production requires (at lea
 Send it as `Authorization: Bearer <api-key>` or `x-api-key: <api-key>`. The proxied MCP endpoints (`/mcp`,
 `/mcp/<name>`, `/mcp/w/<slug>`) take a key and nothing else (a UI session never opens them), except under `SECURE_LOCAL_NET`, which opens
 them without one. On `/graphql` and
-`/admin/mcp` a key is an agent, which may do everything the router is for (servers, workspaces, registries,
-tool calls) except manage API keys, read or end sessions, change how people sign in, and edit the settings.
-Those are for a signed-in person, so a leaked key can't mint its successor.
+`/admin/mcp` a key is an agent: it reads and uses what is there, and manages
+servers, workspaces and registries only when an admin made it with that scope.
 
 ## Connecting MCP clients
 

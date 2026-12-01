@@ -1,4 +1,5 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { UsersRoleEnum } from '@/__generated__/graphql';
 import * as api from './api.ts';
 import {
   type CapabilityScope,
@@ -39,6 +40,7 @@ export const queryKeys = {
   authConfig: ['auth', 'config'] as const,
   me: ['auth', 'me'] as const,
   ssoSetup: ['auth', 'sso'] as const,
+  people: ['auth', 'people'] as const,
   apiKeys: ['api-keys'] as const,
 };
 
@@ -605,6 +607,28 @@ export function useUnpairSso() {
   const invalidate = useInvalidate();
   return useMutation({
     mutationFn: (providerId: string) => api.unpairSso(providerId),
+    onSuccess: () => invalidate(queryKeys.auth),
+  });
+}
+
+/**
+ * Lists everyone who has an account.
+ *
+ * @returns The query; `data` is the people.
+ */
+export function usePeople() {
+  return useQuery({ queryKey: queryKeys.people, queryFn: api.listPeople });
+}
+
+/**
+ * Gives a person a role.
+ *
+ * @returns The mutation; takes the person's id and their new role, and invalidates who may do what.
+ */
+export function useSetUserRole() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: ({ userId, role }: { userId: string; role: UsersRoleEnum }) => api.setUserRole(userId, role),
     onSuccess: () => invalidate(queryKeys.auth),
   });
 }

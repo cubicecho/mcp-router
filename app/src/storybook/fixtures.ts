@@ -370,6 +370,8 @@ export function apiKey(overrides: Partial<ApiKey> = {}): ApiKey {
     createdAt: '2026-11-01T09:00:00.000Z',
     lastUsedAt: '2026-11-26T15:30:00.000Z',
     expiresAt: null,
+    canManage: false,
+    ownerEmail: 'ada@example.test',
     ...overrides,
   };
 }
@@ -731,6 +733,7 @@ export function appRoutes(): ApiRoutes {
     SsoSetup: { ssoSetup: ssoSetup() },
     ApiKeys: { apiKeys: [apiKey()] },
     Me: { me: viewer() },
+    People: { people: [viewer()] },
     SignOut: { signOut: { success: true } },
     ...serverCapabilityAnswers(),
     ...workspaceCapabilityAnswers(),

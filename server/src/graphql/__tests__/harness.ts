@@ -51,12 +51,12 @@ const TEST_KEY_ID = '00000000-0000-4000-8000-00000000a9e7';
  */
 function identityOf(caller: Caller | null, operatorId: string): Identity {
   if (caller === CALLER_OPERATOR) {
-    return { caller, userId: operatorId, role: Role.Admin, keyId: null };
+    return { caller, userId: operatorId, role: Role.Admin, keyId: null, canManage: true };
   }
   if (caller === CALLER_AGENT) {
-    return { caller, userId: operatorId, role: null, keyId: TEST_KEY_ID };
+    return { caller, userId: operatorId, role: null, keyId: TEST_KEY_ID, canManage: true };
   }
-  return { caller: null, userId: null, role: null, keyId: null };
+  return { caller: null, userId: null, role: null, keyId: null, canManage: false };
 }
 
 /** What a refused operation answered. */

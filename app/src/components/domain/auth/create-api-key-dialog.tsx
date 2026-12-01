@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { InputField, SelectField, type SelectOption, useAppForm } from '@/components/app-form';
+import { CheckboxField, InputField, SelectField, type SelectOption, useAppForm } from '@/components/app-form';
 import { DialogLayout } from '@/components/dialog-layout';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -9,6 +9,7 @@ import type { CreatedApiKey } from '@/lib/api';
 import { failureMessage } from '@/lib/failure-message';
 import { useCreateApiKey } from '@/lib/queries';
 import { useToasts } from '@/lib/toast';
+import { useCanManage } from '@/lib/viewer';
 
 const FORM_ID = 'create-api-key-form';
 
@@ -40,13 +41,14 @@ export interface CreateApiKeyDialogProps {
 export function CreateApiKeyDialog({ open, onOpenChange }: CreateApiKeyDialogProps) {
   const toasts = useToasts();
   const create = useCreateApiKey();
+  const canManage = useCanManage();
   const [created, setCreated] = useState<CreatedApiKey | null>(null);
   const form = useAppForm({
-    defaultValues: { name: '', expires: NEVER },
+    defaultValues: { name: '', expires: NEVER, canManage: false },
     onSubmit: async ({ value }) => {
       const expiresInDays = value.expires === NEVER ? null : Number(value.expires);
       try {
-        setCreated(await create.mutateAsync({ name: value.name.trim(), expiresInDays }));
+        setCreated(await create.mutateAsync({ name: value.name.trim(), expiresInDays, canManage: value.canManage }));
       } catch {
         // Said in the dialog, from the mutation's error.
       }
@@ -130,6 +132,14 @@ export function CreateApiKeyDialog({ open, onOpenChange }: CreateApiKeyDialogPro
             options={EXPIRY_OPTIONS}
             description="After this the key stops working, and a client holding it needs a new one."
           />
+          {canManage && (
+            <CheckboxField
+              form={form}
+              name="canManage"
+              label="Can manage servers"
+              description="Installs and edits servers, workspaces and registries through /admin/mcp, which runs commands on this machine. Most clients don't need it."
+            />
+          )}
           {create.isError && (
             <Alert
               variant="destructive"
