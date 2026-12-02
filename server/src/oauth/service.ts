@@ -4,6 +4,7 @@ import {
   HttpStatus,
   MS_PER_SECOND,
   type OAuthClientRequest,
+  ROUTER_NAME,
   type ServerConfig,
   type ServerOAuth,
   type ServerOAuthStatus,
@@ -429,7 +430,7 @@ export class OAuthService implements OAuthBackend, RemoteAuth {
         params: {
           protocolVersion: LATEST_PROTOCOL_VERSION,
           capabilities: {},
-          clientInfo: { name: 'mcp-router', version: SERVER_VERSION },
+          clientInfo: { name: ROUTER_NAME, version: SERVER_VERSION },
         },
       }),
     });
