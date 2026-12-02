@@ -8,7 +8,7 @@ import { eq } from 'drizzle-orm';
 import express from 'express';
 import type { ExecutionResult } from 'graphql';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { type AuthHost, createAuthHost } from '../../auth/auth-host.ts';
+import { type Auth, createAuth } from '../../auth/better-auth.ts';
 import { CALLER_OPERATOR, type Identity } from '../../core/context.ts';
 import { createTestDb, resetTestDb } from '../../db/__tests__/test-db.ts';
 import type { Database } from '../../db/client.ts';
@@ -168,7 +168,7 @@ async function startDcr(): Promise<FakeDcr> {
 
 let database: Database;
 let dcr: FakeDcr;
-let host: AuthHost;
+let auth: Auth;
 let harness: Harness;
 let router: Server;
 let appUrl: string;
@@ -189,9 +189,9 @@ beforeEach(async () => {
   router = createServer(app);
   // The router's address: the redirect URI registered with the provider, and the login page, are under it.
   appUrl = await listen(router);
-  host = createAuthHost(database.db, { baseUrl: appUrl, secret: TEST_SECRET, pinned: null, setupGate: OPEN });
-  mountAuthRedirects(app, { auth: host.current(), serverUrl: appUrl, appUrl });
-  harness = await createHarness(database, { authHost: host });
+  auth = createAuth(database.db, { baseUrl: appUrl, secret: TEST_SECRET, pinned: null, setupGate: OPEN });
+  mountAuthRedirects(app, { auth, serverUrl: appUrl, appUrl });
+  harness = await createHarness(database, { auth });
 });
 
 afterEach(async () => {
@@ -210,7 +210,7 @@ interface Caller extends Identity {
 /** Nobody: the login page, signed out. */
 const NOBODY: Caller = { caller: null, userId: null, role: null, keyId: null, canManage: false };
 
-/** A GraphQL client bound to one caller, over the real host, so pairing rebuilds what sign-in uses. */
+/** A GraphQL client bound to one caller, over the real auth, so pairing rebuilds what sign-in uses. */
 interface Client {
   run: (query: string, variables?: Record<string, unknown>) => Promise<ExecutionResult>;
   // biome-ignore lint/suspicious/noExplicitAny: each test reads the fields its own query asked for
@@ -251,7 +251,7 @@ async function createUser(email: string, role: Role = Role.User): Promise<Caller
   if (user === undefined) {
     throw new Error('The user was not inserted.');
   }
-  const { internalAdapter } = await host.current().$context;
+  const { internalAdapter } = await auth.$context;
   const { token } = await internalAdapter.createSession(user.id);
   return { caller: CALLER_OPERATOR, userId: user.id, role, keyId: null, canManage: role === Role.Admin, token };
 }
@@ -415,14 +415,14 @@ describe('pairSso', () => {
 describe('who may pair', () => {
   it('is only whoever has the code on a new router that needs one', async () => {
     const code = 'test-setup-code-0123456789';
-    host = createAuthHost(database.db, {
+    auth = createAuth(database.db, {
       baseUrl: appUrl,
       secret: TEST_SECRET,
       pinned: null,
       setupGate: createSetupGate({ code, open: false, startedAt: new Date() }),
     });
     await harness.close();
-    harness = await createHarness(database, { authHost: host });
+    harness = await createHarness(database, { auth });
     const PAIR_WITH =
       'mutation ($url: String!, $code: String) { pairSso(setupUrl: $url, setupCode: $code) { canPair } }';
     const wrong = await client().run(PAIR_WITH, { url: setupUrl(), code: 'guess' });
@@ -453,7 +453,7 @@ describe('who may pair', () => {
   });
 
   it('lists the environment’s provider, which cannot be unpaired', async () => {
-    host = createAuthHost(database.db, {
+    auth = createAuth(database.db, {
       baseUrl: appUrl,
       secret: TEST_SECRET,
       setupGate: OPEN,
@@ -466,7 +466,7 @@ describe('who may pair', () => {
       },
     });
     await harness.close();
-    harness = await createHarness(database, { authHost: host });
+    harness = await createHarness(database, { auth });
     const admin = await makeAdmin('admin@example.com');
 
     expect((await client(admin).expectOk(SETUP)).ssoSetup.providers).toMatchObject([
@@ -482,7 +482,7 @@ describe('who may pair', () => {
   const TEST_SOURCE = { method: 'test' };
 
   it('makes the first account better-auth creates the admin, and no other', async () => {
-    const internal = (await host.current().$context).internalAdapter;
+    const internal = (await auth.$context).internalAdapter;
     const first = await internal.createUser(
       { email: 'first@example.com', name: 'first', emailVerified: true },
       TEST_SOURCE,
