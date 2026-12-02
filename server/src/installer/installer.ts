@@ -81,7 +81,8 @@ export async function uninstall(dataDir: string, name: string): Promise<void> {
  */
 export function deriveServerName(raw: string): string {
   const result = serverNameSchema.safeParse(suggestServerName(raw));
-  if (result.success === false) {
+  const isInvalid = result.success === false;
+  if (isInvalid) {
     throw httpBadInput(`Cannot derive a valid server name from "${raw}"; provide "name" explicitly`);
   }
   return result.data;
@@ -209,8 +210,8 @@ export function selectFromEntry(
       }
       return { remote };
     }
-    const isIndex = /^\d+$/.test(selector);
-    if (isIndex === false) {
+    const isMalformed = /^\d+$/.test(selector) === false;
+    if (isMalformed) {
       throw httpBadInput(`Invalid packageSelector "${selector}" (use "<index>" or "remote:<index>")`);
     }
     const pkg = packages[Number(selector)];

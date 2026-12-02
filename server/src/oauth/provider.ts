@@ -216,7 +216,9 @@ export class StoredOAuthProvider implements OAuthClientProvider {
     const takesMetadataUrls =
       this.backend.discovery(this.serverName)?.authorizationServerMetadata?.client_id_metadata_document_supported ===
       true;
-    if (takesMetadataUrls && isHttpsUrl(metadataUrl) === false) {
+    // The SDK only offers an HTTPS metadata URL itself; a plain-HTTP one is offered here.
+    const offersPlainMetadataUrl = takesMetadataUrls && isHttpsUrl(metadataUrl) === false;
+    if (offersPlainMetadataUrl) {
       const info = { client_id: metadataUrl };
       await this.saveClientInformation(info);
       return info;

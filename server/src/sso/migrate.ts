@@ -95,14 +95,16 @@ export async function movePairing(db: DB, { baseUrl, hasEnvProvider }: MoveOptio
       await tx
         .insert(ssoProviders)
         .values(pairedProviderRow(providerId, row.name, { ...moved, clientSecret }, provider));
-      if (hasEnvProvider === false) {
+      const ownsOldAccounts = hasEnvProvider === false;
+      if (ownsOldAccounts) {
         await tx.update(accounts).set({ providerId }).where(eq(accounts.providerId, OIDC_PROVIDER_ID));
       }
       await tx.delete(oidcSettings);
     });
     return { move: PairingMove.Moved };
   } catch (error) {
-    if (error instanceof PairingError === false) {
+    const isOtherError = error instanceof PairingError === false;
+    if (isOtherError) {
       throw error;
     }
     const isFinal = FINAL_FAILURES.includes(error.reason);

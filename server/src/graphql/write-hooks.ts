@@ -167,7 +167,8 @@ function refuseLockedSettings({ args, context }: WriteHookPayload): void {
   const stored = store.getSettings();
   for (const row of rows) {
     const next = settingsFileSchema.parse({ ...stored, ...withoutNulls(row) });
-    if (next.openMcp && isPrivateAddress(routerUrl(next)) === false) {
+    const opensMcpInPublic = next.openMcp && isPrivateAddress(routerUrl(next)) === false;
+    if (opensMcpInPublic) {
       throw badInput(
         `/mcp can be opened without a key only at a private address, and the router's is ${routerUrl(next)}.`,
       );

@@ -143,7 +143,8 @@ async function ssoSetup(ctx: Context) {
  * @returns The API error, or `error` itself when it is no refusal.
  */
 function pairingError(error: unknown, notAllowed = ADMIN_ONLY): unknown {
-  if (isAPIError(error) === false) {
+  const isOtherError = isAPIError(error) === false;
+  if (isOtherError) {
     return error;
   }
   const reason = typeof error.body?.code === 'string' ? error.body.code : undefined;

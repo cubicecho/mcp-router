@@ -112,7 +112,8 @@ async function readConfigFolder<T>(
   dir: string,
   parse: (json: unknown) => { value: T; hasUnknownKeys: boolean },
 ): Promise<FoundFile<T>[]> {
-  if (existsSync(dir) === false) {
+  const isMissing = existsSync(dir) === false;
+  if (isMissing) {
     return [];
   }
   const names = (await readdir(dir)).filter((name) => name.endsWith('.json')).sort();

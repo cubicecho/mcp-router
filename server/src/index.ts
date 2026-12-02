@@ -133,7 +133,8 @@ async function main(): Promise<void> {
     void advertiser.sync();
     void lanServers.sync();
   });
-  if (store.getSettings().lanAdvertise && isLanReachable === false) {
+  const cannotAdvertise = store.getSettings().lanAdvertise && isLanReachable === false;
+  if (cannotAdvertise) {
     console.warn(`[discovery] lanAdvertise is on, but the router listens on ${host} only, so it is not announced`);
   }
 
@@ -235,11 +236,13 @@ async function logSignIn(auth: Auth, pinned: OidcConfig | null, hasProvider: boo
     const redirectUri = oidcRedirectUri(baseUrl, OIDC_PROVIDER_ID);
     console.log(`[auth] sign-in with ${pinned.name} (${pinned.issuer}); redirect URI ${redirectUri}`);
   }
-  if ((await isSetUp(auth)) === false) {
+  const needsSetUp = (await isSetUp(auth)) === false;
+  if (needsSetUp) {
     console.log(`[setup] ${setupNotice(auth.setupGate)}`);
     return;
   }
-  if (hasProvider === false) {
+  const lacksProvider = hasProvider === false;
+  if (lacksProvider) {
     console.warn(
       '[auth] no provider to sign in with: sign in with a link from `node server/src/recover.ts`, then pair one in ' +
         'Settings, or set OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET.',

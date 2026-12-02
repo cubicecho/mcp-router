@@ -95,8 +95,8 @@ export function listenPort(settingsPort: number, env: NodeJS.ProcessEnv = proces
     return settingsPort;
   }
   const port = Number(raw);
-  const isPort = Number.isInteger(port) && port >= 0 && port <= MAX_PORT;
-  if (isPort === false) {
+  const isOutOfRange = Number.isInteger(port) === false || port < 0 || port > MAX_PORT;
+  if (isOutOfRange) {
     throw new Error(`PORT is "${raw}", which is not a port number. Set it to a whole number from 0 to ${MAX_PORT}.`);
   }
   return port;
@@ -135,12 +135,12 @@ export function publicUrl(env: NodeJS.ProcessEnv = process.env): string | undefi
   if (configured === '') {
     return undefined;
   }
-  const isUrl = URL.canParse(configured);
-  if (isUrl === false) {
+  const isMalformed = URL.canParse(configured) === false;
+  if (isMalformed) {
     throw new Error(`PUBLIC_URL is not a URL: "${configured}"`);
   }
-  const isHttp = HTTP_PROTOCOLS.has(new URL(configured).protocol);
-  if (isHttp === false) {
+  const isOtherScheme = HTTP_PROTOCOLS.has(new URL(configured).protocol) === false;
+  if (isOtherScheme) {
     throw new Error(`PUBLIC_URL must be an http(s) URL, not "${configured}"`);
   }
   return configured;
@@ -379,7 +379,8 @@ export function databaseUrl(env: NodeJS.ProcessEnv = process.env): string {
         'postgres://mcp_router:secret@postgres:5432/mcp_router (docker-compose.yml runs one beside the router).',
     );
   }
-  if (POSTGRES_URL.test(url) === false) {
+  const isOtherScheme = POSTGRES_URL.test(url) === false;
+  if (isOtherScheme) {
     // The scheme only: the rest may hold a password.
     const scheme = url.includes('://') ? `${url.split('://')[0]}://` : 'a path';
     throw new Error(
@@ -434,12 +435,14 @@ export function refuseBadAuthConfig(env: NodeJS.ProcessEnv = process.env): void 
         'or none. A public client, with no secret, is not supported: make it a confidential one at the provider.',
     );
   }
-  if (issuer !== '' && URL.canParse(issuer) === false) {
+  const isBadIssuer = issuer !== '' && URL.canParse(issuer) === false;
+  if (isBadIssuer) {
     throw new Error(`OIDC_ISSUER is not a URL: ${issuer}`);
   }
   const clientAuth = env.OIDC_CLIENT_AUTH?.trim() ?? '';
   const isKnownClientAuth = OIDC_CLIENT_AUTH_METHODS.some((method) => method === clientAuth);
-  if (clientAuth !== '' && isKnownClientAuth === false) {
+  const isUnknownClientAuth = clientAuth !== '' && isKnownClientAuth === false;
+  if (isUnknownClientAuth) {
     throw new Error(`OIDC_CLIENT_AUTH must be one of ${OIDC_CLIENT_AUTH_METHODS.join(', ')}.`);
   }
 }
