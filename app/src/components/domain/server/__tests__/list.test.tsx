@@ -105,7 +105,7 @@ describe('ServerList row actions menu', () => {
     const dialog = await screen.findByRole('alertdialog', { name: 'Delete my-server?' });
     expect(deleteSpy).not.toHaveBeenCalled();
 
-    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Delete server' }));
     await waitFor(() => expect(deleteSpy).toHaveBeenCalledWith('my-server'));
   });
 });

@@ -100,6 +100,7 @@ function WorkspaceDetailPage() {
                         aria-label={`Delete ${workspace.name}`}
                         loading={remove.isPending}
                         title={`Delete workspace ${workspace.name}?`}
+                        confirmLabel="Delete workspace"
                         description={`The workspace's endpoint (${workspace.path}) stops responding. The underlying servers and their global configuration are not affected.`}
                         onConfirm={handleDelete}
                         iconSlot={<Trash2 className="text-negative" />}

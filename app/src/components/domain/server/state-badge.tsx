@@ -1,7 +1,7 @@
 import { ServerRuntimeState } from '@/__generated__/graphql';
 import { Badge, type BadgeVariant } from '@/components/ui/badge';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Spinner } from '@/components/ui/spinner';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 const STATE_VARIANTS = {
   [ServerRuntimeState.Stopped]: 'secondary',
@@ -24,7 +24,7 @@ const STATE_LABELS = {
  * Badge naming a server's runtime state, coloured by it.
  *
  * @param props.state - The runtime state; `starting` adds a spinner.
- * @param [props.lastError] - Shown as a tooltip, in the error state only.
+ * @param [props.lastError] - Opened from the badge, which becomes a button, in the error state only.
  * @returns The badge.
  */
 export function ServerStateBadge({ state, lastError }: { state: ServerRuntimeState; lastError?: string | null }) {
@@ -36,11 +36,24 @@ export function ServerStateBadge({ state, lastError }: { state: ServerRuntimeSta
   );
 
   if (state === ServerRuntimeState.Error && lastError) {
+    // A button rather than a hover tooltip, so the error opens by keyboard and touch as well.
     return (
-      <Tooltip>
-        <TooltipTrigger asChild>{badge}</TooltipTrigger>
-        <TooltipContent className="max-w-sm break-words">{lastError}</TooltipContent>
-      </Tooltip>
+      <Popover>
+        <PopoverTrigger asChild>
+          <Badge asChild variant={STATE_VARIANTS[state]}>
+            <button
+              type="button"
+              className="cursor-pointer focus-visible:outline-2 focus-visible:outline-foreground focus-visible:outline-offset-2"
+            >
+              {STATE_LABELS[state]}
+              <span className="sr-only">, show the last error</span>
+            </button>
+          </Badge>
+        </PopoverTrigger>
+        <PopoverContent aria-label="Last error" className="max-w-sm break-words text-sm">
+          {lastError}
+        </PopoverContent>
+      </Popover>
     );
   }
   return badge;
