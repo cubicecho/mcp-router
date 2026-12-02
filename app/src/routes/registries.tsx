@@ -133,6 +133,7 @@ function RegistriesPage() {
                         size="icon-sm"
                         aria-label={`Delete ${registry.name}`}
                         title={`Delete registry ${registry.name}?`}
+                        confirmLabel="Delete registry"
                         description={
                           <>
                             Installed servers are not affected; you just won't be able to browse this registry anymore.

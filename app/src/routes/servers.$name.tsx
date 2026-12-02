@@ -155,6 +155,7 @@ function ServerDetailPage() {
                         aria-label={`Delete ${name}`}
                         loading={remove.isPending}
                         title={`Delete ${name}?`}
+                        confirmLabel="Delete server"
                         description="This stops the server, deletes its config file, and removes its install directory."
                         onConfirm={handleDelete}
                         iconSlot={<Trash2 className="text-negative" />}

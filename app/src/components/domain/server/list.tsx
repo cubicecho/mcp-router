@@ -167,7 +167,7 @@ function ServerRow({ server, onEdit }: { server: InstalledServer; onEdit: (serve
           onOpenChange={setConfirmingDelete}
           title={`Delete ${config.name}?`}
           description="This stops the server, deletes its config file, and removes its install directory."
-          confirmLabel="Delete"
+          confirmLabel="Delete server"
           onConfirm={() =>
             remove.mutate(config.name, {
               onSuccess: () => toasts.success(`Deleted ${config.name}`),
