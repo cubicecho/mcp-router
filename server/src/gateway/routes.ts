@@ -85,9 +85,7 @@ export function createMcpRouter(deps: McpRouterDeps): Router {
     await startAggregate(req, res, everyServer);
   });
 
-  // Custom aggregate for a workspace: only its enabled members that still exist, run
-  // as workspace-scoped downstream instances. Registered before '/:name' so the two
-  // path segments never fall through to the per-server route.
+  // A workspace's aggregate over its own instances. Registered before '/:name' so the two segments never reach it.
   router.all('/w/:slug', async (req, res) => {
     if (await resume(req, res)) {
       return;

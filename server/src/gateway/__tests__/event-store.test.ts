@@ -3,9 +3,21 @@ import { describe, expect, it } from 'vitest';
 import { BoundedEventStore } from '../event-store.ts';
 import { McpNotification } from '../mcp-method.ts';
 
+/**
+ * Builds a notification that carries its own number.
+ *
+ * @param id - Told apart in the replay by this.
+ * @returns The message.
+ */
 const msg = (id: number): JSONRPCMessage => ({ jsonrpc: '2.0', method: McpNotification.Message, params: { id } });
 
-/** Collect the (eventId, message) pairs replayed after `anchor` on `store`. */
+/**
+ * Collects the events a store replays after an anchor.
+ *
+ * @param store - The store to replay from.
+ * @param anchor - The last event id the client saw.
+ * @returns The replayed stream's id, and each event id with its message.
+ */
 async function replay(store: BoundedEventStore, anchor: string) {
   const replayed: Array<{ eventId: string; message: JSONRPCMessage }> = [];
   const streamId = await store.replayEventsAfter(anchor, {

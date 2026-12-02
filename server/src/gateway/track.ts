@@ -45,7 +45,8 @@ export interface ProxyDeps {
  * @param name - The server whose log gets the entry.
  * @param ctx - What the entry says about the call.
  * @param run - The call.
- * @returns What `run` resolved to. A failure is recorded, then thrown as an McpError.
+ * @returns What `run` resolved to.
+ * @throws An McpError for any failure, once it is recorded.
  */
 export async function track<T>(
   deps: ProxyDeps,

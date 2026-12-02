@@ -16,7 +16,12 @@ import type { ProxyDeps } from '../track.ts';
 
 type RecordedActivity = ActivityEntry & { name: string };
 
-/** Link the given gateway Server to a real in-memory MCP Client. */
+/**
+ * Links a gateway server to a real MCP client over an in-memory transport.
+ *
+ * @param server - The proxy server under test.
+ * @returns The connected client, and a close for both ends.
+ */
 async function connect(server: Server) {
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: 'test', version: '1.0.0' });
@@ -25,9 +30,27 @@ async function connect(server: Server) {
   return { client, close: () => Promise.all([client.close(), server.close()]) };
 }
 
+/**
+ * Connects a client to a direct proxy for the server `demo`.
+ *
+ * @param deps - What the proxy reaches the server through.
+ * @returns The connected client, and a close.
+ */
 const connectProxy = (deps: ProxyDeps) => connect(createProxyServer('demo', deps));
+
+/**
+ * Connects a client to an aggregate proxy.
+ *
+ * @param deps - What the proxy reaches its members through, and their names.
+ * @returns The connected client, and a close.
+ */
 const connectAggregate = (deps: AggregateDeps) => connect(createAggregateServer(deps));
 
+/**
+ * Collects recorded activity, tagged with the server it was recorded under.
+ *
+ * @returns The entries so far, and a `recordActivity` that appends to them.
+ */
 function collector() {
   const activity: RecordedActivity[] = [];
   const record = (name: string, entry: Omit<ActivityEntry, 'id'>) => {

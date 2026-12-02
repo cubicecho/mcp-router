@@ -32,7 +32,8 @@ export interface UiCallTarget {
  *
  * @param kind - What is being asked for, for the error message.
  * @param requested - The name or URI exactly as the caller sent it.
- * @returns The instance and the downstream name; throws BAD_USER_INPUT when it cannot place the request.
+ * @returns The instance and the downstream name.
+ * @throws BAD_USER_INPUT when it cannot place the request.
  */
 export type LocateUiCall = (kind: NameKind, requested: string) => UiCallTarget;
 
@@ -84,7 +85,8 @@ interface UiCall {
  * @param manager - Reaches the instance and holds its activity log.
  * @param call - What to record, and the label for a failure.
  * @param run - The call to make against the connected client.
- * @returns What `run` resolved to. Throws UPSTREAM_FAILED when it throws; an HttpError from the manager is rethrown.
+ * @returns What `run` resolved to.
+ * @throws UPSTREAM_FAILED when `run` throws; an HttpError from the manager is rethrown as it is.
  */
 async function runUiCall<T>(
   manager: GatewayManager,
