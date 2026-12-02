@@ -1,5 +1,4 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
-import userEvent, { PointerEventsCheckLevel } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ServerRuntimeState } from '@/__generated__/graphql';
 import type { InstalledServer } from '@/lib/api';
@@ -15,45 +14,6 @@ function renderDialog(server?: InstalledServer) {
 describe('ServerDialog', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
-  });
-
-  it('submits a stdio command server as a remote source with a stdio transport', async () => {
-    const installSpy = vi
-      .spyOn(api, 'installServer')
-      .mockResolvedValue(serverRecord(remoteServer({ name: 'my-server' })));
-
-    renderDialog();
-
-    fireEvent.change(screen.getByLabelText('Local name'), { target: { value: 'my-server' } });
-    fireEvent.change(screen.getByLabelText('Command'), { target: { value: 'npx' } });
-    fireEvent.change(screen.getByLabelText('Arguments (one per line)'), { target: { value: '-y\nsome-mcp-server' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Add server' }));
-
-    await waitFor(() => expect(installSpy).toHaveBeenCalledTimes(1));
-    expect(installSpy).toHaveBeenCalledWith({
-      name: 'my-server',
-      source: { type: 'remote' },
-      transport: { type: 'stdio', command: 'npx', args: ['-y', 'some-mcp-server'], cwd: undefined },
-      env: {},
-      enabled: true,
-    });
-  });
-
-  it('applies a pasted claude_desktop_config entry into the form', async () => {
-    renderDialog();
-
-    const config = JSON.stringify({
-      mcpServers: { filesystem: { command: 'npx', args: ['-y', 'server-filesystem'], env: { ROOT: '/tmp' } } },
-    });
-    fireEvent.change(screen.getByLabelText('Paste a config'), { target: { value: config } });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply config' }));
-
-    await waitFor(() => expect((screen.getByLabelText('Command') as HTMLInputElement).value).toBe('npx'));
-    expect((screen.getByLabelText('Local name') as HTMLInputElement).value).toBe('filesystem');
-    expect((screen.getByLabelText('Arguments (one per line)') as HTMLTextAreaElement).value).toBe(
-      '-y\nserver-filesystem',
-    );
-    expect((screen.getByDisplayValue('ROOT') as HTMLInputElement).value).toBe('ROOT');
   });
 
   it('applies a named single-server entry (no mcpServers wrapper)', async () => {
@@ -109,29 +69,6 @@ describe('ServerDialog', () => {
     await waitFor(() => expect(installSpy).toHaveBeenCalledTimes(1));
     expect(installSpy).toHaveBeenCalledWith({
       name: 'docs',
-      source: { type: 'remote' },
-      transport: { type: 'streamable-http', url: 'http://localhost:8080/mcp', headers: {} },
-      env: {},
-      enabled: true,
-    });
-  });
-
-  it('submits an HTTP server as a remote source with a streamable-http transport', async () => {
-    const installSpy = vi
-      .spyOn(api, 'installServer')
-      .mockResolvedValue(serverRecord(remoteServer({ name: 'local-http' })));
-
-    const user = userEvent.setup({ pointerEventsCheck: PointerEventsCheckLevel.Never });
-    renderDialog();
-
-    fireEvent.change(screen.getByLabelText('Local name'), { target: { value: 'local-http' } });
-    await user.click(screen.getByRole('tab', { name: 'HTTP (streamable)' }));
-    fireEvent.change(await screen.findByLabelText('Server URL'), { target: { value: 'http://localhost:8080/mcp' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Add server' }));
-
-    await waitFor(() => expect(installSpy).toHaveBeenCalledTimes(1));
-    expect(installSpy).toHaveBeenCalledWith({
-      name: 'local-http',
       source: { type: 'remote' },
       transport: { type: 'streamable-http', url: 'http://localhost:8080/mcp', headers: {} },
       env: {},

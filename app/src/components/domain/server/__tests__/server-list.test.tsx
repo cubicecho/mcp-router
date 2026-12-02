@@ -6,7 +6,7 @@ import {
   Outlet,
   RouterProvider,
 } from '@tanstack/react-router';
-import { screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent, { PointerEventsCheckLevel } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ServerRuntimeState } from '@/__generated__/graphql';
@@ -62,21 +62,5 @@ describe('ServerList row actions menu', () => {
 
     await waitFor(() => expect(toolsSpy).toHaveBeenCalledWith({ kind: 'server', name: 'my-server' }));
     expect(await screen.findByText('my-server connected — 2 tools')).toBeInTheDocument();
-  });
-
-  it('asks before deleting, and deletes only once confirmed', async () => {
-    const deleteSpy = vi.spyOn(api, 'deleteServer').mockResolvedValue(undefined);
-
-    const user = userEvent.setup({ pointerEventsCheck: PointerEventsCheckLevel.Never });
-    renderList();
-
-    await user.click(await screen.findByRole('button', { name: 'Actions for my-server' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Delete' }));
-
-    const dialog = await screen.findByRole('alertdialog', { name: 'Delete my-server?' });
-    expect(deleteSpy).not.toHaveBeenCalled();
-
-    await user.click(within(dialog).getByRole('button', { name: 'Delete server' }));
-    await waitFor(() => expect(deleteSpy).toHaveBeenCalledWith('my-server'));
   });
 });

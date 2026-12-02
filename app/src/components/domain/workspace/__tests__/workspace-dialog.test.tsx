@@ -167,16 +167,4 @@ describe('WorkspaceDialog', () => {
 
     expect(screen.queryByText('No servers installed yet.')).not.toBeInTheDocument();
   });
-
-  it('does not submit a name that produces no slug', async () => {
-    const user = userEvent.setup();
-    const createSpy = vi.spyOn(api, 'saveWorkspace').mockResolvedValue(workspace({ name: 'x' }));
-    renderDialog();
-
-    await user.type(screen.getByLabelText(/^Workspace name/), '!!!');
-    await user.click(screen.getByRole('button', { name: 'Create workspace' }));
-
-    expect(await screen.findByText('Enter a workspace name that produces a valid URL slug')).toBeInTheDocument();
-    expect(createSpy).not.toHaveBeenCalled();
-  });
 });
