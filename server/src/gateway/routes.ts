@@ -92,7 +92,7 @@ export function createMcpRouter(deps: McpRouterDeps): Router {
     const slug = req.params.slug;
     const workspace = store.getWorkspace(slug);
     if (!workspace || workspace.enabled === false) {
-      sendError(res, notFound(`Unknown workspace "${slug}"`));
+      sendError(res, notFound(`Unknown or disabled workspace "${slug}": check the slug, and enable it in MCP Router`));
       return;
     }
     // Read on every call: a session outlives config edits, and a workspace
@@ -111,7 +111,7 @@ export function createMcpRouter(deps: McpRouterDeps): Router {
     const name = req.params.name;
     const config = store.getServer(name);
     if (!config || config.enabled === false) {
-      sendError(res, notFound(`Unknown server "${name}"`));
+      sendError(res, notFound(`Unknown or disabled server "${name}": check the name, and enable it in MCP Router`));
       return;
     }
     await start(

@@ -230,10 +230,18 @@ const FAILED_CONNECT: Refusal = {
  * remote server that wants a sign-in ends up, since the retry a 503 promises will not help it.
  */
 const REFUSAL_BY_CODE = {
-  'unknown-server': { message: (name) => `Unknown server "${name}"`, showsDetail: false, mayNeedSignIn: false },
-  disabled: { message: (name) => `Server "${name}" is disabled`, showsDetail: false, mayNeedSignIn: false },
+  'unknown-server': {
+    message: (name) => `Unknown server "${name}": check the name, or install it in MCP Router`,
+    showsDetail: false,
+    mayNeedSignIn: false,
+  },
+  disabled: {
+    message: (name) => `Server "${name}" is disabled: enable it (or its workspace) in MCP Router to use it`,
+    showsDetail: false,
+    mayNeedSignIn: false,
+  },
   backoff: {
-    message: (name) => `Server "${name}" crashed recently; retrying is backed off`,
+    message: (name) => `Server "${name}" crashed recently; retrying is backed off. Restart it in MCP Router to try now`,
     showsDetail: true,
     mayNeedSignIn: true,
   },

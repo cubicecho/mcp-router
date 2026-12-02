@@ -120,7 +120,7 @@ export class SessionRegistry {
     }
     const session = this.sessions.get(id);
     if (!session) {
-      sendError(res, notFound(`Unknown or expired MCP session "${id}"`));
+      sendError(res, notFound(`Unknown or expired MCP session "${id}": start a new one with an initialize request`));
       return true;
     }
     session.lastActivity = Date.now();
@@ -163,7 +163,7 @@ export class SessionRegistry {
     wire: WireRelay,
   ): Promise<void> {
     if (isInitializeRequest(req.body) === false) {
-      sendError(res, badInput('Missing or expired mcp-session-id'));
+      sendError(res, badInput('Missing mcp-session-id: start a session with an initialize request first'));
       return;
     }
     this.enforceCap();
