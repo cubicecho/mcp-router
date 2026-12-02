@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { ErrorCode, serverConfigSchema } from '@mcp-router/shared';
+import { ErrorCode, HttpStatus, serverConfigSchema } from '@mcp-router/shared';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { FetchLike } from '@modelcontextprotocol/sdk/shared/transport.js';
@@ -17,6 +17,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { createTestAuth, mintTestKey } from '../../auth/__tests__/test-auth.ts';
 import type { Auth } from '../../auth/better-auth.ts';
 import type { ConfigStore } from '../../config/store.ts';
+import { CONNECTION_DEFAULTS } from '../../core/defaults.ts';
 import { httpUpstreamFailed } from '../../core/errors.ts';
 import { SERVER_VERSION } from '../../core/version.ts';
 import { createTestDb, createTestStore, resetTestDb } from '../../db/__tests__/test-db.ts';
@@ -29,6 +30,16 @@ import { type BuiltApp, createApp } from '../app.ts';
 /** Stand a stub in for a server's downstream client, at the one door a resolver sends a request through. */
 function stubDownstream(manager: GatewayManager, stub: Partial<Record<keyof Client, unknown>>) {
   vi.spyOn(manager, 'withClient').mockImplementation(async (_name, run) => run(stub as unknown as Client));
+}
+
+/** Bytes in a mebibyte, the unit `express.json` reads `mb` in. */
+const BYTES_PER_MB = 1024 * 1024;
+
+/** A JSON body just over the router's cap, which is written in whole megabytes. */
+function overTheCap(): string {
+  const megabytes = Number.parseInt(CONNECTION_DEFAULTS.bodyLimit, 10);
+  const padding = 'x'.repeat(megabytes * BYTES_PER_MB);
+  return JSON.stringify({ padding });
 }
 
 /** A remote server that is never reached: every test that calls it stubs its downstream client. */
@@ -101,6 +112,14 @@ describe('the management API over /graphql', () => {
     expect(anonymous.body.errors[0].extensions.code).toBe(ErrorCode.Unauthenticated);
     expect((await request(app).post('/mcp').send({})).status).toBe(401);
     expect((await authed(request(app).get('/api/servers'))).status).toBe(404);
+  });
+
+  it('refuses a body over the cap on /graphql, /mcp and /admin/mcp', async () => {
+    const body = overTheCap();
+    for (const door of ['/graphql', '/mcp', '/admin/mcp']) {
+      const res = await authed(request(app).post(door)).set('content-type', 'application/json').send(body);
+      expect(res.status, door).toBe(HttpStatus.PayloadTooLarge);
+    }
   });
 
   it('answers /healthz without a token', async () => {
