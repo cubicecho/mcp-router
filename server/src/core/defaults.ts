@@ -66,10 +66,15 @@ export const KEY_DEFAULTS: Readonly<KeySettings> = Object.freeze({
 export interface PoolSettings {
   /** How long running queries get at shutdown before they are cancelled. */
   closeTimeoutSeconds: number;
+  /** Idle time before TCP keepalive probes start on the lock's connection, in ms, so a dead one is noticed. */
+  lockKeepAliveDelayMs: number;
 }
 
 /** The fixed database pool settings this build ships with. */
-export const POOL_DEFAULTS: Readonly<PoolSettings> = Object.freeze({ closeTimeoutSeconds: 2 });
+export const POOL_DEFAULTS: Readonly<PoolSettings> = Object.freeze({
+  closeTimeoutSeconds: 2,
+  lockKeepAliveDelayMs: 10_000,
+});
 
 /** Settings for the downstream connections and the MCP sessions in front of them. */
 export interface GatewaySettings {

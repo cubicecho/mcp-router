@@ -9,7 +9,7 @@ import type { Database } from '../../db/client.ts';
 import { settings } from '../../db/tables/settings.ts';
 import { users } from '../../db/tables/users.ts';
 import { GatewayManager } from '../../gateway/manager.ts';
-import { createApp } from '../../http/app.ts';
+import { type BuiltApp, createApp } from '../../http/app.ts';
 import type { AuthHost } from '../auth-host.ts';
 import { ImportedFrom, listKeys } from '../keys.ts';
 import { carryOverRouterTokens } from '../router-token.ts';
@@ -26,7 +26,7 @@ describe('carrying the old router token over', () => {
   let store: ConfigStore;
   let manager: GatewayManager;
   let authHost: AuthHost;
-  let app: ReturnType<typeof createApp>;
+  let app: BuiltApp['app'];
 
   beforeAll(async () => {
     database = await createTestDb();
@@ -44,7 +44,13 @@ describe('carrying the old router token over', () => {
     await store.updateSettings({ authToken: OLD_TOKEN });
     manager = new GatewayManager(() => store.getSettings());
     authHost = createTestAuthHost(database.db);
-    app = createApp({ db: database.db, authHost, store, manager, appDistDir: path.join(dataDir, 'no-such-dist') });
+    ({ app } = createApp({
+      db: database.db,
+      authHost,
+      store,
+      manager,
+      appDistDir: path.join(dataDir, 'no-such-dist'),
+    }));
   });
 
   afterEach(async () => {

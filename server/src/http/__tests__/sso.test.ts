@@ -187,7 +187,9 @@ beforeEach(async () => {
   dataDir = await mkdtemp(path.join(tmpdir(), 'mcp-router-sso-'));
   const store = await createTestStore(database, dataDir);
   manager = new GatewayManager(() => store.getSettings());
-  outer.use(createApp({ db: database.db, authHost, store, manager, appDistDir: path.join(dataDir, 'no-such-dist') }));
+  outer.use(
+    createApp({ db: database.db, authHost, store, manager, appDistDir: path.join(dataDir, 'no-such-dist') }).app,
+  );
 });
 
 afterEach(async () => {

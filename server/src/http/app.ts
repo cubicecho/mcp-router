@@ -4,7 +4,7 @@ import { discoveryMiddleware } from '@cubicecho/mcp-discovery';
 import { createRateLimiter, type RateLimiter } from '@cubicecho/server-kit/auth';
 import { checkHealth, mountAuthRedirects } from '@cubicecho/server-kit/http';
 import { HttpStatus } from '@mcp-router/shared';
-import express from 'express';
+import express, { type Express } from 'express';
 import type { AuthHost } from '../auth/auth-host.ts';
 import { createApiKeyMiddleware, createCallerMiddleware, createOriginMiddleware } from '../auth/middleware.ts';
 import { isMcpOpen, trustProxy } from '../config/env.ts';
@@ -17,6 +17,7 @@ import { discoveryEndpoints } from '../discovery/endpoints.ts';
 import { idleLanServers, type LanServers } from '../discovery/lan-servers.ts';
 import type { GatewayManager } from '../gateway/manager.ts';
 import { createMcpRouter } from '../gateway/routes.ts';
+import { SessionRegistry } from '../gateway/session-registry.ts';
 import { createAdminMcpHandler } from '../graphql/admin-mcp.ts';
 import { createSchema } from '../graphql/build-schema.ts';
 import { createGraphQLHandler, GRAPHQL_PATH } from '../graphql/handler.ts';
@@ -48,6 +49,18 @@ export interface AppDeps {
   limiter?: RateLimiter;
 }
 
+/** The app, and what shutdown ends in it. */
+export interface BuiltApp {
+  /** The Express app, not listening. */
+  app: Express;
+  /**
+   * Ends every MCP session on /mcp and /admin/mcp, whose held streams never end on their own. Shutdown's `cutOff`.
+   *
+   * @returns Resolves once every session has closed.
+   */
+  closeSessions: () => Promise<void>;
+}
+
 /** The path the router's own management schema is served at as MCP tools. Beside /mcp, which proxies servers. */
 export const ADMIN_MCP_PATH = '/admin/mcp';
 
@@ -76,9 +89,9 @@ function isUnder(requestPath: string, prefix: string): boolean {
  *
  * @param deps - The store, the gateway and the auth host, plus the test overrides.
  * @returns The app: /healthz, the discovery documents, /oauth, the OIDC sign-in's two legs, /mcp, /graphql,
- * /admin/mcp, and the built web UI when its directory exists.
+ * /admin/mcp, and the built web UI when its directory exists. Beside it, what ends its MCP sessions.
  */
-export function createApp(deps: AppDeps): express.Express {
+export function createApp(deps: AppDeps): BuiltApp {
   const { store, manager, authHost } = deps;
   const limiter = deps.limiter ?? createRateLimiter();
   const registryClient = deps.registryClient ?? new RegistryClient();
@@ -123,12 +136,13 @@ export function createApp(deps: AppDeps): express.Express {
   });
 
   const lanServers = deps.lanServers ?? idleLanServers();
+  const sessions = new SessionRegistry(() => store.getSettings());
   // The proxied servers take an API key only, in Authorization: Bearer or x-api-key.
   app.use(
     '/mcp',
     originGuard,
     createApiKeyMiddleware(authHost, { isOpen: () => isMcpOpen(store.getSettings()) }),
-    createMcpRouter({ store, manager }),
+    createMcpRouter({ store, manager, sessions }),
   );
 
   // The management API, as GraphQL for the UI and as MCP tools for agents, under the same body cap (the express.json
@@ -145,7 +159,8 @@ export function createApp(deps: AppDeps): express.Express {
   });
   const yoga = createGraphQLHandler(schema, contextFor);
   app.all(GRAPHQL_PATH, (req, res) => yoga(req, res));
-  app.all(ADMIN_MCP_PATH, originGuard, createCallerMiddleware(authHost), createAdminMcpHandler(schema, contextFor));
+  const adminMcp = createAdminMcpHandler(schema, contextFor);
+  app.all(ADMIN_MCP_PATH, originGuard, createCallerMiddleware(authHost), adminMcp);
 
   // Production: serve the built web UI, with an SPA fallback for every GET the backend does not answer.
   const appDist = deps.appDistDir ?? path.resolve(import.meta.dirname, '../../../app/dist');
@@ -163,5 +178,8 @@ export function createApp(deps: AppDeps): express.Express {
   }
 
   app.use(errorMiddleware);
-  return app;
+  const closeSessions = async (): Promise<void> => {
+    await Promise.all([sessions.closeAll(), adminMcp.close()]);
+  };
+  return { app, closeSessions };
 }

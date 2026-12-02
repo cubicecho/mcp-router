@@ -1,7 +1,10 @@
+import './config/preflight.ts';
+
 import { createAdvertiser } from '@cubicecho/mcp-discovery/mdns';
 import { createSetupGate, isSetUp, setupNotice, setupProblem } from '@cubicecho/server-kit/auth';
 import { DatabaseBootError, prepareDatabase } from '@cubicecho/server-kit/db';
 import { oidcRedirectUri, stopOnSignals } from '@cubicecho/server-kit/http';
+import type { ReleaseLock } from '@cubicecho/server-kit/lock';
 import { TRANSPORT_STREAMABLE_HTTP } from '@mcp-router/shared';
 import { retireLocalAdmin } from './auth/admin.ts';
 import { type AuthHost, createAuthHost } from './auth/auth-host.ts';
@@ -18,13 +21,14 @@ import {
   type OidcConfig,
   oidcConfig,
   openSetup,
-  refuseBadAuthConfig,
   retiredVariableWarnings,
   routerUrl,
   setupCode,
 } from './config/env.ts';
+import { fatal } from './config/preflight.ts';
 import { ConfigStore } from './config/store.ts';
-import { type DB, openDatabase } from './db/client.ts';
+import { type Database, type DB, openDatabase } from './db/client.ts';
+import { holdDatabaseLock } from './db/lock.ts';
 import { createLanServers } from './discovery/lan-servers.ts';
 import { GatewayManager } from './gateway/manager.ts';
 import { reconcileOnChange } from './gateway/reconcile.ts';
@@ -43,25 +47,11 @@ const LOOPBACK_HOSTS = new Set(['127.0.0.1', '::1', 'localhost']);
 async function main(): Promise<void> {
   // Before anything waits: an open setup closes a fixed time from now.
   const startedAt = new Date();
-  // First, so a router with no Postgres fails with a sentence before anything opens.
+  // Preflight has refused a missing or malformed one.
   const url = databaseUrl();
-  refuseBadAuthConfig();
   const dataDir = envDataDir();
   const database = openDatabase(url, { isProduction: isProduction() });
-  try {
-    // Before migrating, so a Postgres that is too old is refused with nothing changed.
-    await prepareDatabase(database.db, {
-      url,
-      isProduction: isProduction(),
-      connectTimeoutMs: dbConnectTimeoutMs(),
-    });
-  } catch (error) {
-    if (error instanceof DatabaseBootError) {
-      console.error(`[db] ${error.message}`);
-      process.exit(1);
-    }
-    throw new Error(`[db] Could not use ${database.location}`, { cause: error });
-  }
+  const releaseLock = await prepareAndLock(database, url);
   await database.ensureSchema();
   console.log(`[db] using ${database.location}`);
   const store = new ConfigStore({ db: database.db, dataDir });
@@ -71,7 +61,7 @@ async function main(): Promise<void> {
   const appUrl = routerUrl(store.getSettings());
   const problem = setupProblem({ code: setupCode(), open: openSetup(), appUrl });
   if (problem !== undefined) {
-    throw new Error(`[auth] ${problem}`);
+    fatal(problem);
   }
   for (const warning of retiredVariableWarnings()) {
     console.warn(`[auth] ${warning}`);
@@ -85,7 +75,7 @@ async function main(): Promise<void> {
   if (carried.wasAuthDisabled) {
     console.warn(
       '[auth] authEnabled is false in the settings, which no longer turns auth off: /mcp takes an API key, and the UI a ' +
-        'sign-in. Set SECURE_LOCAL_NET=true on a private network to sign the UI in without a provider.',
+        'sign-in. On a network you trust, turn on "Open /mcp without a key" in Settings to let MCP clients in without one.',
     );
   }
   const retired = await retireLocalAdmin(database.db);
@@ -149,7 +139,7 @@ async function main(): Promise<void> {
     console.warn(`[discovery] lanAdvertise is on, but the router listens on ${host} only, so it is not announced`);
   }
 
-  const app = createApp({
+  const { app, closeSessions } = createApp({
     store,
     manager,
     oauth,
@@ -167,18 +157,50 @@ async function main(): Promise<void> {
   const httpServer = host ? app.listen(port, host, onListen) : app.listen(port, onListen);
   tuneInbound(httpServer);
 
-  // The announcement goes first, so the goodbye is sent while the router can still answer. The children go after the
-  // drain, once no request needs them, and the database last, once nothing writes to it.
+  // The announcement goes first, so the goodbye is sent while the router can still answer. Held MCP streams end at the
+  // drain deadline, so their clients read a clean end. The children go after the drain, once no request needs them,
+  // and the database last, once nothing writes to it.
   stopOnSignals(httpServer, {
     before: async () => {
       await advertiser.close();
       await lanServers.close();
     },
+    cutOff: closeSessions,
     after: async () => {
       await manager.stopAll();
       await database.close();
+      // Last, so the last write is in before another router may start.
+      await releaseLock();
     },
   });
+}
+
+/**
+ * Waits for Postgres and checks it, then takes the lock that makes this router the only one using it. Exits with a
+ * sentence when either is refused.
+ *
+ * @param database - The database, not yet migrated.
+ * @param url - Its postgres:// URL.
+ * @returns What lets the lock go.
+ * @throws Error when the database fails in a way the operator wasn't told how to fix, with the cause attached.
+ */
+async function prepareAndLock(database: Database, url: string): Promise<ReleaseLock> {
+  try {
+    // Before migrating, so a Postgres that is too old is refused with nothing changed.
+    await prepareDatabase(database.db, { url, isProduction: isProduction(), connectTimeoutMs: dbConnectTimeoutMs() });
+    // Before migrating too, so two routers starting together never both migrate.
+    return await holdDatabaseLock(url, isProduction(), (error) => {
+      // Another router may hold the lock by now, so stop at once, writing nothing more.
+      console.error(`[db] ${error.message}`);
+      process.exit(1);
+    });
+  } catch (error) {
+    if (error instanceof DatabaseBootError) {
+      console.error(`[db] ${error.message}`);
+      process.exit(1);
+    }
+    throw new Error(`[db] Could not use ${database.location}`, { cause: error });
+  }
 }
 
 /**
