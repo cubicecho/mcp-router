@@ -22,7 +22,13 @@ import { callOptions } from './call-options.ts';
 import { emptyOnMissing, PROXY_CAPABILITIES } from './capability.ts';
 import { collectFrom } from './fan-out.ts';
 import { McpMethod } from './mcp-method.ts';
-import { namespaceName, splitNamespacedName } from './naming.ts';
+import {
+  namespacePrompt,
+  namespaceResource,
+  namespaceResourceTemplate,
+  namespaceTool,
+  splitNamespacedName,
+} from './naming.ts';
 import { namespaceResultLinks } from './tool-result.ts';
 import { EMPTY_COMPLETION, type ProxyDeps, track } from './track.ts';
 
@@ -104,7 +110,7 @@ export function createAggregateServer(deps: AggregateDeps, instructions?: string
       // server and record why.
       const all = await emptyOnMissing(() => listAllTools(client));
       deps.recordToolCount(name, all?.length ?? 0);
-      return (all ?? []).map((tool) => ({ ...tool, name: namespaceName(name, tool.name) }));
+      return (all ?? []).map((tool) => namespaceTool(name, tool));
     });
     return { tools };
   });
@@ -126,11 +132,7 @@ export function createAggregateServer(deps: AggregateDeps, instructions?: string
   server.setRequestHandler(ListResourcesRequestSchema, async () => {
     const resources = await collect(McpMethod.ResourcesList, async (client, name) => {
       const all = await listAllResources(client);
-      return all.map((resource) => ({
-        ...resource,
-        uri: namespaceName(name, resource.uri),
-        name: namespaceName(name, resource.name),
-      }));
+      return all.map((resource) => namespaceResource(name, resource));
     });
     return { resources };
   });
@@ -138,13 +140,7 @@ export function createAggregateServer(deps: AggregateDeps, instructions?: string
   server.setRequestHandler(ListResourceTemplatesRequestSchema, async () => {
     const resourceTemplates = await collect(McpMethod.ResourceTemplatesList, async (client, name) => {
       const all = await listAllResourceTemplates(client);
-      // Namespace the URI template so a read of an expanded URI routes back to
-      // this server, mirroring how plain resources namespace their `uri`.
-      return all.map((template) => ({
-        ...template,
-        uriTemplate: namespaceName(name, template.uriTemplate),
-        name: namespaceName(name, template.name),
-      }));
+      return all.map((template) => namespaceResourceTemplate(name, template));
     });
     return { resourceTemplates };
   });
@@ -162,7 +158,7 @@ export function createAggregateServer(deps: AggregateDeps, instructions?: string
   server.setRequestHandler(ListPromptsRequestSchema, async () => {
     const prompts = await collect(McpMethod.PromptsList, async (client, name) => {
       const all = await listAllPrompts(client);
-      return all.map((prompt) => ({ ...prompt, name: namespaceName(name, prompt.name) }));
+      return all.map((prompt) => namespacePrompt(name, prompt));
     });
     return { prompts };
   });
