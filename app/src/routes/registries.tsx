@@ -1,4 +1,4 @@
-import { registrySchema } from '@mcp-router/shared';
+import { DEFAULT_REGISTRY, registrySchema } from '@mcp-router/shared';
 import { createFileRoute } from '@tanstack/react-router';
 import { InputField, useAppForm } from '@/components/app-form';
 import { CardLayout } from '@/components/card-layout';
@@ -136,8 +136,8 @@ function RegistriesPage() {
                         description={
                           <>
                             Installed servers are not affected; you just won't be able to browse this registry anymore.
-                            {registry.name === 'official' &&
-                              " Note: 'official' is the default registry seeded on first run."}
+                            {registry.name === DEFAULT_REGISTRY.name &&
+                              ` Note: '${DEFAULT_REGISTRY.name}' is the default registry seeded on first run.`}
                           </>
                         }
                         onConfirm={() =>
