@@ -21,6 +21,7 @@ import { useDeleteServer, useRestartServer, useTestServerConnection, useUpdateSe
 import { serverLabel } from '@/lib/server-name';
 import { formatSource } from '@/lib/server-source';
 import { useToasts } from '@/lib/toast';
+import { useCanManage } from '@/lib/viewer';
 
 /**
  * Table row for one installed server: state, usage, the enable switch and the actions menu.
@@ -39,6 +40,7 @@ function ServerRow({ server, onEdit }: { server: InstalledServer; onEdit: (serve
   const restart = useRestartServer();
   const remove = useDeleteServer();
   const test = useTestServerConnection();
+  const canManage = useCanManage();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const { config } = server;
 
@@ -115,7 +117,7 @@ function ServerRow({ server, onEdit }: { server: InstalledServer; onEdit: (serve
       <TableCell>
         <Switch
           checked={config.enabled}
-          disabled={update.isPending}
+          disabled={update.isPending || canManage === false}
           aria-label={`Enable ${config.name}`}
           onCheckedChange={(enabled) =>
             update.mutate(
@@ -141,19 +143,23 @@ function ServerRow({ server, onEdit }: { server: InstalledServer; onEdit: (serve
           </MenuTrigger>
           <MenuContent align="end">
             <MenuItem iconSlot={<PlugZap />} label="Test connection" onSelect={handleTest} />
-            <MenuItem iconSlot={<Pencil />} label="Edit" onSelect={() => onEdit(server)} />
-            <MenuItem
-              iconSlot={<RotateCwIcon />}
-              label="Restart"
-              onSelect={() =>
-                restart.mutate(config.name, {
-                  onSuccess: () => toasts.success(`Restarted ${config.name}`),
-                  onError: toasts.apiError,
-                })
-              }
-            />
-            <MenuSeparator />
-            <MenuItem iconSlot={<Trash2 />} label="Delete" destructive onSelect={() => setConfirmingDelete(true)} />
+            {canManage && (
+              <>
+                <MenuItem iconSlot={<Pencil />} label="Edit" onSelect={() => onEdit(server)} />
+                <MenuItem
+                  iconSlot={<RotateCwIcon />}
+                  label="Restart"
+                  onSelect={() =>
+                    restart.mutate(config.name, {
+                      onSuccess: () => toasts.success(`Restarted ${config.name}`),
+                      onError: toasts.apiError,
+                    })
+                  }
+                />
+                <MenuSeparator />
+                <MenuItem iconSlot={<Trash2 />} label="Delete" destructive onSelect={() => setConfirmingDelete(true)} />
+              </>
+            )}
           </MenuContent>
         </Menu>
         <ConfirmDialog

@@ -1,16 +1,17 @@
 import path from 'node:path';
+import { type SettingsFile, settingsFileSchema } from '@mcp-router/shared';
 import { describe, expect, it } from 'vitest';
 import {
   databaseUrl,
   dataDir,
   envToken,
+  isMcpOpen,
   listenHost,
   listenPort,
   oidcConfig,
-  publicLocalNetError,
   refuseBadAuthConfig,
+  retiredVariableWarnings,
   routerUrl,
-  secureLocalNet,
   trustProxy,
 } from '../env.ts';
 
@@ -52,7 +53,7 @@ describe('refuseBadAuthConfig', () => {
 
   it('refuses the placeholder token, which would become a guessable API key', () => {
     expect(() => refuseBadAuthConfig({ MCP_ROUTER_TOKEN: 'change-me' })).toThrow('openssl rand -hex 32');
-    expect(() => refuseBadAuthConfig({ MCP_ROUTER_TOKEN: 'change-me', SECURE_LOCAL_NET: 'true' })).toThrow();
+    expect(() => refuseBadAuthConfig({ MCP_ROUTER_TOKEN: 'change-me' })).toThrow();
   });
 
   it('accepts any other token, or none', () => {
@@ -72,19 +73,30 @@ describe('refuseBadAuthConfig', () => {
   it('refuses half an OIDC setup, an issuer that is not a URL, and an unknown client auth', () => {
     expect(() => refuseBadAuthConfig({ OIDC_ISSUER: 'https://id.example.com' })).toThrow('go together');
     expect(() => refuseBadAuthConfig({ OIDC_CLIENT_ID: 'router' })).toThrow('go together');
-    expect(() => refuseBadAuthConfig({ OIDC_ISSUER: 'nope', OIDC_CLIENT_ID: 'router' })).toThrow('not a URL');
+    expect(() => refuseBadAuthConfig({ OIDC_ISSUER: 'nope', OIDC_CLIENT_ID: 'r', OIDC_CLIENT_SECRET: 's' })).toThrow(
+      'not a URL',
+    );
     expect(() =>
-      refuseBadAuthConfig({ OIDC_ISSUER: 'https://id.example.com', OIDC_CLIENT_ID: 'r', OIDC_CLIENT_AUTH: 'magic' }),
+      refuseBadAuthConfig({ OIDC_ISSUER: 'https://id.example.com', OIDC_CLIENT_ID: 'public-client' }),
+    ).toThrow('confidential');
+    expect(() =>
+      refuseBadAuthConfig({
+        OIDC_ISSUER: 'https://id.example.com',
+        OIDC_CLIENT_ID: 'r',
+        OIDC_CLIENT_SECRET: 's',
+        OIDC_CLIENT_AUTH: 'magic',
+      }),
     ).toThrow('OIDC_CLIENT_AUTH');
   });
 });
 
 describe('oidcConfig', () => {
-  it('reads the provider when issuer and client id are both set', () => {
-    expect(oidcConfig({ OIDC_ISSUER: 'https://id.example.com/', OIDC_CLIENT_ID: 'router' })).toEqual({
-      issuer: 'https://id.example.com',
+  it('reads the provider when all three are set, keeping the issuer as written', () => {
+    const env = { OIDC_ISSUER: 'https://id.example.com/', OIDC_CLIENT_ID: 'router', OIDC_CLIENT_SECRET: 's' };
+    expect(oidcConfig(env)).toEqual({
+      issuer: 'https://id.example.com/',
       clientId: 'router',
-      clientSecret: undefined,
+      clientSecret: 's',
       clientAuth: 'client_secret_basic',
       name: 'SSO',
     });
@@ -92,25 +104,21 @@ describe('oidcConfig', () => {
   });
 });
 
-describe('secureLocalNet and publicLocalNetError', () => {
-  it('reads the switch, off when unset', () => {
-    expect(secureLocalNet({})).toBe(false);
-    for (const value of ['true', 'TRUE', '1', 'yes', 'on', ' true ']) {
-      expect(secureLocalNet({ SECURE_LOCAL_NET: value })).toBe(true);
-    }
-    expect(secureLocalNet({ SECURE_LOCAL_NET: 'false' })).toBe(false);
-  });
+describe('isMcpOpen', () => {
+  const settings = (over: Partial<SettingsFile>) => settingsFileSchema.parse({ ...over });
 
-  it('refuses a public router address under SECURE_LOCAL_NET unless told it is meant', () => {
-    const on = { SECURE_LOCAL_NET: 'true' };
-    expect(publicLocalNetError('https://router.example.com', on)).toContain('I_KNOW_SECURE_LOCAL_NET_IS_PUBLIC');
-    expect(publicLocalNetError('http://192.168.1.10:3000', on)).toBeUndefined();
-    expect(publicLocalNetError('http://router.lan', on)).toBeUndefined();
-    expect(publicLocalNetError('http://localhost:3000', on)).toBeUndefined();
-    expect(
-      publicLocalNetError('https://router.example.com', { ...on, I_KNOW_SECURE_LOCAL_NET_IS_PUBLIC: 'true' }),
-    ).toBeUndefined();
-    expect(publicLocalNetError('https://router.example.com', {})).toBeUndefined();
+  it('opens /mcp only with the setting on, at a private address', () => {
+    expect(isMcpOpen(settings({ openMcp: false }), {})).toBe(false);
+    expect(isMcpOpen(settings({ openMcp: true }), {})).toBe(true);
+    expect(isMcpOpen(settings({ openMcp: true, publicUrl: 'http://router.lan:3000' }), {})).toBe(true);
+    expect(isMcpOpen(settings({ openMcp: true, publicUrl: 'https://router.example.com' }), {})).toBe(false);
+  });
+});
+
+describe('retiredVariableWarnings', () => {
+  it('says what to do instead of SECURE_LOCAL_NET', () => {
+    expect(retiredVariableWarnings({})).toEqual([]);
+    expect(retiredVariableWarnings({ SECURE_LOCAL_NET: 'true' })[0]).toContain('recover.ts');
   });
 });
 

@@ -1,12 +1,13 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { discoveryMiddleware } from '@cubicecho/mcp-discovery';
-import type { Health } from '@mcp-router/shared';
+import { createRateLimiter, type RateLimiter } from '@cubicecho/server-kit/auth';
+import { checkHealth, mountAuthRedirects } from '@cubicecho/server-kit/http';
+import { HttpStatus } from '@mcp-router/shared';
 import express from 'express';
 import type { AuthHost } from '../auth/auth-host.ts';
 import { createApiKeyMiddleware, createCallerMiddleware, createOriginMiddleware } from '../auth/middleware.ts';
-import { createRateLimiter, type RateLimiter } from '../auth/rate-limit.ts';
-import { trustProxy } from '../config/env.ts';
+import { isMcpOpen, trustProxy } from '../config/env.ts';
 import type { ConfigStore } from '../config/store.ts';
 import { createContextFactory } from '../core/context.ts';
 import { HTTP_DEFAULTS } from '../core/defaults.ts';
@@ -23,7 +24,6 @@ import { createOAuthRoutes } from '../oauth/routes.ts';
 import { OAuthService } from '../oauth/service.ts';
 import { RegistryClient } from '../registry/client.ts';
 import { errorMiddleware } from './error-middleware.ts';
-import { mountSso, SSO_CALLBACK_PATH, SSO_START_PATH } from './sso.ts';
 
 /** What the Express app is built over. */
 export interface AppDeps {
@@ -46,11 +46,6 @@ export interface AppDeps {
    * @defaultValue `createRateLimiter()`
    */
   limiter?: RateLimiter;
-  /**
-   * The router is on a trusted network (SECURE_LOCAL_NET): the proxied /mcp endpoints need no API key.
-   * @defaultValue false
-   */
-  trustedNetwork?: boolean;
 }
 
 /** The path the router's own management schema is served at as MCP tools. Beside /mcp, which proxies servers. */
@@ -62,8 +57,7 @@ const BACKEND_PATH_PREFIXES: readonly string[] = Object.freeze([
   ADMIN_MCP_PATH,
   '/mcp',
   '/oauth',
-  SSO_START_PATH,
-  SSO_CALLBACK_PATH,
+  '/api/auth',
 ]);
 
 /**
@@ -98,11 +92,11 @@ export function createApp(deps: AppDeps): express.Express {
   // Origin check first, so a DNS-rebound browser request is rejected whatever credential it carries.
   const originGuard = createOriginMiddleware(() => store.getSettings().allowedOrigins);
 
-  // Before any credential check: Docker's healthcheck and a load balancer carry no key. It reads nothing the
-  // router holds, so a healthy answer means only that the process is serving.
-  app.get('/healthz', (_req, res) => {
-    const health: Health = { ok: true, version: SERVER_VERSION };
-    res.json(health);
+  // Before any credential check: Docker's healthcheck and a load balancer carry no key. 503 while Postgres does not
+  // answer; why it did not is in the log, never in the answer.
+  app.get('/healthz', async (_req, res) => {
+    const health = await checkHealth(deps.db, SERVER_VERSION);
+    res.status(health.ok ? HttpStatus.Ok : HttpStatus.ServiceUnavailable).json(health);
   });
 
   // Also public: the AI Catalog and each endpoint's Server Card name the endpoints and say a key is needed, but never
@@ -115,14 +109,25 @@ export function createApp(deps: AppDeps): express.Express {
 
   // The two legs of the operator's OIDC sign-in a browser is redirected through. Mounted always: a provider can be
   // paired while the router runs.
-  mountSso(app, authHost);
+  // Getters, read on each request: a new `publicUrl` swaps the instance and the address.
+  mountAuthRedirects(app, {
+    get auth() {
+      return authHost.current();
+    },
+    get serverUrl() {
+      return authHost.baseUrl();
+    },
+    get appUrl() {
+      return authHost.baseUrl();
+    },
+  });
 
   const lanServers = deps.lanServers ?? idleLanServers();
   // The proxied servers take an API key only, in Authorization: Bearer or x-api-key.
   app.use(
     '/mcp',
     originGuard,
-    createApiKeyMiddleware(authHost, { trustedNetwork: deps.trustedNetwork }),
+    createApiKeyMiddleware(authHost, { isOpen: () => isMcpOpen(store.getSettings()) }),
     createMcpRouter({ store, manager }),
   );
 

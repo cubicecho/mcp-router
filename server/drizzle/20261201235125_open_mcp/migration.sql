@@ -1,0 +1,1 @@
+ALTER TABLE "settings" ADD COLUMN "open_mcp" boolean DEFAULT false NOT NULL;

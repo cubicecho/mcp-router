@@ -1,10 +1,11 @@
-import { boolean, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { id } from '@cubicecho/server-kit/columns';
+import { boolean, pgTable, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
 
 /** A custom aggregate exposing a chosen subset of servers at /mcp/w/<slug>. */
 export const workspaces = pgTable(
   'workspaces',
   {
-    id: uuid('id').primaryKey().defaultRandom(),
+    id: id(),
     /** Display name. */
     name: text('name').notNull(),
     /** The route segment at /mcp/w/<slug>; `serverNameSchema` rules. */

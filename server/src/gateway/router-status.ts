@@ -1,4 +1,5 @@
 import { MS_PER_SECOND, type RouterStatus, type ServerConfig, type SettingsFile } from '@mcp-router/shared';
+import { isMcpOpen } from '../config/env.ts';
 import { SERVER_VERSION } from '../core/version.ts';
 import type { GatewayManager } from './manager.ts';
 
@@ -32,6 +33,8 @@ export function routerStatus(
     idleTimeoutMs: settings.idleTimeoutMs,
     ...(settings.publicUrl ? { publicUrl: settings.publicUrl } : {}),
     instanceId: settings.instanceId ?? '',
+    mcpOpen: isMcpOpen(settings),
+    openMcp: settings.openMcp,
     lanAdvertise: settings.lanAdvertise,
     lanDiscovery: settings.lanDiscovery,
   };

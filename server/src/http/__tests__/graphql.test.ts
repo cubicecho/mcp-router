@@ -37,7 +37,7 @@ describe('/graphql and /admin/mcp', () => {
     database = await createTestDb();
     dataDir = await mkdtemp(path.join(tmpdir(), 'mcp-router-graphql-http-'));
     store = await createTestStore(database, dataDir);
-    authHost = await createTestAuthHost(database.db);
+    authHost = createTestAuthHost(database.db);
     token = await mintTestKey(database.db, authHost);
     manager = new GatewayManager(() => store.getSettings());
     reconcileOnChange({ store, manager });

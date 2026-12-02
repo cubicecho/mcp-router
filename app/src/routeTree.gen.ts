@@ -18,6 +18,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as WorkspacesSlugRouteImport } from './routes/workspaces_.$slug'
 import { Route as ServersNameRouteImport } from './routes/servers.$name'
 import { Route as AuthSsoRouteImport } from './routes/auth.sso'
+import { Route as AuthLinkRouteImport } from './routes/auth.link'
 
 const WorkspacesRoute = WorkspacesRouteImport.update({
   id: '/workspaces',
@@ -64,6 +65,11 @@ const AuthSsoRoute = AuthSsoRouteImport.update({
   path: '/auth/sso',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthLinkRoute = AuthLinkRouteImport.update({
+  id: '/auth/link',
+  path: '/auth/link',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -72,6 +78,7 @@ export interface FileRoutesByFullPath {
   '/registries': typeof RegistriesRoute
   '/settings': typeof SettingsRoute
   '/workspaces': typeof WorkspacesRoute
+  '/auth/link': typeof AuthLinkRoute
   '/auth/sso': typeof AuthSsoRoute
   '/servers/$name': typeof ServersNameRoute
   '/workspaces/$slug': typeof WorkspacesSlugRoute
@@ -83,6 +90,7 @@ export interface FileRoutesByTo {
   '/registries': typeof RegistriesRoute
   '/settings': typeof SettingsRoute
   '/workspaces': typeof WorkspacesRoute
+  '/auth/link': typeof AuthLinkRoute
   '/auth/sso': typeof AuthSsoRoute
   '/servers/$name': typeof ServersNameRoute
   '/workspaces/$slug': typeof WorkspacesSlugRoute
@@ -95,6 +103,7 @@ export interface FileRoutesById {
   '/registries': typeof RegistriesRoute
   '/settings': typeof SettingsRoute
   '/workspaces': typeof WorkspacesRoute
+  '/auth/link': typeof AuthLinkRoute
   '/auth/sso': typeof AuthSsoRoute
   '/servers/$name': typeof ServersNameRoute
   '/workspaces_/$slug': typeof WorkspacesSlugRoute
@@ -108,6 +117,7 @@ export interface FileRouteTypes {
     | '/registries'
     | '/settings'
     | '/workspaces'
+    | '/auth/link'
     | '/auth/sso'
     | '/servers/$name'
     | '/workspaces/$slug'
@@ -119,6 +129,7 @@ export interface FileRouteTypes {
     | '/registries'
     | '/settings'
     | '/workspaces'
+    | '/auth/link'
     | '/auth/sso'
     | '/servers/$name'
     | '/workspaces/$slug'
@@ -130,6 +141,7 @@ export interface FileRouteTypes {
     | '/registries'
     | '/settings'
     | '/workspaces'
+    | '/auth/link'
     | '/auth/sso'
     | '/servers/$name'
     | '/workspaces_/$slug'
@@ -142,6 +154,7 @@ export interface RootRouteChildren {
   RegistriesRoute: typeof RegistriesRoute
   SettingsRoute: typeof SettingsRoute
   WorkspacesRoute: typeof WorkspacesRoute
+  AuthLinkRoute: typeof AuthLinkRoute
   AuthSsoRoute: typeof AuthSsoRoute
   ServersNameRoute: typeof ServersNameRoute
   WorkspacesSlugRoute: typeof WorkspacesSlugRoute
@@ -212,6 +225,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthSsoRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/auth/link': {
+      id: '/auth/link'
+      path: '/auth/link'
+      fullPath: '/auth/link'
+      preLoaderRoute: typeof AuthLinkRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -222,6 +242,7 @@ const rootRouteChildren: RootRouteChildren = {
   RegistriesRoute: RegistriesRoute,
   SettingsRoute: SettingsRoute,
   WorkspacesRoute: WorkspacesRoute,
+  AuthLinkRoute: AuthLinkRoute,
   AuthSsoRoute: AuthSsoRoute,
   ServersNameRoute: ServersNameRoute,
   WorkspacesSlugRoute: WorkspacesSlugRoute,

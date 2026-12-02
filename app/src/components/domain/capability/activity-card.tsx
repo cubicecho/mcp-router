@@ -17,6 +17,7 @@ import { endpointPath } from '@/lib/endpoint';
 import { formatAgo, formatDateTime } from '@/lib/format';
 import { useCapabilityActivity, useClearActivity } from '@/lib/queries';
 import { useToasts } from '@/lib/toast';
+import { useCanManage } from '@/lib/viewer';
 import { DataBlock } from './json-view.tsx';
 
 /** What each door a call came in by reads as. */
@@ -73,6 +74,7 @@ function ActivityRow({ entry }: { entry: ActivityEntry }) {
  */
 export function ActivityCard({ scope }: { scope: CapabilityScope }) {
   const toasts = useToasts();
+  const canManage = useCanManage();
   const { data, isPending, error, refetch, isRefetching } = useCapabilityActivity(scope);
   const clear = useClearActivity(scope);
   const [outcome, setOutcome] = useState<'all' | 'ok' | 'error'>('all');
@@ -106,23 +108,25 @@ export function ActivityCard({ scope }: { scope: CapabilityScope }) {
             iconSlot={<RotateCwIcon />}
             content="Refresh"
           />
-          <ConfirmButton
-            variant="outline"
-            size="sm"
-            loading={clear.isPending}
-            disabled={entries.length === 0}
-            aria-label="Clear activity"
-            title="Clear the activity log?"
-            description={
-              scope.kind === SCOPE_SERVER
-                ? 'Every recorded call to this server is removed, including the failed ones you have not looked at.'
-                : "Every recorded call through this workspace's members is removed, including the failed ones you have not looked at."
-            }
-            confirmLabel="Clear"
-            onConfirm={handleClear}
-            iconSlot={<Trash2 />}
-            content="Clear"
-          />
+          {canManage && (
+            <ConfirmButton
+              variant="outline"
+              size="sm"
+              loading={clear.isPending}
+              disabled={entries.length === 0}
+              aria-label="Clear activity"
+              title="Clear the activity log?"
+              description={
+                scope.kind === SCOPE_SERVER
+                  ? 'Every recorded call to this server is removed, including the failed ones you have not looked at.'
+                  : "Every recorded call through this workspace's members is removed, including the failed ones you have not looked at."
+              }
+              confirmLabel="Clear"
+              onConfirm={handleClear}
+              iconSlot={<Trash2 />}
+              content="Clear"
+            />
+          )}
         </span>
       }
       description={

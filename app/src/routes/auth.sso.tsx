@@ -5,7 +5,7 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { KeyRound } from '@/components/ui/icons';
 import { Spinner } from '@/components/ui/spinner';
-import { useVerifyOneTimeToken } from '@/lib/queries';
+import { useVerifyOidcSignIn } from '@/lib/queries';
 
 /** What the provider sign-in's callback opens this page with. */
 interface SsoSearch {
@@ -29,7 +29,7 @@ export const Route = createFileRoute('/auth/sso')({
 function SsoPage() {
   const navigate = useNavigate();
   const { token } = Route.useSearch();
-  const verify = useVerifyOneTimeToken();
+  const verify = useVerifyOidcSignIn();
 
   // Once: the token works a single time, and strict mode runs effects twice.
   const hasSpent = useRef(false);

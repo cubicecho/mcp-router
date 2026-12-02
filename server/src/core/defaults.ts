@@ -24,33 +24,12 @@ export const HTTP_DEFAULTS: Readonly<HttpSettings> = Object.freeze({
   bodyLimit: '4mb',
 });
 
-/** Settings for the sign-in throttle. */
-export interface RateLimitSettings {
-  /** Failed attempts allowed per key inside one window. One that succeeds is given back. */
-  maxAttempts: number;
-  /** How long a failed attempt counts against its key. */
-  windowMinutes: number;
-  /** Past this many keys, a hit sweeps out the ones whose window has passed. */
-  sweepAtKeys: number;
-}
-
-/** The fixed sign-in throttle this build ships with. */
-export const RATE_LIMIT_DEFAULTS: Readonly<RateLimitSettings> = Object.freeze({
-  maxAttempts: 5,
-  windowMinutes: 15,
-  sweepAtKeys: 10_000,
-});
-
 /** Sign-in and credential settings. */
 export interface AuthSettings {
-  /** How long a session lasts after it was last used. Long: there is no password to fall back on. */
-  sessionTtlDays: number;
   /** Shortest signing secret production accepts, in characters. `openssl rand -hex 32` gives twice this. */
   minSecretLength: number;
-  /** Whether opening the UI signs in as the local admin. `SECURE_LOCAL_NET` overrides it. */
-  secureLocalNet: boolean;
-  /** How long the token an OIDC callback hands the UI works: the hop from the callback to `/auth/sso`. */
-  oneTimeTokenTtlMinutes: number;
+  /** Whether anyone who can reach a new instance may set it up for a while after it starts. `OPEN_SETUP` overrides it. */
+  openSetup: boolean;
   /** What the login page's OIDC button calls the provider. `OIDC_NAME` overrides it. */
   oidcName: string;
   /** How a confidential OIDC client sends its secret. `OIDC_CLIENT_AUTH` overrides it. */
@@ -61,10 +40,8 @@ export interface AuthSettings {
 
 /** The fixed sign-in settings this build ships with. */
 export const AUTH_DEFAULTS: Readonly<AuthSettings> = Object.freeze({
-  sessionTtlDays: 30,
   minSecretLength: 32,
-  secureLocalNet: false,
-  oneTimeTokenTtlMinutes: 3,
+  openSetup: false,
   oidcName: 'SSO',
   // The default the OIDC spec names.
   oidcClientAuth: 'client_secret_basic',
@@ -85,25 +62,14 @@ export const KEY_DEFAULTS: Readonly<KeySettings> = Object.freeze({
   length: 48,
 });
 
-/** Settings for reaching Postgres at boot. */
-export interface DatabaseSettings {
-  /** How long boot waits for Postgres before giving up, in ms. `DB_CONNECT_TIMEOUT_MS` overrides it. */
-  connectTimeoutMs: number;
-  /** The wait before the first retry, in ms. */
-  firstRetryDelayMs: number;
-  /** The longest wait between two retries, in ms. */
-  maxRetryDelayMs: number;
-  /** How much the wait grows after each failed attempt. */
-  retryBackoffFactor: number;
+/** Settings for leaving Postgres. Reaching it is server-kit's `DATABASE_DEFAULTS`. */
+export interface PoolSettings {
+  /** How long running queries get at shutdown before they are cancelled. */
+  closeTimeoutSeconds: number;
 }
 
-/** The fixed database settings this build ships with. */
-export const DATABASE_DEFAULTS: Readonly<DatabaseSettings> = Object.freeze({
-  connectTimeoutMs: 60_000,
-  firstRetryDelayMs: 500,
-  maxRetryDelayMs: 5_000,
-  retryBackoffFactor: 2,
-});
+/** The fixed database pool settings this build ships with. */
+export const POOL_DEFAULTS: Readonly<PoolSettings> = Object.freeze({ closeTimeoutSeconds: 2 });
 
 /** Settings for the downstream connections and the MCP sessions in front of them. */
 export interface GatewaySettings {

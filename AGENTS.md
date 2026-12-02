@@ -24,7 +24,7 @@ Monorepo (npm workspaces): `shared/` (zod schemas + types — the contract),
 | --- | --- |
 | `core/` | what every other folder reads: defaults, errors and error codes, version |
 | `config/` | env flags and the config store (cached over the config tables; first-boot import of old config files) |
-| `db/` | the Drizzle tables, the node-postgres client (`requiresSsl` for remote hosts), `waitForDatabase` |
+| `db/` | the Drizzle tables, the postgres-js client; server-kit's `prepareDatabase` waits for it and refuses one older than 18 |
 | `http/` | the Express app (`createApp`), the JSON error middleware, server timeouts |
 | `auth/` | better-auth sign-in, API keys, the caller, the credential and origin guards |
 | `sso/` | pairing an OIDC provider from a setup URL |
@@ -62,7 +62,7 @@ npx playwright install chromium   # once per machine — the stories project nee
 npm run build            # codegen → app vite build (the server has no build step)
 npm run start            # node server/src/index.ts (serves app/dist)
 npm run build:docker     # docker build -t mcp-router .
-docker compose up        # the container beside its Postgres (postgres:17); named volumes for /data and the database
+docker compose up        # the container beside its Postgres (postgres:18); named volumes for /data and the database
 ```
 
 ## Tech Stack
@@ -71,10 +71,10 @@ docker compose up        # the container beside its Postgres (postgres:17); name
 | --- | --- |
 | **Biome** | Single formatter+linter; enforces `useImportType`, `noUnusedImports` |
 | **Express 5 + @modelcontextprotocol/sdk** | `StreamableHTTPServerTransport` for exposed endpoints; SDK `Client` with stdio/streamable-http transports for downstream servers |
-| **Drizzle 1.0.0-rc.5 + Postgres** | Tables in `server/src/db/tables/`; `npm run db:generate` writes a migration into `server/drizzle/` (committed), run on boot. Boot refuses to start unless `DATABASE_URL` is a `postgres://` URL, then waits for it (`waitForDatabase`). PGlite is a dev dependency, for tests only. `ConfigStore` emits `change` after its writes; other writers call `store.reload()`. Secrets plaintext in the database |
+| **Drizzle 1.0.0-rc.5 + Postgres** | Tables in `server/src/db/tables/`; `npm run db:generate` writes a migration into `server/drizzle/` (committed), run on boot. Boot refuses to start unless `DATABASE_URL` is a `postgres://` URL, then waits for it and refuses a server older than 18 (server-kit's `prepareDatabase`). PGlite is a dev dependency, for tests only. `ConfigStore` emits `change` after its writes; other writers call `store.reload()`. Secrets plaintext in the database |
 | **Node 26 type stripping** | Node 26 everywhere (`engines`, CI, `node:26-slim`). The server runs its `.ts` sources directly in dev, prod and Docker (`node server/src/index.ts`); there is no server build and `tsc` only checks (`noEmit`). `shared/` is imported as raw `.ts` through its workspace link — so **use `.ts` extensions in all relative imports** in `server/` and `shared/`, and erasable syntax only |
 | **Vite + React 19 + shadcn/ui + TanStack Router/Query** | Same frontend stack as sibling repos (philotes); the UI talks GraphQL through typed documents from codegen's client preset (`app/codegen.ts`) |
-| **better-auth (sessions) + API keys** | The operator signs in to the UI through OIDC (`OIDC_ISSUER`, or a provider paired from a setup URL) or, with `SECURE_LOCAL_NET=true`, as the local admin; sessions in Postgres, `BETTER_AUTH_SECRET` required in production. Machines send an `@better-auth/api-key` key (`Authorization: Bearer` or `x-api-key`); the proxied `/mcp*` take keys only, except under `SECURE_LOCAL_NET`, which opens them without one. The caller role (`operator`/`agent`) comes from the credential in `createContextFactory`, and graphql-casl permissions key on it. better-auth's endpoints are GraphQL fields via `@cubicecho/graphql-better-auth`, never its REST routes. The old router token is imported on boot as a key |
+| **better-auth (sessions) + API keys** | A new router is set up from its sign-in page with an email address and a setup code (`SETUP_CODE`, or one logged at boot; `OPEN_SETUP=true` drops the code for 15 minutes); that first account is the admin. The operator then signs in through OIDC (`OIDC_ISSUER`, or a provider paired from a setup URL) or with a one-time sign-in link made on another device (`createSignInLink`); `server/src/recover.ts` prints one for the oldest admin. Sessions in Postgres, `BETTER_AUTH_SECRET` required in production. Machines send an `@better-auth/api-key` key (`Authorization: Bearer` or `x-api-key`); the proxied `/mcp*` take keys only, unless an admin turns on the `openMcp` setting, which opens them without one while the router's address is private. The caller role (`operator`/`agent`) comes from the credential in `createContextFactory`, and graphql-casl permissions key on it. better-auth's endpoints are GraphQL fields via `@cubicecho/graphql-better-auth`, never its REST routes. The old router token is imported on boot as a key |
 
 ## Key Conventions
 

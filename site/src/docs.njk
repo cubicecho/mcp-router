@@ -36,7 +36,7 @@ permalink: /docs/
         <h2 id="config">Configuration</h2>
         <p>All config lives in the Postgres that <code>DATABASE_URL</code> names, which must be a
           <code>postgres://</code> URL: the router refuses to start without one. The compose files run a
-          <code>postgres:17</code> beside it (<code>DB_CONNECT_TIMEOUT_MS</code> bounds how long boot waits for it).
+          <code>postgres:18</code> beside it (<code>DB_CONNECT_TIMEOUT_MS</code> bounds how long boot waits for it).
           Migrations run on boot. Manage it from the web UI or <code>/graphql</code>; there are no config files to
           edit. The shapes below are what each row holds, written as JSON.
           If something other than the router writes the tables, have it re-read them:</p>
@@ -145,7 +145,8 @@ permalink: /docs/
               <tr><td>Try a tool, resource or prompt</td><td><code>callServerTool</code>, <code>readServerResource</code>, <code>getServerPrompt</code></td></tr>
               <tr><td>Workspaces</td><td><code>workspaces</code>, <code>saveWorkspace</code>, <code>deleteWorkspace</code>, and the <code>workspace…</code> forms of the above</td></tr>
               <tr><td>Re-read config from the database</td><td><code>reloadConfig</code></td></tr>
-              <tr><td>Sign in, and who is signed in</td><td><code>authConfig</code>, <code>signInOnTrustedNetwork</code>, <code>verifyOneTimeToken</code>, <code>me</code>, <code>signOut</code></td></tr>
+              <tr><td>Sign in, and who is signed in</td><td><code>authConfig</code>, <code>setUp</code>, <code>verifyOidcSignIn</code>, <code>me</code>, <code>signOut</code></td></tr>
+              <tr><td>Sign another device in, change your address</td><td><code>createSignInLink</code>, <code>spendSignInLink</code>, <code>changeEmail</code></td></tr>
               <tr><td>Pair an OIDC provider</td><td><code>ssoSetup</code>, <code>pairSso</code>, <code>unpairSso</code></td></tr>
               <tr><td>API keys (a person only)</td><td><code>apiKeys</code>, <code>createApiKey</code>, <code>revokeApiKey</code></td></tr>
             </tbody>
@@ -164,7 +165,8 @@ permalink: /docs/
           </table>
         </div>
         <p>They speak streamable HTTP and take an API key, as <code>Authorization: Bearer</code> or
-          <code>x-api-key</code>; a UI session never opens them. Under <code>SECURE_LOCAL_NET</code> they need no key. Disabled servers return 404; a missing or dead key
+          <code>x-api-key</code>; a UI session never opens them. An admin can open them without a key in Settings (<em>Open /mcp without a
+          key</em>), which only takes effect while the router's address is a private one. Disabled servers return 404; a missing or dead key
           returns 401 before any MCP handling.</p>
 
         <h2 id="security">Security notes</h2>
@@ -174,8 +176,8 @@ permalink: /docs/
             Protect it, and its backups.</li>
           <li><strong>An API key is a password.</strong> Give each client its own and revoke one that leaks. Keys
             can't make or revoke keys, end sessions, change sign-in or edit settings: only a signed-in person can.
-            <code>SECURE_LOCAL_NET=true</code> makes the network the credential for the UI, so only on a private
-            one.</li>
+            <em>Open /mcp without a key</em> makes the network the credential for <code>/mcp</code>, so the router
+            refuses it at a public address.</li>
           <li><strong>Don't expose the router directly to the internet</strong> — it speaks plain HTTP. Put it
             behind a TLS-terminating reverse proxy, or bind to localhost / a private network.</li>
           <li><strong>Installed servers run as child processes</strong> with the env you configure. Installing a

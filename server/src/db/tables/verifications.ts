@@ -1,10 +1,11 @@
-import { index, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { id } from '@cubicecho/server-kit/columns';
+import { index, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
 
 /** A pending proof: an OIDC sign-in's state, or the hash of a one-time token, until it is spent or expires. Owned by better-auth. */
 export const verifications = pgTable(
   'verifications',
   {
-    id: uuid('id').primaryKey().defaultRandom(),
+    id: id(),
     /** What is being proved: the token's hash for a one-time token. */
     identifier: text('identifier').notNull(),
     value: text('value').notNull(),

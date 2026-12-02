@@ -6,6 +6,7 @@ export * from './tables/registries.ts';
 export * from './tables/servers.ts';
 export * from './tables/sessions.ts';
 export * from './tables/settings.ts';
+export * from './tables/sso-providers.ts';
 export * from './tables/users.ts';
 export * from './tables/verifications.ts';
 export * from './tables/workspace-members.ts';

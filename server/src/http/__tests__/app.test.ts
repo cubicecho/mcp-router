@@ -59,7 +59,7 @@ describe('the management API over /graphql', () => {
     dataDir = await mkdtemp(path.join(tmpdir(), 'mcp-router-app-'));
     await resetTestDb(database);
     store = await createTestStore(database, dataDir);
-    authHost = await createTestAuthHost(database.db);
+    authHost = createTestAuthHost(database.db);
     token = await mintTestKey(database.db, authHost);
     manager = new GatewayManager(() => store.getSettings());
     await manager.reconcile(store.getServers());
@@ -101,6 +101,17 @@ describe('the management API over /graphql', () => {
     const res = await request(app).get('/healthz');
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ ok: true, version: SERVER_VERSION });
+  });
+
+  it('answers /healthz with 503, and no reason, when Postgres does not answer', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const execute = vi.spyOn(database.db, 'execute').mockRejectedValueOnce(new Error('connect ECONNREFUSED db.lan'));
+    const res = await request(app).get('/healthz');
+    expect(res.status).toBe(503);
+    expect(res.body).toEqual({ ok: false, version: SERVER_VERSION });
+    expect(error).toHaveBeenCalled();
+    execute.mockRestore();
+    error.mockRestore();
   });
 
   it('reports router status', async () => {
@@ -317,7 +328,7 @@ describe('the built web UI', () => {
     await writeFile(path.join(appDist, 'index.html'), '<!doctype html><title>MCP Router</title>');
     const store = await createTestStore(database, dataDir);
     manager = new GatewayManager(() => store.getSettings());
-    const authHost = await createTestAuthHost(database.db);
+    const authHost = createTestAuthHost(database.db);
     app = createApp({ db: database.db, authHost, store, manager, appDistDir: appDist });
   });
 
@@ -361,7 +372,7 @@ describe('MCP session lifecycle', () => {
     dataDir = await mkdtemp(path.join(tmpdir(), 'mcp-router-session-'));
     await resetTestDb(database);
     store = await createTestStore(database, dataDir);
-    authHost = await createTestAuthHost(database.db);
+    authHost = createTestAuthHost(database.db);
     token = await mintTestKey(database.db, authHost);
     manager = new GatewayManager(() => store.getSettings());
     await manager.reconcile(store.getServers());
