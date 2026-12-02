@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { HttpStatus, type Registry } from '@mcp-router/shared';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, type Mock, vi } from 'vitest';
 import { HttpError } from '../../core/errors.ts';
 import { RegistryClient } from '../client.ts';
 
@@ -14,11 +14,11 @@ const registry: Registry = { name: 'official', url: 'https://registry.modelconte
 function clientReturning(
   body: unknown,
   status: number = HttpStatus.Ok,
-): { client: RegistryClient; fetchMock: ReturnType<typeof vi.fn> } {
+): { client: RegistryClient; fetchMock: Mock<typeof fetch> } {
   const fetchMock = vi
-    .fn()
+    .fn<typeof fetch>()
     .mockResolvedValue(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
-  return { client: new RegistryClient(fetchMock as unknown as typeof fetch), fetchMock };
+  return { client: new RegistryClient(fetchMock), fetchMock };
 }
 
 describe('RegistryClient.listServers', () => {
@@ -73,8 +73,8 @@ describe('RegistryClient.listServers', () => {
   });
 
   it('wraps network failures in a friendly 502', async () => {
-    const fetchMock = vi.fn().mockRejectedValue(new TypeError('fetch failed'));
-    const client = new RegistryClient(fetchMock as unknown as typeof fetch);
+    const fetchMock = vi.fn<typeof fetch>().mockRejectedValue(new TypeError('fetch failed'));
+    const client = new RegistryClient(fetchMock);
     await expect(client.listServers(registry)).rejects.toMatchObject({
       status: HttpStatus.BadGateway,
       message: 'Registry "official" is unreachable',

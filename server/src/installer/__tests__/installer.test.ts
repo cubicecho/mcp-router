@@ -4,7 +4,7 @@ import path from 'node:path';
 import { HttpStatus, type Registry, type RegistryServerEntry } from '@mcp-router/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpError } from '../../core/errors.ts';
-import type { RegistryClient } from '../../registry/client.ts';
+import { RegistryClient } from '../../registry/client.ts';
 import type { ExecFileFn, InstallerDeps } from '../installer.ts';
 import {
   buildPypiTransport,
@@ -167,7 +167,7 @@ describe('buildServerConfig', () => {
     execCalls = [];
     deps = {
       dataDir,
-      registryClient: { getServer: vi.fn() } as unknown as RegistryClient,
+      registryClient: new RegistryClient(),
       getRegistry: (name) => (name === 'official' ? officialRegistry : undefined),
     };
   });
@@ -234,7 +234,7 @@ describe('buildServerConfig', () => {
         ],
       },
     };
-    deps.registryClient = { getServer: vi.fn().mockResolvedValue(entry) } as unknown as RegistryClient;
+    vi.spyOn(deps.registryClient, 'getServer').mockResolvedValue(entry);
     deps.execFileImpl = fakeExec('widget-mcp', { bin: { 'widget-mcp': 'bin/run.js' } });
 
     const config = await buildServerConfig(
@@ -282,7 +282,7 @@ describe('buildServerConfig', () => {
         ],
       },
     };
-    deps.registryClient = { getServer: vi.fn().mockResolvedValue(entry) } as unknown as RegistryClient;
+    vi.spyOn(deps.registryClient, 'getServer').mockResolvedValue(entry);
 
     const config = await buildServerConfig(
       {
@@ -308,7 +308,7 @@ describe('buildServerConfig', () => {
         ],
       },
     };
-    deps.registryClient = { getServer: vi.fn().mockResolvedValue(entry) } as unknown as RegistryClient;
+    vi.spyOn(deps.registryClient, 'getServer').mockResolvedValue(entry);
     const config = await buildServerConfig(
       {
         source: { type: 'registry', registry: 'official', serverName: 'io.github.owner/hosted' },

@@ -28,9 +28,18 @@ import { GatewayManager } from '../../gateway/manager.ts';
 import { McpMethod } from '../../gateway/mcp-method.ts';
 import { type BuiltApp, createApp } from '../app.ts';
 
+/**
+ * A downstream client that never connects, with the given methods standing in for its own.
+ *
+ * @param stub - The methods a test answers; the rest are the real client's, which fail unconnected.
+ */
+function fakeClient(stub: Partial<Client>): Client {
+  return Object.assign(new Client({ name: 'fake-downstream', version: SERVER_VERSION }), stub);
+}
+
 /** Stand a stub in for a server's downstream client, at the one door a resolver sends a request through. */
-function stubDownstream(manager: GatewayManager, stub: Partial<Record<keyof Client, unknown>>) {
-  vi.spyOn(manager, 'withClient').mockImplementation(async (_name, run) => run(stub as unknown as Client));
+function stubDownstream(manager: GatewayManager, stub: Partial<Client>) {
+  vi.spyOn(manager, 'withClient').mockImplementation(async (_name, run) => run(fakeClient(stub)));
 }
 
 /** Bytes in a mebibyte, the unit `express.json` reads `mb` in. */
@@ -218,7 +227,7 @@ describe('the management API over /graphql', () => {
     const getPrompt = vi.fn(
       async ({ name, arguments: args }: { name: string; arguments?: Record<string, string> }) => ({
         description: `prompt ${name}`,
-        messages: [{ role: 'user', content: { type: 'text', text: args?.topic ?? '' } }],
+        messages: [{ role: 'user' as const, content: { type: 'text' as const, text: args?.topic ?? '' } }],
       }),
     );
     stubDownstream(manager, { readResource, getPrompt });
@@ -263,7 +272,7 @@ describe('the management API over /graphql', () => {
     const callTool = vi.fn(async () => ({ content: [] }));
     vi.spyOn(manager, 'withClient').mockImplementationOnce(async (_key, run) => {
       await new Promise((resolve) => setTimeout(resolve, 60));
-      return run({ callTool } as unknown as Client);
+      return run(fakeClient({ callTool }));
     });
     const slow = await gql('mutation { callServerTool(name: "hosted", tool: "echo") { content isError } }');
     expect(slow.data.callServerTool).toEqual({ content: [], isError: false });
@@ -297,11 +306,11 @@ describe('the management API over /graphql', () => {
     await manager.reconcile(store.getServers(), store.getWorkspaces());
     const memberKey = workspaceInstanceKey('team', 'hosted');
 
-    const callTool = vi.fn(async () => ({ content: [{ type: 'text', text: 'boom' }], isError: true }));
+    const callTool = vi.fn(async () => ({ content: [{ type: 'text' as const, text: 'boom' }], isError: true }));
     const readResource = vi.fn(async () => {
       throw new Error('down');
     });
-    const listTools = vi.fn(async () => ({ tools: [{ name: 'echo', inputSchema: { type: 'object' } }] }));
+    const listTools = vi.fn(async () => ({ tools: [{ name: 'echo', inputSchema: { type: 'object' as const } }] }));
     stubDownstream(manager, { callTool, readResource, listTools });
 
     // The listing is namespaced, and its count belongs to the member's instance, not the base server.
