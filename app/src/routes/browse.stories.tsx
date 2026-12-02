@@ -187,3 +187,14 @@ export const InstallsAPackageFromNpm: Story = {
     await expect(canvas.getByRole('link', { name: 'Servers', current: 'page' })).toBeVisible();
   },
 };
+
+export const SearchesWhatTheAddressNames: Story = {
+  parameters: { route: '/browse?q=notes' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() =>
+      expect(apiRequest).toHaveBeenCalledWith(SEARCH_ROUTE, expect.objectContaining({ search: 'notes' })),
+    );
+    await expect(canvas.getByRole('searchbox', { name: 'Search servers' })).toHaveValue('notes');
+  },
+};
