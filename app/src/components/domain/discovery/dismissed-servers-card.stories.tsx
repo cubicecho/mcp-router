@@ -56,7 +56,7 @@ export const OffersADismissedServerAgain: Story = {
       expect(apiRequest).toHaveBeenCalledWith(DISMISS_ROUTE, {
         key: skills.key,
         dismissed: false,
-        limit: PAGE_DEFAULTS.lanServers,
+        limit: PAGE_DEFAULTS.lanServersPerPage,
       }),
     );
     const body = within(canvasElement.ownerDocument.body);

@@ -109,7 +109,7 @@ export const CreatesAWorkspace: Story = {
           description: null,
           members: [{ serverId: FILESYSTEM_ID, enabled: true }],
         },
-        memberLimit: PAGE_DEFAULTS.workspaceMembers,
+        memberLimit: PAGE_DEFAULTS.workspaceMembersPerPage,
       }),
     );
     await waitFor(() => expect(body.getByText('Created workspace Staging')).toBeVisible());
@@ -149,7 +149,7 @@ export const EditsAWorkspaceFromItsRow: Story = {
             { serverId: DOCS_ID, enabled: false },
           ],
         },
-        memberLimit: PAGE_DEFAULTS.workspaceMembers,
+        memberLimit: PAGE_DEFAULTS.workspaceMembersPerPage,
       }),
     );
     await waitFor(() => expect(body.getByText('Saved workspace Research')).toBeVisible());

@@ -214,7 +214,7 @@ export const OffersADismissedServerAgain: Story = {
       expect(apiRequest).toHaveBeenCalledWith('SetLanServerDismissed', {
         key: discoveredServer().key,
         dismissed: false,
-        limit: PAGE_DEFAULTS.lanServers,
+        limit: PAGE_DEFAULTS.lanServersPerPage,
       }),
     );
     await waitFor(() => expect(canvas.queryByRole('button', { name: 'Offer again: MCP Skills on nas' })).toBeNull());

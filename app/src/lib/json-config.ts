@@ -1,4 +1,9 @@
-import { fromMcpServersJson, type McpServerConfig, validateServerConfig } from '@cubicecho/agent-mcp-pool/servers';
+import {
+  fromMcpServersJson,
+  type HttpServerConfig,
+  type McpServerConfig,
+  validateServerConfig,
+} from '@cubicecho/agent-mcp-pool/servers';
 import { type ServerTransport, TRANSPORT_STDIO, TRANSPORT_STREAMABLE_HTTP } from '@mcp-router/shared';
 
 /** What a pasted config fills the add-server form with: its first server. */
@@ -19,6 +24,9 @@ export interface PastedServer {
  */
 const BARE_BODY = '\u0000bare';
 
+/** The pool importer's word for a server reached over HTTP. */
+const POOL_TRANSPORT_HTTP = 'http' satisfies HttpServerConfig['transport'];
+
 /**
  * Reads a pasted `mcpServers` config with the pool's importer, for the add-server form.
  *
@@ -37,8 +45,11 @@ export function importPastedServer(text: string): PastedServer {
   // Trailing commas before a closing brace or bracket are the usual copy-paste artifact; JSON refuses them.
   const cleaned = text.replace(/,(\s*[}\]])/g, '$1');
   const [first, ...rest] = fromMcpServersJson(cleaned, { env: {}, name: BARE_BODY });
-  // The importer throws rather than return no rows, so `first` is always there.
-  const row = stringified(first as McpServerConfig);
+  // The importer throws rather than return no rows, so this only narrows the type.
+  if (!first) {
+    throw new Error('The config holds no server.');
+  }
+  const row = stringified(first);
   const name = row.id === BARE_BODY ? undefined : row.id;
 
   // The router names a server by the Local name field, so the key's fitness as a tool namespace is not this form's
@@ -48,7 +59,7 @@ export function importPastedServer(text: string): PastedServer {
     throw new Error(name ? `server "${name}": ${problems.join('; ')}` : problems.join('; '));
   }
 
-  if (row.transport === 'http') {
+  if (row.transport === POOL_TRANSPORT_HTTP) {
     return {
       name,
       transport: { type: TRANSPORT_STREAMABLE_HTTP, url: row.url, headers: row.headers ?? {} },
@@ -71,7 +82,7 @@ export function importPastedServer(text: string): PastedServer {
  * @returns The row with each of those values passed through `String`.
  */
 function stringified(row: McpServerConfig): McpServerConfig {
-  if (row.transport === 'http') {
+  if (row.transport === POOL_TRANSPORT_HTTP) {
     return row.headers ? { ...row, headers: stringValues(row.headers) } : row;
   }
   return {

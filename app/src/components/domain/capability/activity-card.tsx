@@ -9,7 +9,7 @@ import { EmptyState } from '@/components/empty-state';
 import { List } from '@/components/list';
 import { LoadError } from '@/components/load-state';
 import { Alert } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
+import { Badge, type BadgeVariant } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Trash2 } from '@/components/ui/icons';
 import { type ActivityEntry, type CapabilityScope, SCOPE_SERVER } from '@/lib/api';
@@ -20,12 +20,56 @@ import { useToasts } from '@/lib/toast';
 import { useCanManage } from '@/lib/viewer';
 import { DataBlock } from './json-view.tsx';
 
+/** How a call's outcome is drawn. */
+interface OutcomeBadge {
+  /** The badge's colour. */
+  variant: BadgeVariant;
+  /** The word it reads as. */
+  label: string;
+}
+
 /** What each door a call came in by reads as. */
 const VIA_LABELS = {
   [CallVia.Direct]: 'direct',
   [CallVia.Aggregate]: 'aggregate',
   [CallVia.Ui]: 'ui',
 } as const satisfies Record<CallVia, string>;
+
+/** How a call that succeeded is drawn: the badge's colour and the word it reads as. */
+const CALL_SUCCEEDED = { variant: 'secondary', label: 'ok' } as const satisfies OutcomeBadge;
+/** How a call that failed is drawn. */
+const CALL_FAILED = { variant: 'destructive', label: 'error' } as const satisfies OutcomeBadge;
+
+/** Which outcomes the activity list shows. */
+const OutcomeFilter = { All: 'all', Ok: 'ok', Error: 'error' } as const;
+type OutcomeFilter = (typeof OutcomeFilter)[keyof typeof OutcomeFilter];
+
+/** Whether a call with each outcome passes each filter, by whether the call succeeded. */
+const OUTCOME_FILTER_MATCHES = {
+  [OutcomeFilter.All]: () => true,
+  [OutcomeFilter.Ok]: (ok) => ok,
+  [OutcomeFilter.Error]: (ok) => ok === false,
+} as const satisfies Record<OutcomeFilter, (ok: boolean) => boolean>;
+
+/** The outcome filter's choices. */
+const OUTCOME_FILTER_OPTIONS = [
+  { value: OutcomeFilter.All, label: 'All' },
+  { value: OutcomeFilter.Ok, label: 'OK' },
+  { value: OutcomeFilter.Error, label: 'Errors' },
+];
+
+/** The method filter's value that shows every method. */
+const ALL_METHODS = 'all';
+
+/**
+ * Tells whether a value is one of the outcome filter's.
+ *
+ * @param value - The value the filter reports.
+ * @returns true when it names an outcome filter.
+ */
+function isOutcomeFilter(value: string): value is OutcomeFilter {
+  return Object.hasOwn(OUTCOME_FILTER_MATCHES, value);
+}
 
 /**
  * Collapsible row for one recorded MCP call.
@@ -35,6 +79,7 @@ const VIA_LABELS = {
  */
 function ActivityRow({ entry }: { entry: ActivityEntry }) {
   const [open, setOpen] = useState(false);
+  const outcome = entry.ok ? CALL_SUCCEEDED : CALL_FAILED;
   const hasDetail = entry.params !== null || entry.result !== null || entry.error !== null;
 
   return (
@@ -45,7 +90,7 @@ function ActivityRow({ entry }: { entry: ActivityEntry }) {
       description={entry.target ? <span className="break-all font-mono text-xs">{entry.target}</span> : undefined}
       actionSlot={
         <>
-          <Badge variant={entry.ok ? 'secondary' : 'destructive'}>{entry.ok ? 'ok' : 'error'}</Badge>
+          <Badge variant={outcome.variant}>{outcome.label}</Badge>
           {entry.via !== CallVia.Direct && <Badge variant="outline">{VIA_LABELS[entry.via]}</Badge>}
           <span className="text-foreground/60 text-xs tabular-nums">{entry.durationMs}ms</span>
           <span className="text-foreground/60 text-xs tabular-nums" title={formatDateTime(entry.at)}>
@@ -77,14 +122,16 @@ export function ActivityCard({ scope }: { scope: CapabilityScope }) {
   const canManage = useCanManage();
   const { data, isPending, error, refetch, isRefetching } = useCapabilityActivity(scope);
   const clear = useClearActivity(scope);
-  const [outcome, setOutcome] = useState<'all' | 'ok' | 'error'>('all');
-  const [method, setMethod] = useState('all');
+  const [outcome, setOutcome] = useState<OutcomeFilter>(OutcomeFilter.All);
+  const [method, setMethod] = useState(ALL_METHODS);
 
   const entries = data?.entries ?? [];
   const methods = [...new Set(entries.map((entry) => entry.method))].sort();
-  const filtered = entries.filter(
-    (entry) => (outcome === 'all' || (outcome === 'ok') === entry.ok) && (method === 'all' || entry.method === method),
-  );
+  const filtered = entries.filter((entry) => {
+    const hasOutcome = OUTCOME_FILTER_MATCHES[outcome](entry.ok);
+    const hasMethod = method === ALL_METHODS || entry.method === method;
+    return hasOutcome && hasMethod;
+  });
   const endpoint = endpointPath(scope);
 
   const handleClear = () => {
@@ -153,20 +200,20 @@ export function ActivityCard({ scope }: { scope: CapabilityScope }) {
                   data-size="sm"
                   className="w-28"
                   aria-label="Filter by outcome"
-                  options={[
-                    { value: 'all', label: 'All' },
-                    { value: 'ok', label: 'OK' },
-                    { value: 'error', label: 'Errors' },
-                  ]}
+                  options={OUTCOME_FILTER_OPTIONS}
                   value={outcome}
-                  onValueChange={(value) => setOutcome(value as typeof outcome)}
+                  onValueChange={(value) => {
+                    if (isOutcomeFilter(value)) {
+                      setOutcome(value);
+                    }
+                  }}
                 />
                 <Combobox
                   data-size="sm"
                   className="w-52"
                   aria-label="Filter by method"
                   options={[
-                    { value: 'all', label: 'All methods' },
+                    { value: ALL_METHODS, label: 'All methods' },
                     ...methods.map((value) => ({ value, label: value })),
                   ]}
                   value={method}

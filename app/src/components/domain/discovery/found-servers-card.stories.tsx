@@ -62,7 +62,7 @@ export const DismissesAFoundServer: Story = {
       expect(apiRequest).toHaveBeenCalledWith(DISMISS_ROUTE, {
         key: skills.key,
         dismissed: true,
-        limit: PAGE_DEFAULTS.lanServers,
+        limit: PAGE_DEFAULTS.lanServersPerPage,
       }),
     );
     const body = within(canvasElement.ownerDocument.body);

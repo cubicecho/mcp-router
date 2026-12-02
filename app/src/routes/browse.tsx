@@ -1,3 +1,4 @@
+import { DEFAULT_REGISTRY } from '@mcp-router/shared';
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 import { Combobox } from '@/components/combobox';
@@ -39,7 +40,7 @@ export function RegistrySearch({ onInstalled }: { onInstalled: (name: string) =>
   const [search, setSearch] = useState('');
 
   const registry =
-    selectedRegistry ?? registries?.find((r) => r.name === 'official')?.name ?? registries?.[0]?.name ?? '';
+    selectedRegistry ?? registries?.find((r) => r.name === DEFAULT_REGISTRY.name)?.name ?? registries?.[0]?.name ?? '';
 
   const results = useRegistrySearch(registry, search);
   const servers = results.data?.pages.flatMap((page) => page.servers) ?? [];

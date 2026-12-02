@@ -3,22 +3,14 @@ import { Badge, type BadgeVariant } from '@/components/ui/badge';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Spinner } from '@/components/ui/spinner';
 
-const STATE_VARIANTS = {
-  [ServerRuntimeState.Stopped]: 'secondary',
-  [ServerRuntimeState.Starting]: 'warning',
-  [ServerRuntimeState.Running]: 'positive',
-  [ServerRuntimeState.Error]: 'destructive',
-  [ServerRuntimeState.NeedsAuth]: 'warning',
-} as const satisfies Record<ServerRuntimeState, BadgeVariant>;
-
-/** What each state reads as. */
-const STATE_LABELS = {
-  [ServerRuntimeState.Stopped]: 'stopped',
-  [ServerRuntimeState.Starting]: 'starting',
-  [ServerRuntimeState.Running]: 'running',
-  [ServerRuntimeState.Error]: 'error',
-  [ServerRuntimeState.NeedsAuth]: 'needs sign-in',
-} as const satisfies Record<ServerRuntimeState, string>;
+/** How each state is drawn: the badge's colour and the word it reads as. */
+const BADGE_BY_STATE = {
+  [ServerRuntimeState.Stopped]: { variant: 'secondary', label: 'stopped' },
+  [ServerRuntimeState.Starting]: { variant: 'warning', label: 'starting' },
+  [ServerRuntimeState.Running]: { variant: 'positive', label: 'running' },
+  [ServerRuntimeState.Error]: { variant: 'destructive', label: 'error' },
+  [ServerRuntimeState.NeedsAuth]: { variant: 'warning', label: 'needs sign-in' },
+} as const satisfies Record<ServerRuntimeState, { variant: BadgeVariant; label: string }>;
 
 /**
  * Badge naming a server's runtime state, coloured by it.
@@ -28,10 +20,11 @@ const STATE_LABELS = {
  * @returns The badge.
  */
 export function ServerStateBadge({ state, lastError }: { state: ServerRuntimeState; lastError?: string | null }) {
+  const { variant, label } = BADGE_BY_STATE[state];
   const badge = (
-    <Badge variant={STATE_VARIANTS[state]}>
+    <Badge variant={variant}>
       {state === ServerRuntimeState.Starting && <Spinner label="Starting" className="size-3" />}
-      {STATE_LABELS[state]}
+      {label}
     </Badge>
   );
 
@@ -40,12 +33,12 @@ export function ServerStateBadge({ state, lastError }: { state: ServerRuntimeSta
     return (
       <Popover>
         <PopoverTrigger asChild>
-          <Badge asChild variant={STATE_VARIANTS[state]}>
+          <Badge asChild variant={variant}>
             <button
               type="button"
               className="cursor-pointer focus-visible:outline-2 focus-visible:outline-foreground focus-visible:outline-offset-2"
             >
-              {STATE_LABELS[state]}
+              {label}
               <span className="sr-only">, show the last error</span>
             </button>
           </Badge>

@@ -185,7 +185,7 @@ export function useRegistrySearch(registry: string, search: string) {
       api.searchRegistryServers(registry, {
         search: search || undefined,
         cursor: pageParam,
-        limit: PAGE_DEFAULTS.registrySearch,
+        limit: PAGE_DEFAULTS.registrySearchPerPage,
       }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
