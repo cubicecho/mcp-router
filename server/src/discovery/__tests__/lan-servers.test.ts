@@ -42,8 +42,13 @@ function remote(name: string, url: string, discovered?: ServerConfig['discovered
   };
 }
 
-/** A LAN watch over a fake network, with the settings and configs under the test's control. */
-function setup() {
+/**
+ * A LAN watch over a fake network, with the settings and configs under the test's control.
+ *
+ * @param [ownPort] - The port the router advertises; unset checks only its instance name.
+ * @returns The watch, its state, and ways to announce and withdraw servers.
+ */
+function setup(ownPort?: number) {
   const state = { wanted: true, servers: [] as ServerConfig[], dismissed: [] as string[] };
   let handlers: ServerWatchHandlers | undefined;
   const stop = vi.fn(async () => undefined);
@@ -55,6 +60,7 @@ function setup() {
   const lan = createLanServers({
     isWanted: () => state.wanted,
     ownInstanceName: () => 'MCP Router on box',
+    ...(ownPort === undefined ? {} : { ownPort: () => ownPort }),
     servers: () => state.servers,
     dismissed: () => state.dismissed,
     onMoved,
@@ -108,6 +114,24 @@ describe('createLanServers', () => {
       ),
     );
     expect(lan.list()).toEqual([]);
+  });
+
+  it('never offers itself under another name: this machine, announcing on its port', async () => {
+    const { lan, announce } = setup(3000);
+    await lan.sync();
+    const self = lanServer('Renamed router', { name: 'io.github.cubicecho.mcp-skills.self/skills' }, 'http://x/mcp');
+    announce({
+      ...self,
+      host: toMcpHost({
+        name: 'Renamed router',
+        host: 'elsewhere.local',
+        port: 3000,
+        addresses: ['127.0.0.1'],
+        txt: {},
+      }),
+    });
+    announce(skills);
+    expect(lan.list().map(({ host }) => host)).toEqual(['MCP Skills on nas']);
   });
 
   it('shows a server as added when a config came from it, or already points at its URL', async () => {
