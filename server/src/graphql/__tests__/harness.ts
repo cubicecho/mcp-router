@@ -3,8 +3,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createRateLimiter } from '@cubicecho/server-kit/auth';
 import { type ExecutionResult, type GraphQLSchema, graphql } from 'graphql';
-import { createTestAuthHost, signInTestOperator } from '../../auth/__tests__/test-auth.ts';
-import type { AuthHost } from '../../auth/auth-host.ts';
+import { createTestAuth, signInTestOperator } from '../../auth/__tests__/test-auth.ts';
+import type { Auth } from '../../auth/better-auth.ts';
 import type { ConfigStore } from '../../config/store.ts';
 import {
   CALLER_AGENT,
@@ -78,8 +78,8 @@ export interface Harness {
   run: (query: string, variables?: Variables, caller?: Caller | null) => Promise<ExecutionResult>;
   /** Runs an operation in-process as exactly this identity, for tests about who may do what. */
   runAs: (identity: Identity, query: string, variables?: Variables, headers?: Headers) => Promise<ExecutionResult>;
-  /** The auth host the context hands out: pairing rebuilds it. */
-  authHost: AuthHost;
+  /** The auth instance the context hands out. */
+  auth: Auth;
   /** Runs as the operator and returns `data`; throws the first error's cause, so a failure reads as the real bug. */
   expectOk: (query: string, variables?: Variables) => Promise<AnyData>;
   /** Runs as the operator and returns the first error. Throws on success. */
@@ -89,7 +89,7 @@ export interface Harness {
 }
 
 /** What a test may swap. */
-export type HarnessOverrides = Partial<Pick<ContextDeps, 'registryClient' | 'lanServers' | 'authHost'>>;
+export type HarnessOverrides = Partial<Pick<ContextDeps, 'registryClient' | 'lanServers' | 'auth'>>;
 
 /**
  * Builds the collaborators every resolver is handed, over a test database and a temp data dir.
@@ -105,12 +105,12 @@ export async function createHarness(database: Database, overrides: HarnessOverri
   const oauth = new OAuthService(store);
   const manager = new GatewayManager(() => store.getSettings(), oauth);
   const unfollow = reconcileOnChange({ store, manager });
-  const authHost = overrides.authHost ?? createTestAuthHost(db);
+  const auth = overrides.auth ?? createTestAuth(db);
   // A real account, so the fields that act for the signed-in person find one. Made on first use: a router with no
   // accounts behaves differently (anyone may pair a provider).
   let operatorId: string | undefined;
   const signedInOperator = async (): Promise<string> => {
-    operatorId ??= (await signInTestOperator(db, authHost)).userId;
+    operatorId ??= (await signInTestOperator(db, auth)).userId;
     return operatorId;
   };
   const deps: ContextDeps = {
@@ -122,7 +122,7 @@ export async function createHarness(database: Database, overrides: HarnessOverri
     registryClient: overrides.registryClient ?? new RegistryClient(NO_REGISTRY),
     lanServers: overrides.lanServers ?? idleLanServers(),
     startedAt: Date.now(),
-    authHost,
+    auth,
     limiter: createRateLimiter(),
   };
   const schema = schemas.get(db) ?? createSchema(db).schema;
@@ -132,7 +132,6 @@ export async function createHarness(database: Database, overrides: HarnessOverri
     const contextValue: Context = {
       ...deps,
       ...identity,
-      auth: authHost.current(),
       headers,
       ip: UNKNOWN_IP,
     };
@@ -163,5 +162,5 @@ export async function createHarness(database: Database, overrides: HarnessOverri
     await manager.stopAll();
     await rm(dataDir, { recursive: true, force: true });
   };
-  return { store, manager, run, runAs, authHost, expectOk, expectError, close };
+  return { store, manager, run, runAs, auth, expectOk, expectError, close };
 }

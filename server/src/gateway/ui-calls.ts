@@ -1,3 +1,4 @@
+import { errorMessage } from '@cubicecho/server-kit/graphql';
 import {
   CallVia,
   type PromptGetRequest,
@@ -5,7 +6,7 @@ import {
   type ToolCallRequest,
   type WorkspaceConfig,
 } from '@mcp-router/shared';
-import { badInput, errorMessage, HttpError, upstreamFailed } from '../core/errors.ts';
+import { HttpError, httpBadInput, httpUpstreamFailed } from '../core/errors.ts';
 import type { DownstreamClient } from './downstream.ts';
 import type { InstanceKey } from './instance-key.ts';
 import { workspaceEndpointScope } from './listings.ts';
@@ -58,7 +59,7 @@ export function locateInWorkspace(workspace: WorkspaceConfig, servers: ServerLoo
     const names = scope.names();
     const split = splitNamespacedName(requested, names);
     if (split === undefined) {
-      throw badInput(unknownNamespacedNameMessage(kind, requested, names));
+      throw httpBadInput(unknownNamespacedNameMessage(kind, requested, names));
     }
     return { key: scope.keyFor(split.serverName), target: split.name };
   };
@@ -103,7 +104,7 @@ async function runUiCall<T>(
     if (cause instanceof HttpError) {
       throw cause;
     }
-    throw upstreamFailed(call.failLabel, errorMessage(cause), { cause });
+    throw httpUpstreamFailed(call.failLabel, errorMessage(cause), { cause });
   }
 }
 

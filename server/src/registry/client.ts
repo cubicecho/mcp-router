@@ -1,3 +1,4 @@
+import { errorMessage } from '@cubicecho/server-kit/graphql';
 import {
   HttpStatus,
   type Registry,
@@ -8,7 +9,7 @@ import {
   registryServerEntrySchema,
 } from '@mcp-router/shared';
 import { REGISTRY_DEFAULTS } from '../core/defaults.ts';
-import { errorMessage, notFound, upstreamFailed, upstreamTimeout } from '../core/errors.ts';
+import { httpNotFound, httpUpstreamFailed, httpUpstreamTimeout } from '../core/errors.ts';
 import { isRecord } from '../core/is-record.ts';
 
 /** Client for MCP-registry-API-compatible services (GET /v0/servers and GET /v0/servers/{name}/versions/latest). */
@@ -85,20 +86,20 @@ export class RegistryClient {
     } catch (cause) {
       const timedOut = cause instanceof Error && cause.name === 'TimeoutError';
       if (timedOut) {
-        throw upstreamTimeout(`Registry "${registry.name}" did not answer within ${this.timeoutMs} ms`, undefined, {
+        throw httpUpstreamTimeout(`Registry "${registry.name}" did not answer within ${this.timeoutMs} ms`, undefined, {
           cause,
         });
       }
-      throw upstreamFailed(`Registry "${registry.name}" is unreachable`, errorMessage(cause), {
+      throw httpUpstreamFailed(`Registry "${registry.name}" is unreachable`, errorMessage(cause), {
         cause,
       });
     }
     if (response.status === HttpStatus.NotFound && notFoundMessage) {
-      throw notFound(notFoundMessage);
+      throw httpNotFound(notFoundMessage);
     }
     const requestFailed = response.ok === false;
     if (requestFailed) {
-      throw upstreamFailed(
+      throw httpUpstreamFailed(
         `Registry "${registry.name}" responded with HTTP ${response.status}`,
         (await response.text().catch(() => '')).slice(0, REGISTRY_DEFAULTS.errorBodyMaxChars),
       );
@@ -106,7 +107,7 @@ export class RegistryClient {
     try {
       return await response.json();
     } catch (cause) {
-      throw upstreamFailed(`Registry "${registry.name}" returned invalid JSON`, errorMessage(cause), { cause });
+      throw httpUpstreamFailed(`Registry "${registry.name}" returned invalid JSON`, errorMessage(cause), { cause });
     }
   }
 
@@ -123,9 +124,13 @@ export class RegistryClient {
     try {
       return parse(body);
     } catch (cause) {
-      throw upstreamFailed(`Registry "${registry.name}" returned an unexpected response shape`, errorMessage(cause), {
-        cause,
-      });
+      throw httpUpstreamFailed(
+        `Registry "${registry.name}" returned an unexpected response shape`,
+        errorMessage(cause),
+        {
+          cause,
+        },
+      );
     }
   }
 }
