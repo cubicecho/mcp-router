@@ -31,17 +31,13 @@ const EXPIRY_OPTIONS: readonly SelectOption[] = [
 
 /** What the create-API-key dialog is given. */
 export interface CreateApiKeyDialogProps {
+  /** Whether the dialog is open. */
   open: boolean;
+  /** Called with false when it closes; closing forgets the secret. */
   onOpenChange: (open: boolean) => void;
 }
 
-/**
- * Makes an API key: asks for its name and when it expires, then shows the secret once, with a copy button and how a client sends it.
- *
- * @param props.open - Whether the dialog is open.
- * @param props.onOpenChange - Called with false when it closes; closing forgets the secret.
- * @returns The dialog.
- */
+/** Makes an API key: asks for its name and when it expires, then shows the secret once, with a copy button and how a client sends it. */
 export function CreateApiKeyDialog({ open, onOpenChange }: CreateApiKeyDialogProps) {
   const toasts = useToasts();
   const create = useCreateApiKey();

@@ -13,11 +13,7 @@ export const Route = createFileRoute('/browse')({
   component: BrowsePage,
 });
 
-/**
- * The Browse page: install from a registry, from npm or from PyPI, then go to the new server's page.
- *
- * @returns The page.
- */
+/** The Browse page: install from a registry, from npm or from PyPI, then go to the new server's page. */
 function BrowsePage() {
   const navigate = useNavigate();
   const view = Route.useSearch();

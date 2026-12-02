@@ -160,14 +160,16 @@ function oauthClientChange(
   return { clientId: id, ...(secret ? { clientSecret: secret } : {}) };
 }
 
-/**
- * The step after adding a remote server that asked for a login: sign in now, or later from its page.
- *
- * @param props.name - The server just added.
- * @param props.onOpenChange - Called with false once signed in, or on "Later".
- * @returns The dialog.
- */
-function SignInStep({ name, onOpenChange }: { name: string; onOpenChange: (open: boolean) => void }) {
+/** What `SignInStep` is given. */
+interface SignInStepProps {
+  /** The server just added. */
+  name: string;
+  /** Called with false once signed in, or on "Later". */
+  onOpenChange: (open: boolean) => void;
+}
+
+/** The step after adding a remote server that asked for a login: sign in now, or later from its page. */
+function SignInStep({ name, onOpenChange }: SignInStepProps) {
   return (
     <DialogLayout
       open
@@ -188,29 +190,25 @@ function SignInStep({ name, onOpenChange }: { name: string; onOpenChange: (open:
   );
 }
 
+/** What `ServerDialog` is given. */
+export interface ServerDialogProps {
+  /** Whether the dialog is shown. */
+  open: boolean;
+  /** Called with false on cancel and after a successful save. */
+  onOpenChange: (open: boolean) => void;
+  /** When provided, the dialog edits this server (prefilled) instead of creating one. */
+  server?: InstalledServer;
+}
+
 /**
  * Dialog that adds a server by hand, as a stdio command or a streamable-HTTP URL, or edits an existing one.
- *
- * @param props.open - Whether the dialog is shown.
- * @param props.onOpenChange - Called with false on cancel and after a successful save.
- * @param [props.server] - When provided, the dialog edits this server (prefilled) instead of creating one.
- * @returns The dialog.
  *
  * @remarks
  * Editing never renames, and saving on the HTTP tab leaves the stored env untouched. A pasted config fills the fields
  * from the first server in it, switching to the tab its transport belongs on. A new HTTP server is asked whether it wants a login; when it does, the
  * dialog stays open on a sign-in step.
  */
-export function ServerDialog({
-  open,
-  onOpenChange,
-  server,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  /** When provided, the dialog edits this server (prefilled) instead of creating one. */
-  server?: InstalledServer;
-}) {
+export function ServerDialog({ open, onOpenChange, server }: ServerDialogProps) {
   const toasts = useToasts();
   const install = useInstallServer();
   const update = useUpdateServer();

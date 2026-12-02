@@ -14,7 +14,8 @@ export const Route = createFileRoute('/auth/link')({ component: LinkPage });
 /**
  * Spends the link's token for a session, then opens the app.
  *
- * @returns A spinner while it does, or what to do when the link could not be spent.
+ * @remarks
+ * Shows a spinner while it does, or what to do when the link could not be spent.
  */
 function LinkPage() {
   const navigate = useNavigate();

@@ -34,13 +34,14 @@ function overrideLabels(member: WorkspaceMember): string[] {
   return labels;
 }
 
-/**
- * Card listing a workspace's member servers, each with a switch that enables it in the workspace.
- *
- * @param props.workspace - The workspace; a member whose server is no longer installed is flagged.
- * @returns The card.
- */
-export function MembersCard({ workspace }: { workspace: WorkspaceView }) {
+/** What `MembersCard` is given. */
+export interface MembersCardProps {
+  /** The workspace; a member whose server is no longer installed is flagged. */
+  workspace: WorkspaceView;
+}
+
+/** Card listing a workspace's member servers, each with a switch that enables it in the workspace. */
+export function MembersCard({ workspace }: MembersCardProps) {
   const toasts = useToasts();
   const canManage = useCanManage();
   const { data: servers } = useServers();

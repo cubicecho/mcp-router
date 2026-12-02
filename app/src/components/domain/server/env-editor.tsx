@@ -4,8 +4,11 @@ import { KeyValueField } from '@/components/domain/key-value/key-value-field';
 import { PasswordField } from '@/components/password-field';
 import { recordToRows, rowsToRecord } from '@/lib/key-value';
 
+/** What `EnvEditor` is given. */
 interface EnvEditorProps {
+  /** The current values, by variable name. */
   env: Record<string, string>;
+  /** The variables the registry declared, by name; each is a fixed, described field. */
   envMeta: Record<string, EnvVarMeta>;
   /** A returned promise keeps Save showing progress until it settles. */
   onSave: (env: Record<string, string>) => void | Promise<void>;
@@ -15,12 +18,6 @@ interface EnvEditorProps {
 
 /**
  * Form over a server's env vars.
- *
- * @param props.env - The current values, by variable name.
- * @param props.envMeta - The variables the registry declared, by name; each is a fixed, described field.
- * @param props.onSave - Called with the whole env record; a returned promise keeps Save showing progress.
- * @param [props.loading] - Disables Save while a save runs that `onSave` returns nothing to wait on.
- * @returns The form.
  *
  * @remarks
  * Declared variables are masked with a reveal toggle when secret; everything else in `env` is a free row that can be

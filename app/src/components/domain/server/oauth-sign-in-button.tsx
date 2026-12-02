@@ -11,21 +11,29 @@ const SIGN_IN_WINDOW = 'mcp-router-oauth';
 /** The window's features: a popup of the configured size. */
 const SIGN_IN_FEATURES = `popup,width=${OAUTH_POPUP_DEFAULTS.widthPx},height=${OAUTH_POPUP_DEFAULTS.heightPx}`;
 
-type OAuthSignInButtonProps = {
+/** What `OAuthSignInButton` is given. */
+interface OAuthSignInButtonProps {
   /** The remote server to sign in to. */
   name: string;
   /** Called once the sign-in window reports success. */
   onSignedIn?: () => void;
-} & Pick<ComponentProps<typeof Button>, 'variant' | 'size'>;
+  /**
+   * The button's variant.
+   *
+   * @defaultValue `'info'`
+   */
+  variant?: ComponentProps<typeof Button>['variant'];
+  /**
+   * The button's size.
+   *
+   * @defaultValue `'sm'`
+   */
+  size?: ComponentProps<typeof Button>['size'];
+}
 
 /**
- * Signs the router in to a remote server that asks for an OAuth login.
- *
- * @param props.name - The server.
- * @param [props.onSignedIn] - Called once the login reports success.
- * @param [props.variant] - The button's variant; `info` by default.
- * @param [props.size] - The button's size; `sm` by default.
- * @returns The button, and a link to the login page when the browser blocked the window.
+ * Signs the router in to a remote server that asks for an OAuth login, with a link to the login page when the browser
+ * blocked the window.
  *
  * @remarks
  * The window is opened on the click itself, before the login URL is known: a window opened after an `await` is a

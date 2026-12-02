@@ -25,14 +25,7 @@ export interface CapabilityTabsProps {
   onViewChange?: ((view: CapabilityView) => void) | undefined;
 }
 
-/**
- * The tools, resources, prompts, activity and connect tabs of one server or workspace.
- *
- * @param props.scope - The server or workspace every tab reads from.
- * @param [props.view] - The open tab and the activity filters, when the caller keeps them.
- * @param [props.onViewChange] - Called with the new view.
- * @returns The tabs, opened on Tools unless the view says otherwise.
- */
+/** The tools, resources, prompts, activity and connect tabs of one server or workspace, opened on Tools by default. */
 export function CapabilityTabs(props: CapabilityTabsProps) {
   const { scope } = props;
   // Held here only when the caller keeps no view of its own.

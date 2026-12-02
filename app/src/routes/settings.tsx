@@ -29,13 +29,19 @@ export const Route = createFileRoute('/settings')({
   component: SettingsPage,
 });
 
+/** What `IdleTimeoutEditor` is given. */
+interface IdleTimeoutEditorProps {
+  /** The stored timeout, in ms. */
+  currentMs: number;
+}
+
 /**
  * Inline editor for the default idle timeout, entered in minutes.
  *
- * @param props.currentMs - The stored timeout, in ms.
- * @returns The form; Save is enabled only for a positive number that differs from the stored timeout.
+ * @remarks
+ * Save is enabled only for a positive number that differs from the stored timeout.
  */
-function IdleTimeoutEditor({ currentMs }: { currentMs: number }) {
+function IdleTimeoutEditor({ currentMs }: IdleTimeoutEditorProps) {
   const toasts = useToasts();
   const update = useUpdateSettings();
   const form = useAppForm({
@@ -87,13 +93,14 @@ function IdleTimeoutEditor({ currentMs }: { currentMs: number }) {
   );
 }
 
-/**
- * The switch that lets MCP clients in without a key.
- *
- * @param props.status - The router status, which carries the setting.
- * @returns The row.
- */
-function OpenMcpRow({ status }: { status: RouterStatus }) {
+/** What `OpenMcpRow` is given. */
+interface OpenMcpRowProps {
+  /** The router status, which carries the setting. */
+  status: RouterStatus;
+}
+
+/** The switch that lets MCP clients in without a key. */
+function OpenMcpRow({ status }: OpenMcpRowProps) {
   const toasts = useToasts();
   const update = useUpdateSettings();
   return (
@@ -118,13 +125,14 @@ function OpenMcpRow({ status }: { status: RouterStatus }) {
   );
 }
 
-/**
- * The switches for announcing the router on the local network and looking for servers there.
- *
- * @param props.status - The router status, which carries the two settings and the router's network name.
- * @returns The card.
- */
-function NetworkDiscoveryCard({ status }: { status: RouterStatus }) {
+/** What `NetworkDiscoveryCard` is given. */
+interface NetworkDiscoveryCardProps {
+  /** The router status, which carries the two settings and the router's network name. */
+  status: RouterStatus;
+}
+
+/** The switches for announcing the router on the local network and looking for servers there. */
+function NetworkDiscoveryCard({ status }: NetworkDiscoveryCardProps) {
   const toasts = useToasts();
   const update = useUpdateSettings();
 
@@ -185,7 +193,8 @@ function NetworkDiscoveryCard({ status }: { status: RouterStatus }) {
  * The Settings page, in five tabs: the router's status and settings, how the operator signs in, the API keys
  * clients use, network discovery with the dismissed servers, and where the config is stored, with a reload button.
  *
- * @returns The page, opened on General.
+ * @remarks
+ * It opens on General.
  */
 function SettingsPage() {
   const toasts = useToasts();
