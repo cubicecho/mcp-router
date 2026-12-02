@@ -1,3 +1,4 @@
+import { toHeaders } from '@cubicecho/server-kit/http';
 import { HttpStatus } from '@mcp-router/shared';
 import type { Express, Request, Response } from 'express';
 import type { AuthHost } from '../auth/auth-host.ts';
@@ -59,25 +60,6 @@ export function mountSso(app: Express, host: AuthHost): void {
       fail(res, host.baseUrl(), SsoError.CallbackFailed, error),
     );
   });
-}
-
-/**
- * Copies Express's headers into fetch `Headers`, which better-auth reads cookies from.
- *
- * @param raw - The request's headers as Express parsed them.
- * @returns The same headers, repeated ones appended.
- */
-function toHeaders(raw: Request['headers']): Headers {
-  const headers = new Headers();
-  for (const [name, value] of Object.entries(raw)) {
-    if (value === undefined) {
-      continue;
-    }
-    for (const one of Array.isArray(value) ? value : [value]) {
-      headers.append(name, one);
-    }
-  }
-  return headers;
 }
 
 /**

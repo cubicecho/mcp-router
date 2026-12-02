@@ -1,3 +1,4 @@
+import { OPERATION_LIMIT_DEFAULTS } from '@cubicecho/server-kit/graphql';
 import { ErrorCode } from '@mcp-router/shared';
 import {
   type GraphQLFieldConfig,
@@ -8,7 +9,6 @@ import {
 } from 'graphql';
 import type { ComplexityEstimatorArgs } from 'graphql-query-complexity';
 import type { Context } from '../core/context.ts';
-import { OPERATION_LIMIT_DEFAULTS } from '../core/defaults.ts';
 import { asGraphQLError, codedError } from '../core/errors.ts';
 
 const { defaultPageSize, maxPageSize } = OPERATION_LIMIT_DEFAULTS;
