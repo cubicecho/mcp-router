@@ -2,12 +2,10 @@ import { z } from 'zod';
 import { NAME_DEFAULTS, ROUTER_DEFAULTS } from './defaults.ts';
 import { keyValueHintShape } from './registry.ts';
 
-/**
- * Schemas for the router's stored config: every settings, registry, server and workspace row is validated against
- * them when read, and so is every write. They also describe what the first-boot import reads from the JSON files an
- * older router kept under DATA_DIR/config. Parsing stays lenient on unknown keys, so a value with extra keys still
- * parses; the tables keep only the keys they have columns for.
- */
+// Schemas for the router's stored config: every settings, registry, server and workspace row is validated against
+// them when read, and so is every write. They also describe what the first-boot import reads from the JSON files an
+// older router kept under DATA_DIR/config. Parsing stays lenient on unknown keys, so a value with extra keys still
+// parses; the tables keep only the keys they have columns for.
 
 /** A server name doubles as its route segment (/mcp/<name>) and its install dir. */
 export const serverNameSchema = z
@@ -59,10 +57,9 @@ export const settingsFileSchema = z
   .object({
     /** HTTP port. Env PORT wins over this. */
     port: z.number().int().positive().default(ROUTER_DEFAULTS.port),
-    /** Bearer token for the management API and MCP endpoints. Env MCP_ROUTER_TOKEN wins.
-     *  Generated on first run when auth is enabled and no token exists. */
+    /** The token a router before 4.0 took. Boot imports it as an API key and clears it; nothing else reads it. */
     authToken: z.string().nullable().default(null),
-    /** Disable to allow unauthenticated access (trusted networks only). */
+    /** Once turned auth off; now only read at boot, to warn that it no longer does. */
     authEnabled: z.boolean().default(true),
     /** Network interface to bind. Env HOST wins. Unset binds all interfaces (needed for Docker/LAN
      *  exposure); set to 127.0.0.1 to restrict to localhost. */
@@ -97,11 +94,11 @@ export const settingsFileSchema = z
     /** This router's name on the network, in its Server Cards and mDNS announcement. Written on first run from the
      *  hostname and then kept, so renaming the machine does not change the router's identity. */
     instanceId: instanceIdSchema.optional(),
-    /** Announce the router on the local network over mDNS (`_mcp._tcp`), so other tools find it without its address.
-     *  The discovery documents (`/.well-known/ai-catalog.json`, `<endpoint>/server-card`) are served either way. */
     /** Whether the proxied /mcp endpoints take MCP clients without a key. Only ever while the router's address is a
      *  private one: anyone who can reach the port then uses every server. */
     openMcp: z.boolean().default(false),
+    /** Announce the router on the local network over mDNS (`_mcp._tcp`), so other tools find it without its address.
+     *  The discovery documents (`/.well-known/ai-catalog.json`, `<endpoint>/server-card`) are served either way. */
     lanAdvertise: z.boolean().default(false),
     /** Watch the local network for MCP servers that advertise themselves, and offer to add each one. */
     lanDiscovery: z.boolean().default(true),
@@ -235,8 +232,8 @@ export const serverConfigSchema = z
     enabled: z.boolean().default(true),
     source: serverSourceSchema,
     transport: serverTransportSchema,
-    /** Env vars passed to the child process (stdio) or sent as headers is NOT done here —
-     *  headers for remote servers live on the transport. Values are plaintext. */
+    /** Env vars passed to a stdio server's child process, stored as plaintext. A remote server's headers are on its
+     *  transport instead. */
     env: stringMapSchema.default({}),
     /** Describes known env vars for UI rendering; keys are env var names. */
     envMeta: z.record(z.string(), envVarMetaSchema).default({}),

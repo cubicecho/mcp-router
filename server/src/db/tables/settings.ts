@@ -8,7 +8,7 @@ export const SETTINGS_ROW_ID = 1;
 
 /**
  * The router's settings: one row, whose columns are the keys `settingsFileSchema` describes.
- * Env vars (PORT, HOST, MCP_ROUTER_TOKEN) still win over these at run time.
+ * The env vars PORT and HOST win over their columns at run time.
  */
 export const settings = pgTable(
   'settings',
@@ -16,8 +16,9 @@ export const settings = pgTable(
     /** Always {@link SETTINGS_ROW_ID}; the check keeps it to one row. */
     id: integer('id').primaryKey().default(SETTINGS_ROW_ID),
     port: integer('port').notNull().default(ROUTER_DEFAULTS.port),
-    /** The bearer token for /graphql, /admin/mcp and /mcp*. Null until first run generates one. */
+    /** A router's token from before 4.0. Boot imports it as an API key and clears it, so it is null after. */
     authToken: text('auth_token'),
+    /** No longer turns auth off; boot only warns when it is false. */
     authEnabled: boolean('auth_enabled').notNull().default(true),
     /** Interface to bind. Null binds all interfaces. */
     host: text('host'),

@@ -64,7 +64,7 @@ VOLUME /data
 EXPOSE 3000
 USER node
 
-# /healthz needs no token and answers 200 once the server is listening.
+# /healthz needs no token. It answers 200 while the server and Postgres both answer, and 503 while Postgres does not.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 

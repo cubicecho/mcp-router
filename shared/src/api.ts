@@ -10,11 +10,9 @@ import {
 import { API_KEY_DEFAULTS } from './defaults.ts';
 import { ErrorCode } from './wire.ts';
 
-/**
- * The management API's contract beside the GraphQL schema: the rules /graphql and /admin/mcp check their inputs
- * against, what the gateway reports about a server, and the JSON error envelope the HTTP doors (/mcp, the auth guard)
- * answer with.
- */
+// The management API's contract beside the GraphQL schema: the rules /graphql and /admin/mcp check their inputs
+// against, what the gateway reports about a server, and the JSON error envelope the HTTP doors (/mcp, the auth guard)
+// answer with.
 
 /** What a server's downstream connection is doing. */
 export const ServerRuntimeState = {
@@ -52,7 +50,8 @@ const serverStatusSchema = z.object({
   oauth: serverOAuthStatusSchema.optional(),
   state: z.enum(ServerRuntimeState),
   pid: z.number().optional(),
-  startedAt: z.string().optional(), // ISO timestamp
+  /** When the server's process or connection started, as an ISO timestamp. */
+  startedAt: z.string().optional(),
   lastError: z.string().optional(),
   /** Populated once the downstream server has been connected at least once. */
   toolCount: z.number().optional(),

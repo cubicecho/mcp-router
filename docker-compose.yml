@@ -47,7 +47,7 @@ services:
       # configured with it keep working.
       MCP_ROUTER_TOKEN: ${MCP_ROUTER_TOKEN:-}
     healthcheck:
-      # /healthz needs no token and answers 200 once the server is listening.
+      # /healthz needs no token. It answers 200 while the server and Postgres both answer, and 503 while Postgres does not.
       test:
         [
           'CMD',

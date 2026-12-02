@@ -49,7 +49,11 @@ export interface AuthOptions {
    * pages.
    */
   baseUrl: string;
-  /** What better-auth signs with. The default is `authSecret()`. */
+  /**
+   * What better-auth signs with.
+   *
+   * @defaultValue `authSecret()`
+   */
   secret?: string;
   /**
    * The environment's OIDC provider (`oidcConfig()`), or null for none, which deletes its row. Only index.ts passes it, so
