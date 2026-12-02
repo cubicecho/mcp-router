@@ -17,7 +17,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { createTestAuth, mintTestKey } from '../../auth/__tests__/test-auth.ts';
 import type { Auth } from '../../auth/better-auth.ts';
 import type { ConfigStore } from '../../config/store.ts';
-import { upstreamFailed } from '../../core/errors.ts';
+import { httpUpstreamFailed } from '../../core/errors.ts';
 import { SERVER_VERSION } from '../../core/version.ts';
 import { createTestDb, createTestStore, resetTestDb } from '../../db/__tests__/test-db.ts';
 import type { Database } from '../../db/client.ts';
@@ -225,7 +225,7 @@ describe('the management API over /graphql', () => {
 
     // A server that would not connect answers with the manager's own code.
     vi.spyOn(manager, 'withClient').mockRejectedValueOnce(
-      upstreamFailed('Failed to connect to server "hosted"', 'stderr tail'),
+      httpUpstreamFailed('Failed to connect to server "hosted"', 'stderr tail'),
     );
     const refused = await gql('mutation { callServerTool(name: "hosted", tool: "echo") { isError } }');
     expect(refused.errors[0].extensions.code).toBe(ErrorCode.UpstreamFailed);

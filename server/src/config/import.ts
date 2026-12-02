@@ -2,6 +2,7 @@
 import { existsSync } from 'node:fs';
 import { readdir, readFile, rename } from 'node:fs/promises';
 import path from 'node:path';
+import { errorMessage } from '@cubicecho/server-kit/graphql';
 import {
   DEFAULT_REGISTRY,
   type Registry,
@@ -15,7 +16,6 @@ import {
   workspaceConfigSchema,
   workspaceMemberSchema,
 } from '@mcp-router/shared';
-import { errorMessage } from '../core/errors.ts';
 import type { DB } from '../db/client.ts';
 import { registries } from '../db/tables/registries.ts';
 import { settings } from '../db/tables/settings.ts';

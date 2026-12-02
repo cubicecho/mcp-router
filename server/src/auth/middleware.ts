@@ -1,7 +1,8 @@
+import { errorMessage } from '@cubicecho/server-kit/graphql';
 import { toHeaders } from '@cubicecho/server-kit/http';
 import type { RequestHandler } from 'express';
 import type { Identity } from '../core/context.ts';
-import { badInput, errorMessage, forbidden, sendError, unauthenticated } from '../core/errors.ts';
+import { httpBadInput, httpForbidden, httpUnauthenticated, sendError } from '../core/errors.ts';
 import type { Auth } from './better-auth.ts';
 import { ConflictingKeysError, readCaller, readKeyCaller } from './caller.ts';
 
@@ -41,7 +42,7 @@ export function createOriginMiddleware(getAllowedOrigins: () => string[]): Reque
       next();
       return;
     }
-    sendError(res, forbidden(`Origin "${origin}" is not allowed`));
+    sendError(res, httpForbidden(`Origin "${origin}" is not allowed`));
   };
 }
 
@@ -61,14 +62,14 @@ function credentialGuard(auth: Auth, read: ReadIdentity, refusal: string): Reque
     read(auth, toHeaders(req.headers))
       .then((identity) => {
         if (identity.caller === null) {
-          sendError(res, unauthenticated(refusal));
+          sendError(res, httpUnauthenticated(refusal));
           return;
         }
         next();
       })
       .catch((error: unknown) => {
         if (error instanceof ConflictingKeysError) {
-          sendError(res, badInput(error.message));
+          sendError(res, httpBadInput(error.message));
           return;
         }
         next(new Error(`Could not check the credential: ${errorMessage(error)}`, { cause: error }));
