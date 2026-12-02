@@ -1,9 +1,8 @@
 import { applyBetterAuthGraphQL, betterAuthGraphQL, type OperationOptions } from '@cubicecho/graphql-better-auth';
 import { throttle } from '@cubicecho/server-kit/auth';
-import { ErrorCode } from '@mcp-router/shared';
+import { badInput, forbidden } from '@cubicecho/server-kit/graphql';
 import { GraphQLError, type GraphQLSchema } from 'graphql';
 import { CALLER_AGENT, type Context } from '../core/context.ts';
-import { codedError } from '../core/errors.ts';
 import type { DB } from '../db/client.ts';
 import { createAuth, sessionUser } from './better-auth.ts';
 import { AuthFlow } from './flows.ts';
@@ -42,7 +41,7 @@ const verifyOidcSignIn: OperationOptions<Context> = {
     try {
       return await next();
     } catch (error) {
-      throw error instanceof GraphQLError ? codedError(ErrorCode.BadUserInput, BAD_SSO_TOKEN) : error;
+      throw error instanceof GraphQLError ? badInput(BAD_SSO_TOKEN) : error;
     }
   },
 };
@@ -84,7 +83,7 @@ export function applyBetterAuthExtension(schema: GraphQLSchema, db: DB): GraphQL
     headers: (context) => context.headers,
     before: ({ context }) => {
       if (context.caller === CALLER_AGENT) {
-        throw codedError(ErrorCode.Forbidden, SESSION_ONLY);
+        throw forbidden(SESSION_ONLY);
       }
     },
     operations: { verifyOidcSignIn, signOut, changeEmail },

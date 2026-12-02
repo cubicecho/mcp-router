@@ -1,8 +1,8 @@
-import { ErrorCode, type ServerTransport, TRANSPORT_STDIO, TRANSPORT_STREAMABLE_HTTP } from '@mcp-router/shared';
+import { forbidden } from '@cubicecho/server-kit/graphql';
+import { type ServerTransport, TRANSPORT_STDIO, TRANSPORT_STREAMABLE_HTTP } from '@mcp-router/shared';
 import { rule } from '@vantreeseba/graphql-casl';
 import { assertObjectType, type GraphQLFieldResolver, type GraphQLNamedType } from 'graphql';
 import type { Context } from '../core/context.ts';
-import { codedError } from '../core/errors.ts';
 import { isRecord } from '../core/is-record.ts';
 
 // What servers and their workspace overrides are run with holds credentials: env vars, headers, and arguments or URLs with
@@ -86,7 +86,7 @@ export const readsNoSecrets = rule(
   (_parent, args, ctx: Context) => {
     const isProbing = ctx.canManage === false && namesSecret(args);
     return isProbing
-      ? codedError(ErrorCode.Forbidden, 'Only someone who may manage servers can filter or sort by what they run with.')
+      ? forbidden('Only someone who may manage servers can filter or sort by what they run with.')
       : true;
   },
   { name: 'readsNoSecrets' },

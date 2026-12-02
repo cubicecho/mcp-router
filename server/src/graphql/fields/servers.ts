@@ -1,9 +1,5 @@
-import {
-  ErrorCode,
-  installRequestSchema,
-  oauthStartRequestSchema,
-  updateServerRequestSchema,
-} from '@mcp-router/shared';
+import { conflict } from '@cubicecho/server-kit/graphql';
+import { installRequestSchema, oauthStartRequestSchema, updateServerRequestSchema } from '@mcp-router/shared';
 import { eq } from 'drizzle-orm';
 import {
   GraphQLBoolean,
@@ -15,7 +11,6 @@ import {
 import { serverFromRow, serverToRow } from '../../config/rows.ts';
 import { applyServerUpdate } from '../../config/server-update.ts';
 import type { Context } from '../../core/context.ts';
-import { codedError } from '../../core/errors.ts';
 import { parseOrThrow } from '../../core/validation.ts';
 import { servers } from '../../db/tables/servers.ts';
 import { listServerPrompts, listServerResources, listServerTools } from '../../gateway/listings.ts';
@@ -154,7 +149,7 @@ export function serverMutations(Server: GraphQLObjectType): GraphQLFieldConfigMa
         const name = resolveServerName(request);
         const taken = await ctx.db.select({ id: servers.id }).from(servers).where(eq(servers.name, name)).limit(1);
         if (taken.length > 0) {
-          throw codedError(ErrorCode.Conflict, `Server "${name}" already exists.`);
+          throw conflict(`Server "${name}" already exists.`);
         }
         const installerDeps = {
           dataDir: ctx.dataDir,

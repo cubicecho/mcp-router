@@ -1,3 +1,4 @@
+import { errorMessage } from '@cubicecho/server-kit/graphql';
 import { type ApiError, ErrorCode, HttpStatus } from '@mcp-router/shared';
 import type { Response } from 'express';
 import { GraphQLError } from 'graphql';
@@ -100,18 +101,8 @@ export function sendError(res: Response, error: HttpError): void {
   res.status(error.status).json(body);
 }
 
-/**
- * Extract a human-readable message from an unknown thrown value.
- *
- * @param err - The thrown value.
- * @returns An Error's message, or the value as a string.
- */
-export function errorMessage(err: unknown): string {
-  if (err instanceof Error) {
-    return err.message;
-  }
-  return String(err);
-}
+/** Reads the message of any caught value: the kit's, so every server reads one the same way. */
+export { errorMessage };
 
 /**
  * Extract a message like errorMessage does, with an HttpError's detail appended.
@@ -130,8 +121,10 @@ export function errorDetailMessage(err: unknown): string {
   return errorMessage(err);
 }
 
+// The router's own codes and `extensions.detail` are not server-kit's yet: cubicecho/server-kit#23.
 /**
- * Builds the error a GraphQL caller reads: the message, and the code in `extensions.code`.
+ * Builds a GraphQL error with diagnostics in `extensions.detail`, or with one of the router's own codes. For the kit's
+ * codes and no detail, use the kit's factories (`badInput`, `notFound`, ...).
  *
  * @param code - What clients branch on.
  * @param message - A sentence the UI may show.
@@ -141,17 +134,6 @@ export function errorDetailMessage(err: unknown): string {
 export function codedError(code: ErrorCode, message: string, detail?: string): GraphQLError {
   const extensions = detail ? { code, detail } : { code };
   return new GraphQLError(message, { extensions });
-}
-
-/**
- * Builds the error a throttled sign-in attempt is refused with.
- *
- * @param message - Says how long to wait, in words.
- * @param retryAfterSeconds - The same, in `extensions.retryAfter`, for a client that waits by itself.
- * @returns The error, for the caller to throw.
- */
-export function rateLimited(message: string, retryAfterSeconds: number): GraphQLError {
-  return new GraphQLError(message, { extensions: { code: ErrorCode.TooManyRequests, retryAfter: retryAfterSeconds } });
 }
 
 /**

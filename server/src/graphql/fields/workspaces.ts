@@ -1,4 +1,5 @@
-import { ErrorCode, serverNameSchema, slugify, workspaceConfigSchema, workspaceMemberSchema } from '@mcp-router/shared';
+import { notFound } from '@cubicecho/server-kit/graphql';
+import { serverNameSchema, slugify, workspaceConfigSchema, workspaceMemberSchema } from '@mcp-router/shared';
 import { eq } from 'drizzle-orm';
 import {
   GraphQLBoolean,
@@ -10,7 +11,6 @@ import {
 import { z } from 'zod';
 import { memberToRow, workspaceToRow } from '../../config/rows.ts';
 import type { Context } from '../../core/context.ts';
-import { codedError } from '../../core/errors.ts';
 import { parseOrThrow } from '../../core/validation.ts';
 import { workspaceMembers } from '../../db/tables/workspace-members.ts';
 import { workspaces } from '../../db/tables/workspaces.ts';
@@ -147,7 +147,7 @@ async function writeWorkspace(ctx: Context, input: SaveWorkspace & { slug: strin
           ? await tx.insert(workspaces).values(row).returning({ id: workspaces.id })
           : await tx.update(workspaces).set(row).where(eq(workspaces.id, id)).returning({ id: workspaces.id });
       if (written === undefined) {
-        throw codedError(ErrorCode.NotFound, `Unknown workspace "${id}".`);
+        throw notFound(`Unknown workspace "${id}".`);
       }
       await tx.delete(workspaceMembers).where(eq(workspaceMembers.workspaceId, written.id));
       if (members.length > 0) {
