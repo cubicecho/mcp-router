@@ -1,4 +1,9 @@
-import { fromMcpServersJson, type McpServerConfig, validateServerConfig } from '@cubicecho/agent-mcp-pool/servers';
+import {
+  fromMcpServersJson,
+  type HttpServerConfig,
+  type McpServerConfig,
+  validateServerConfig,
+} from '@cubicecho/agent-mcp-pool/servers';
 import { type ServerTransport, TRANSPORT_STDIO, TRANSPORT_STREAMABLE_HTTP } from '@mcp-router/shared';
 
 /** What a pasted config fills the add-server form with: its first server. */
@@ -18,6 +23,9 @@ export interface PastedServer {
  * Starts with a NUL so that no real config's key matches it: a row carrying it came from a bare body.
  */
 const BARE_BODY = '\u0000bare';
+
+/** The pool importer's word for a server reached over HTTP. */
+const POOL_TRANSPORT_HTTP = 'http' satisfies HttpServerConfig['transport'];
 
 /**
  * Reads a pasted `mcpServers` config with the pool's importer, for the add-server form.
@@ -48,7 +56,7 @@ export function importPastedServer(text: string): PastedServer {
     throw new Error(name ? `server "${name}": ${problems.join('; ')}` : problems.join('; '));
   }
 
-  if (row.transport === 'http') {
+  if (row.transport === POOL_TRANSPORT_HTTP) {
     return {
       name,
       transport: { type: TRANSPORT_STREAMABLE_HTTP, url: row.url, headers: row.headers ?? {} },
@@ -71,7 +79,7 @@ export function importPastedServer(text: string): PastedServer {
  * @returns The row with each of those values passed through `String`.
  */
 function stringified(row: McpServerConfig): McpServerConfig {
-  if (row.transport === 'http') {
+  if (row.transport === POOL_TRANSPORT_HTTP) {
     return row.headers ? { ...row, headers: stringValues(row.headers) } : row;
   }
   return {
