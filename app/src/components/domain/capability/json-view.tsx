@@ -3,6 +3,7 @@ import { Collapsible } from '@/components/collapsible';
 import { CodeBlock } from '@/components/ui/code';
 import { SegmentedButton, SegmentedGroup } from '@/components/ui/segmented';
 import { DISPLAY_DEFAULTS } from '@/lib/defaults';
+import { formatCount } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 /**
@@ -39,18 +40,6 @@ function parseEmbedded(value: string): unknown {
   } catch {
     return undefined;
   }
-}
-
-/**
- * Words the size of a collapsed container.
- *
- * @param count - Number of entries.
- * @param isArray - True counts items, false counts keys.
- * @returns e.g. "3 items" for an array, "1 key" for an object.
- */
-function formatSize(count: number, isArray: boolean): string {
-  const noun = isArray ? 'item' : 'key';
-  return `${count} ${count === 1 ? noun : `${noun}s`}`;
 }
 
 /**
@@ -178,7 +167,7 @@ function Node({
           {open === false && (
             <span className="text-foreground/60">
               … {closeBracket}
-              <span className="ml-1 text-[0.7rem]">{formatSize(entries.length, isArray)}</span>
+              <span className="ml-1 text-[0.7rem]">{formatCount(entries.length, isArray ? 'item' : 'key')}</span>
             </span>
           )}
         </>

@@ -21,6 +21,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import type { InstalledServer, InstallInput } from '@/lib/api';
 import { argsFromLines } from '@/lib/arg-lines';
+import { formatCount } from '@/lib/format';
 import { importPastedServer } from '@/lib/json-config';
 import { type KeyValueRow, recordToRows, rowsToRecord } from '@/lib/key-value';
 import { useCheckServerOAuth, useInstallServer, useUpdateServer } from '@/lib/queries';
@@ -314,9 +315,9 @@ export function AddServerDialog({
       }
       if (config.extraCount > 0) {
         toasts.success(
-          `Applied "${config.name}". Ignored ${config.extraCount} other ${
-            config.extraCount === 1 ? 'server' : 'servers'
-          } in the paste — add ${config.extraCount === 1 ? 'it' : 'them'} one at a time.`,
+          `Applied "${config.name}". Ignored ${formatCount(config.extraCount, 'other server')} in the paste — add ${
+            config.extraCount === 1 ? 'it' : 'them'
+          } one at a time.`,
         );
       } else {
         toasts.success('Config applied — fields filled in below');

@@ -16,7 +16,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type { InstalledServer } from '@/lib/api';
 import { DISPLAY_DEFAULTS } from '@/lib/defaults';
-import { formatAgo } from '@/lib/format';
+import { formatAgo, formatCount } from '@/lib/format';
 import { useDeleteServer, useRestartServer, useTestServerConnection, useUpdateServer } from '@/lib/queries';
 import { serverLabel } from '@/lib/server-name';
 import { formatSource } from '@/lib/server-source';
@@ -47,8 +47,7 @@ function ServerRow({ server, onEdit }: { server: InstalledServer; onEdit: (serve
   const handleTest = () =>
     test.mutate(config.name, {
       onSuccess: (result) => {
-        const count = result.tools.length;
-        toasts.success(`${config.name} connected — ${count} tool${count === 1 ? '' : 's'}`);
+        toasts.success(`${config.name} connected — ${formatCount(result.tools.length, 'tool')}`);
       },
       onError: toasts.apiError,
     });
