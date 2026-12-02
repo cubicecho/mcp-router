@@ -1,12 +1,10 @@
-import { graphqlLogger, REQUEST_ID, useOperationLimits } from '@cubicecho/server-kit/graphql';
-import { ErrorCode } from '@mcp-router/shared';
+import { badInput, graphqlLogger, REQUEST_ID, useOperationLimits } from '@cubicecho/server-kit/graphql';
 import type { Request } from 'express';
 import type { GraphQLSchema } from 'graphql';
 import { createYoga } from 'graphql-yoga';
 import { ConflictingKeysError } from '../auth/caller.ts';
 import { isProduction } from '../config/env.ts';
 import type { Context, ContextFactory } from '../core/context.ts';
-import { codedError } from '../core/errors.ts';
 
 /** The path /graphql is served at. */
 export const GRAPHQL_PATH = '/graphql';
@@ -38,7 +36,7 @@ export function createGraphQLHandler(schema: GraphQLSchema, contextFor: ContextF
         // Express's view of the client, which honours TRUST_PROXY.
         return await contextFor(request.headers, req?.ip);
       } catch (error) {
-        throw error instanceof ConflictingKeysError ? codedError(ErrorCode.BadUserInput, error.message) : error;
+        throw error instanceof ConflictingKeysError ? badInput(error.message) : error;
       }
     },
   });

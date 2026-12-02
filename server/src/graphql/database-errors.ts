@@ -1,7 +1,6 @@
-import { ErrorCode } from '@mcp-router/shared';
+import { badInput, conflict } from '@cubicecho/server-kit/graphql';
 import { defaultErrorMapper } from '@vantreeseba/drizzle-graphql';
 import type { GraphQLError } from 'graphql';
-import { codedError } from '../core/errors.ts';
 
 /** Postgres's code for a unique violation. */
 const PG_UNIQUE_VIOLATION = '23505';
@@ -58,10 +57,10 @@ export function constraintError(error: unknown): GraphQLError | undefined {
   const constraint = typeof name === 'string' ? name : '';
   const uniqueMessage = UNIQUE_MESSAGES[constraint];
   if (pgError?.code === PG_UNIQUE_VIOLATION && uniqueMessage !== undefined) {
-    return codedError(ErrorCode.Conflict, uniqueMessage);
+    return conflict(uniqueMessage);
   }
   if (pgError?.code === PG_FOREIGN_KEY_VIOLATION) {
-    return codedError(ErrorCode.BadUserInput, FOREIGN_KEY_MESSAGE);
+    return badInput(FOREIGN_KEY_MESSAGE);
   }
   return undefined;
 }

@@ -1,9 +1,9 @@
-import { ErrorCode, type ServerStatus, type WorkspaceConfig } from '@mcp-router/shared';
+import { notFound } from '@cubicecho/server-kit/graphql';
+import type { ServerStatus, WorkspaceConfig } from '@mcp-router/shared';
 import { resolveSelection, singularizeMapper } from '@vantreeseba/drizzle-graphql';
 import { eq } from 'drizzle-orm';
 import type { GraphQLResolveInfo } from 'graphql';
 import type { Context } from '../core/context.ts';
-import { codedError } from '../core/errors.ts';
 import { type ServerRow, servers } from '../db/tables/servers.ts';
 
 // What the hand-written fields look up before they act, refused as NOT_FOUND.
@@ -22,7 +22,7 @@ export type ServerRuntime = Omit<ServerStatus, 'config'> & { name: string };
 export function runtimeOf(ctx: Pick<Context, 'manager'>, name: string): ServerRuntime {
   const status = ctx.manager.status(name);
   if (status === undefined) {
-    throw codedError(ErrorCode.NotFound, `Unknown server "${name}".`);
+    throw notFound(`Unknown server "${name}".`);
   }
   return runtimeFrom(status);
 }
@@ -50,7 +50,7 @@ export function requireServerName(ctx: Pick<Context, 'store' | 'manager'>, name:
   if (isKnown) {
     return name;
   }
-  throw codedError(ErrorCode.NotFound, `Unknown server "${name}".`);
+  throw notFound(`Unknown server "${name}".`);
 }
 
 /**
@@ -64,7 +64,7 @@ export function requireServerName(ctx: Pick<Context, 'store' | 'manager'>, name:
 export function requireWorkspace(ctx: Pick<Context, 'store'>, slug: string): WorkspaceConfig {
   const workspace = ctx.store.getWorkspace(slug);
   if (workspace === undefined) {
-    throw codedError(ErrorCode.NotFound, `Unknown workspace "${slug}".`);
+    throw notFound(`Unknown workspace "${slug}".`);
   }
   return workspace;
 }
@@ -80,7 +80,7 @@ export function requireWorkspace(ctx: Pick<Context, 'store'>, slug: string): Wor
 export async function requireServerRow(ctx: Pick<Context, 'db'>, name: string): Promise<ServerRow> {
   const [row] = await ctx.db.select().from(servers).where(eq(servers.name, name)).limit(1);
   if (row === undefined) {
-    throw codedError(ErrorCode.NotFound, `Unknown server "${name}".`);
+    throw notFound(`Unknown server "${name}".`);
   }
   return row;
 }

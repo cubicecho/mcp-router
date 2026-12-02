@@ -1,5 +1,5 @@
+import { badInput } from '@cubicecho/server-kit/graphql';
 import {
-  ErrorCode,
   registrySchema,
   serverConfigSchema,
   settingsFileSchema,
@@ -10,7 +10,7 @@ import type { OnWriteConfig, TableWriteHooks, WriteHookPayload } from '@vantrees
 import type { z } from 'zod';
 import { isPrivateAddress, routerUrl } from '../config/env.ts';
 import type { Context } from '../core/context.ts';
-import { codedError, errorMessage } from '../core/errors.ts';
+import { errorMessage } from '../core/errors.ts';
 import { parseOrThrow } from '../core/validation.ts';
 import { applyConfig } from '../gateway/reconcile.ts';
 
@@ -161,15 +161,14 @@ function refuseLockedSettings({ args, context }: WriteHookPayload): void {
   const named = rows.flatMap((row) => Object.keys(row));
   const locked = named.find((key) => EDITABLE_SETTINGS.has(key) === false);
   if (locked !== undefined) {
-    throw codedError(ErrorCode.BadUserInput, `"${locked}" can't be changed through the API.`);
+    throw badInput(`"${locked}" can't be changed through the API.`);
   }
   // Keyless /mcp is only for a router at a private address. It closes by itself at a public one, so say so now.
   const stored = (context as Context).store.getSettings();
   for (const row of rows) {
     const next = settingsFileSchema.parse({ ...stored, ...withoutNulls(row) });
     if (next.openMcp && isPrivateAddress(routerUrl(next)) === false) {
-      throw codedError(
-        ErrorCode.BadUserInput,
+      throw badInput(
         `/mcp can be opened without a key only at a private address, and the router's is ${routerUrl(next)}.`,
       );
     }

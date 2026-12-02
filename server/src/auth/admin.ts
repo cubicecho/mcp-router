@@ -1,6 +1,6 @@
 import type { SetupGate } from '@cubicecho/server-kit/auth';
+import { conflict, notFound } from '@cubicecho/server-kit/graphql';
 import { and, asc, eq, exists, ne, sql } from 'drizzle-orm';
-import { conflict, notFound } from '../core/errors.ts';
 import type { DB } from '../db/client.ts';
 import { accounts } from '../db/tables/accounts.ts';
 import { sessions } from '../db/tables/sessions.ts';

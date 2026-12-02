@@ -1,5 +1,4 @@
-import { OPERATION_LIMIT_DEFAULTS } from '@cubicecho/server-kit/graphql';
-import { ErrorCode } from '@mcp-router/shared';
+import { badInput, OPERATION_LIMIT_DEFAULTS } from '@cubicecho/server-kit/graphql';
 import {
   type GraphQLFieldConfig,
   type GraphQLFieldConfigArgumentMap,
@@ -9,7 +8,7 @@ import {
 } from 'graphql';
 import type { ComplexityEstimatorArgs } from 'graphql-query-complexity';
 import type { Context } from '../core/context.ts';
-import { asGraphQLError, codedError } from '../core/errors.ts';
+import { asGraphQLError } from '../core/errors.ts';
 
 const { defaultPageSize, maxPageSize } = OPERATION_LIMIT_DEFAULTS;
 
@@ -28,7 +27,7 @@ export interface PageArgs {
 export function pageSize(limit: number | null | undefined): number {
   const isNegative = limit !== null && limit !== undefined && limit < 0;
   if (isNegative) {
-    throw codedError(ErrorCode.BadUserInput, 'A limit cannot be negative.');
+    throw badInput('A limit cannot be negative.');
   }
   return Math.min(limit ?? defaultPageSize, maxPageSize);
 }

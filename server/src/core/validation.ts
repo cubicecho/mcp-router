@@ -3,6 +3,8 @@ import type { GraphQLError } from 'graphql';
 import type { z } from 'zod';
 import { codedError } from './errors.ts';
 
+// Not server-kit's parseOrThrow, which names neither the field nor what was parsed: cubicecho/server-kit#22.
+
 /**
  * Parses untrusted input with a shared schema, refusing it as BAD_USER_INPUT.
  *

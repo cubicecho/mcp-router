@@ -1,8 +1,8 @@
 import { defaultKeyHasher } from '@better-auth/api-key';
+import { notFound } from '@cubicecho/server-kit/graphql';
 import { SECONDS_PER_DAY } from '@mcp-router/shared';
 import { and, desc, eq, type SQL, sql } from 'drizzle-orm';
 import { CALLER_AGENT } from '../core/context.ts';
-import { notFound } from '../core/errors.ts';
 import { isRecord } from '../core/is-record.ts';
 import type { DB } from '../db/client.ts';
 import { type ApiKeyRow, apikeys } from '../db/tables/apikeys.ts';

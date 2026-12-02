@@ -1,4 +1,5 @@
 import { claimInstance, createSignInLink, isSetUp, spendSignInLink, throttle } from '@cubicecho/server-kit/auth';
+import { badInput, forbidden, notFound, unauthenticated } from '@cubicecho/server-kit/graphql';
 import { oidcSignInUrl } from '@cubicecho/server-kit/http';
 import { createApiKeyRequestSchema } from '@mcp-router/shared';
 import { GraphQLDateTime, GraphQLUUID } from '@vantreeseba/drizzle-graphql';
@@ -16,7 +17,6 @@ import {
 } from 'graphql';
 import { z } from 'zod';
 import type { Context } from '../core/context.ts';
-import { badInput, forbidden, notFound, unauthenticated } from '../core/errors.ts';
 import { parseOrThrow } from '../core/validation.ts';
 import { Role, users } from '../db/tables/users.ts';
 import { handField } from '../graphql/hand-field.ts';

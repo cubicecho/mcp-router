@@ -6,6 +6,7 @@ import {
   ProviderSource,
 } from '@cubicecho/better-auth-oidc-pairing';
 import { isSetUp, throttle } from '@cubicecho/server-kit/auth';
+import { badInput } from '@cubicecho/server-kit/graphql';
 import { oidcRedirectUri } from '@cubicecho/server-kit/http';
 import { ErrorCode } from '@mcp-router/shared';
 import { isAPIError } from 'better-auth/api';
@@ -23,7 +24,6 @@ import {
 import { AuthFlow } from '../auth/flows.ts';
 import { OIDC_PROVIDER_ID } from '../config/env.ts';
 import type { Context } from '../core/context.ts';
-import { badInput } from '../core/errors.ts';
 import { handField } from '../graphql/hand-field.ts';
 
 // Pairing the router with OIDC providers from the UI: paste the setup URL a provider gave you, and its button appears on

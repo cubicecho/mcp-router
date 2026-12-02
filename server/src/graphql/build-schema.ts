@@ -1,11 +1,9 @@
-import { OPERATION_LIMIT_DEFAULTS } from '@cubicecho/server-kit/graphql';
-import { ErrorCode } from '@mcp-router/shared';
+import { forbidden, OPERATION_LIMIT_DEFAULTS } from '@cubicecho/server-kit/graphql';
 import { buildSchema, type SchemaFeatures } from '@vantreeseba/drizzle-graphql';
 import { applyPermissions } from '@vantreeseba/graphql-casl';
 import { GraphQLObjectType, GraphQLSchema } from 'graphql';
 import { applyBetterAuthExtension } from '../auth/endpoints.ts';
 import { authMutations, authQueries } from '../auth/resolvers.ts';
-import { codedError } from '../core/errors.ts';
 import type { DB } from '../db/client.ts';
 import { ssoMutations, ssoQueries } from '../sso/resolvers.ts';
 import { mapDatabaseError } from './database-errors.ts';
@@ -133,7 +131,7 @@ export function createSchema(db: DB): BuiltSchema {
   const schema = applyPermissions(withAuth, permissions, {
     // A refusal names the field, so a client can tell which call to stop making.
     fallbackError: (_original, _parent, _args, _context, info) =>
-      codedError(ErrorCode.Forbidden, `Not allowed to call ${info.parentType.name}.${info.fieldName}.`),
+      forbidden(`Not allowed to call ${info.parentType.name}.${info.fieldName}.`),
   });
   return { schema };
 }

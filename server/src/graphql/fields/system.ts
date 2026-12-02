@@ -1,9 +1,9 @@
-import { type DiscoveryResponse, ErrorCode, type Registry, setDismissedRequestSchema } from '@mcp-router/shared';
+import { notFound } from '@cubicecho/server-kit/graphql';
+import { type DiscoveryResponse, type Registry, setDismissedRequestSchema } from '@mcp-router/shared';
 import { GraphQLJSON } from '@vantreeseba/drizzle-graphql';
 import { eq } from 'drizzle-orm';
 import { GraphQLBoolean, type GraphQLFieldConfigMap, GraphQLNonNull, GraphQLString } from 'graphql';
 import type { Context } from '../../core/context.ts';
-import { codedError } from '../../core/errors.ts';
 import { parseOrThrow } from '../../core/validation.ts';
 import { SETTINGS_ROW_ID, settings } from '../../db/tables/settings.ts';
 import { withDismissed } from '../../discovery/lan-servers.ts';
@@ -50,7 +50,7 @@ const REGISTRY_ARG = {
 function requireRegistry(ctx: Context, name: string): Registry {
   const registry = ctx.store.getRegistry(name);
   if (registry === undefined) {
-    throw codedError(ErrorCode.NotFound, `Unknown registry "${name}".`);
+    throw notFound(`Unknown registry "${name}".`);
   }
   return registry;
 }

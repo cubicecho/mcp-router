@@ -1,7 +1,6 @@
-import { ErrorCode } from '@mcp-router/shared';
+import { forbidden, unauthenticated } from '@cubicecho/server-kit/graphql';
 import { accept, CacheMode, chain, deny, type PermissionsMap, type Rule, rule } from '@vantreeseba/graphql-casl';
 import { CALLER_AGENT, CALLER_OPERATOR, type Context } from '../core/context.ts';
-import { codedError } from '../core/errors.ts';
 import { Role } from '../db/tables/users.ts';
 import { readsNoSecrets } from './secrets.ts';
 
@@ -30,27 +29,25 @@ const MANAGERS_ONLY = 'Only an admin can do this, or an API key an admin let man
  * @returns UNAUTHENTICATED for a request with no live credential, otherwise undefined.
  */
 function refuseAnonymous(ctx: Context): Error | undefined {
-  return ctx.caller === null ? codedError(ErrorCode.Unauthenticated, 'Sign in first, or send an API key.') : undefined;
+  return ctx.caller === null ? unauthenticated('Sign in first, or send an API key.') : undefined;
 }
 
 /** A person signed in to the UI. */
 const isOperator = rule(
   (_parent, _args, ctx: Context) =>
-    refuseAnonymous(ctx) ?? (ctx.caller === CALLER_OPERATOR ? true : codedError(ErrorCode.Forbidden, PEOPLE_ONLY)),
+    refuseAnonymous(ctx) ?? (ctx.caller === CALLER_OPERATOR ? true : forbidden(PEOPLE_ONLY)),
   { name: 'isOperator', cache: CacheMode.Contextual },
 );
 
 /** An admin, signed in. */
 const isAdmin = rule(
-  (_parent, _args, ctx: Context) =>
-    refuseAnonymous(ctx) ?? (ctx.role === Role.Admin ? true : codedError(ErrorCode.Forbidden, ADMIN_ONLY)),
+  (_parent, _args, ctx: Context) => refuseAnonymous(ctx) ?? (ctx.role === Role.Admin ? true : forbidden(ADMIN_ONLY)),
   { name: 'isAdmin', cache: CacheMode.Contextual },
 );
 
 /** Whoever may manage servers: an admin, or a key with the scope. */
 const isManager = rule(
-  (_parent, _args, ctx: Context) =>
-    refuseAnonymous(ctx) ?? (ctx.canManage ? true : codedError(ErrorCode.Forbidden, MANAGERS_ONLY)),
+  (_parent, _args, ctx: Context) => refuseAnonymous(ctx) ?? (ctx.canManage ? true : forbidden(MANAGERS_ONLY)),
   { name: 'isManager', cache: CacheMode.Contextual },
 );
 
@@ -61,10 +58,10 @@ const isCaller = rule((_parent, _args, ctx: Context) => refuseAnonymous(ctx) ?? 
 });
 
 /** Anyone but an API key: signing in, and pairing a provider on a router with no accounts yet. The resolvers decide. */
-const notAKey = rule(
-  (_parent, _args, ctx: Context) => (ctx.caller === CALLER_AGENT ? codedError(ErrorCode.Forbidden, PEOPLE_ONLY) : true),
-  { name: 'notAKey', cache: CacheMode.Contextual },
-);
+const notAKey = rule((_parent, _args, ctx: Context) => (ctx.caller === CALLER_AGENT ? forbidden(PEOPLE_ONLY) : true), {
+  name: 'notAKey',
+  cache: CacheMode.Contextual,
+});
 
 /**
  * Builds a rule that always refuses, saying what to call instead.
@@ -73,7 +70,7 @@ const notAKey = rule(
  * @returns The rule. It answers FORBIDDEN.
  */
 function refuse(message: string): Rule {
-  return rule(() => codedError(ErrorCode.Forbidden, message), { name: 'refuse' });
+  return rule(() => forbidden(message), { name: 'refuse' });
 }
 
 /**
