@@ -24,6 +24,9 @@ const TRUTHY_ENV = new Set(['1', 'true', 'yes', 'on']);
 /** The values of a switch variable that turn it off. */
 const FALSY_ENV = new Set(['0', 'false', 'no', 'off']);
 
+/** The URL schemes a browser can reach the router at, as `URL.protocol` writes them. */
+const HTTP_PROTOCOLS: ReadonlySet<string> = new Set(['http:', 'https:']);
+
 /** A hop count: digits only. */
 const HOP_COUNT = /^\d+$/;
 
@@ -111,20 +114,20 @@ export function listenHost(settingsHost: string | undefined, env: NodeJS.Process
  * The router's address as a browser reaches it, from `PUBLIC_URL`, e.g. `https://router.example.com`.
  *
  * @param [env] - The process environment.
- * @returns The address without a trailing slash, or undefined when unset. Throws when it is not an http(s) URL.
+ * @returns The address without a trailing slash, or undefined when unset.
+ * @throws If it is not an http(s) URL.
  */
 export function publicUrl(env: NodeJS.ProcessEnv = process.env): string | undefined {
   const configured = env.PUBLIC_URL?.trim().replace(/\/+$/, '') ?? '';
   if (configured === '') {
     return undefined;
   }
-  let protocol: string;
-  try {
-    protocol = new URL(configured).protocol;
-  } catch (cause) {
-    throw new Error(`PUBLIC_URL is not a URL: "${configured}"`, { cause });
+  const isUrl = URL.canParse(configured);
+  if (isUrl === false) {
+    throw new Error(`PUBLIC_URL is not a URL: "${configured}"`);
   }
-  if (protocol !== 'http:' && protocol !== 'https:') {
+  const isHttp = HTTP_PROTOCOLS.has(new URL(configured).protocol);
+  if (isHttp === false) {
     throw new Error(`PUBLIC_URL must be an http(s) URL, not "${configured}"`);
   }
   return configured;
