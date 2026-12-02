@@ -386,8 +386,8 @@ export class GatewayManager {
    * Connect (spawning if needed) and return the downstream client for the given instance key.
    *
    * @param key - A base server's name, or a workspace instance's {@link workspaceInstanceKey}.
-   * @returns The connected client. Throws a 404 for an unknown or disabled instance, a 503 while it is backed off
-   * after a crash, and a 502 when it will not connect.
+   * @returns The connected client.
+   * @throws 404 for an unknown or disabled instance, 503 while backed off after a crash, 502 when it won't connect.
    */
   async getClient(key: InstanceKey): Promise<Client> {
     let client: Client;
@@ -425,8 +425,8 @@ export class GatewayManager {
    * @param run - The request. Called a second time, with the new client, after a redial.
    * @param [session] - The upstream session the request is made for: while it is the only request in flight on the
    * instance, the server's log lines and questions go to that session alone (see `InFlightLedger`).
-   * @returns What `run` resolved to. A refusal by the pool is thrown as `getClient` throws it; what `run` rejects
-   * with is rethrown untouched.
+   * @returns What `run` resolved to; what it rejects with is rethrown untouched.
+   * @throws A refusal by the pool, as `getClient` throws it.
    *
    * @remarks
    * The redial is the pool's (`McpPool.use`): a remote server that restarts or reclaims a session answers every later
@@ -548,7 +548,8 @@ export class GatewayManager {
    * Drop an instance's connection and dial it again.
    *
    * @param key - The instance to restart.
-   * @returns The new client. Throws as `getClient` does; a restart that fails is a 502 carrying the child's stderr.
+   * @returns The new client.
+   * @throws As `getClient` does; a restart that fails is a 502 carrying the child's stderr.
    *
    * @remarks
    * `stop` rather than the pool's `reconnect`: `stop` clears the row's error and backoff, so the `getClient` after it
@@ -578,7 +579,8 @@ export class GatewayManager {
    * Re-throw one of the pool's refusals as the status this API answers it with.
    *
    * @param key - The instance, named in the message by its server name.
-   * @param cause - What was caught; anything but an McpPoolError is rethrown untouched.
+   * @param cause - What was caught.
+   * @throws An HttpError with the pool's status for an McpPoolError; anything else is rethrown untouched.
    *
    * @remarks
    * The status is the pool's `httpStatusFor`, so it cannot drift from what the other gateways answer. The wording

@@ -87,7 +87,8 @@ export function createAggregateServer(deps: AggregateDeps, instructions?: string
    * @param full - The namespaced name or URI as the client sent it.
    * @param strip - Rebuilds the request params around the un-prefixed name.
    * @param run - The call, given the owning client, the rebuilt params and the owning server's name.
-   * @returns What `run` resolved to. Throws InvalidParams, unrecorded, when no exposed server owns the name.
+   * @returns What `run` resolved to.
+   * @throws An InvalidParams McpError, unrecorded, when no exposed server owns the name.
    *
    * @remarks
    * Routing runs before track(): a name that resolves to no known server has no server to attribute it to. Once

@@ -45,7 +45,8 @@ export function createProxyServer(name: string, deps: ProxyDeps, downstream: Han
    * @param target - The tool name, prompt name or resource URI.
    * @param params - The request params, as recorded.
    * @param run - The call against the downstream client.
-   * @returns What `run` resolved to; a failure is thrown as an McpError.
+   * @returns What `run` resolved to.
+   * @throws An McpError for any failure, once it is recorded.
    */
   const targetedCall = <R>(method: string, target: string, params: unknown, run: (client: Client) => Promise<R>) =>
     track(deps, name, { via: CallVia.Direct, method, target, params }, () => withClient(run));
