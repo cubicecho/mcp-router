@@ -42,7 +42,8 @@ export async function carryOverRouterTokens(
     await store.updateSettings({ authToken: null });
   }
   const fromEnv = envToken(env);
-  if (fromEnv !== undefined && (await importToken(db, fromEnv, ImportedFrom.Env))) {
+  const importedFromEnv = fromEnv !== undefined && (await importToken(db, fromEnv, ImportedFrom.Env));
+  if (importedFromEnv) {
     imported.push(ImportedFrom.Env);
   }
   return { imported, wasAuthDisabled: settings.authEnabled === false };

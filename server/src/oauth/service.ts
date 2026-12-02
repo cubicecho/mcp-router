@@ -102,12 +102,14 @@ export function applyOAuthClient(
  * A token is the old server's: sending it to whatever the URL now points at would hand it to a stranger.
  */
 export function dropSignInOnMove(previous: ServerConfig, next: ServerConfig): ServerConfig {
-  if (
-    previous.transport.type !== TRANSPORT_STREAMABLE_HTTP ||
-    next.transport.type !== TRANSPORT_STREAMABLE_HTTP ||
-    !next.oauth ||
-    new URL(previous.transport.url).origin === new URL(next.transport.url).origin
-  ) {
+  if (previous.transport.type !== TRANSPORT_STREAMABLE_HTTP || next.transport.type !== TRANSPORT_STREAMABLE_HTTP) {
+    return next;
+  }
+  if (!next.oauth) {
+    return next;
+  }
+  const keepsOrigin = new URL(previous.transport.url).origin === new URL(next.transport.url).origin;
+  if (keepsOrigin) {
     return next;
   }
   const { tokens: _tokens, tokensSavedAt: _savedAt, clientInformation: _client, redirectUri: _r, ...kept } = next.oauth;
@@ -423,7 +425,8 @@ export class OAuthService implements OAuthBackend, RemoteAuth {
   private take(state: string): PendingFlow {
     const flow = this.pending.get(state);
     this.pending.delete(state);
-    if (!flow || this.now() - flow.createdAt > FLOW_TTL_MS) {
+    const isSpent = !flow || this.now() - flow.createdAt > FLOW_TTL_MS;
+    if (isSpent) {
       throw httpBadInput('This sign-in has expired or was already used. Start it again from MCP Router.');
     }
     return flow;
@@ -433,7 +436,8 @@ export class OAuthService implements OAuthBackend, RemoteAuth {
   private prune(): void {
     const cutoff = this.now() - FLOW_TTL_MS;
     for (const [state, flow] of this.pending) {
-      if (flow.createdAt < cutoff) {
+      const isExpired = flow.createdAt < cutoff;
+      if (isExpired) {
         this.pending.delete(state);
       }
     }

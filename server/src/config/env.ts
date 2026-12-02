@@ -58,7 +58,8 @@ export const OIDC_CLIENT_AUTH_METHODS = ['client_secret_basic', 'client_secret_p
  */
 function envMs(value: string | undefined, fallback: number, min: number): number {
   const parsed = Number(value?.trim() || Number.NaN);
-  return Number.isInteger(parsed) && parsed >= min ? parsed : fallback;
+  const isUsable = Number.isInteger(parsed) && parsed >= min;
+  return isUsable ? parsed : fallback;
 }
 
 /**
@@ -91,7 +92,8 @@ export function dataDir(env: NodeJS.ProcessEnv = process.env): string {
  */
 export function listenPort(settingsPort: number, env: NodeJS.ProcessEnv = process.env): number {
   const raw = env.PORT;
-  if (raw === undefined || raw === '') {
+  const isUnset = raw === undefined || raw === '';
+  if (isUnset) {
     return settingsPort;
   }
   const port = Number(raw);
@@ -235,7 +237,8 @@ export function isPrivateAddress(url: string): boolean {
 export function trustProxy(env: NodeJS.ProcessEnv = process.env): boolean | number | string {
   const value = (env.TRUST_PROXY ?? '').trim();
   const normalised = value.toLowerCase();
-  if (value === '' || FALSY_ENV.has(normalised)) {
+  const isOff = value === '' || FALSY_ENV.has(normalised);
+  if (isOff) {
     return false;
   }
   if (HOP_COUNT.test(value)) {
@@ -272,13 +275,16 @@ export function envToken(env: NodeJS.ProcessEnv = process.env): string | undefin
  * @returns The reason, as the end of a sentence ("is not set"), or undefined when it may.
  */
 export function describeWeakSecret(secret: string | undefined): string | undefined {
-  if (secret === undefined || secret === '') {
+  const isUnset = secret === undefined || secret === '';
+  if (isUnset) {
     return 'is not set';
   }
-  if (secret === DEV_SECRET || secret === PLACEHOLDER_SECRET) {
+  const isKnownSecret = secret === DEV_SECRET || secret === PLACEHOLDER_SECRET;
+  if (isKnownSecret) {
     return 'is a published default';
   }
-  if (secret.length < SECRET_DEFAULTS.minSecretLength) {
+  const isTooShort = secret.length < SECRET_DEFAULTS.minSecretLength;
+  if (isTooShort) {
     return `is shorter than ${SECRET_DEFAULTS.minSecretLength} characters`;
   }
   return undefined;
@@ -330,7 +336,8 @@ export function oidcConfig(env: NodeJS.ProcessEnv = process.env): OidcConfig | n
   const issuer = env.OIDC_ISSUER?.trim() ?? '';
   const clientId = env.OIDC_CLIENT_ID?.trim() ?? '';
   const clientSecret = env.OIDC_CLIENT_SECRET?.trim() ?? '';
-  if (issuer === '' || clientId === '' || clientSecret === '') {
+  const isIncomplete = issuer === '' || clientId === '' || clientSecret === '';
+  if (isIncomplete) {
     return null;
   }
   const clientAuth = env.OIDC_CLIENT_AUTH?.trim();

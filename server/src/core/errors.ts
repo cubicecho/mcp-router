@@ -113,7 +113,8 @@ export function sendError(res: Response, error: HttpError): void {
  * one-liner like `Failed to connect to server "x"`.
  */
 export function errorDetailMessage(err: unknown): string {
-  if (err instanceof HttpError && err.detail) {
+  const hasDetail = err instanceof HttpError && err.detail;
+  if (hasDetail) {
     return `${err.message}: ${err.detail}`;
   }
   return errorMessage(err);

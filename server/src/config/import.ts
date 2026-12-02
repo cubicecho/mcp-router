@@ -58,7 +58,8 @@ export interface ImportSummary {
  * @returns True when it is an object with a key not in `known`.
  */
 function hasKeysBeyond(value: unknown, known: readonly string[]): boolean {
-  if (typeof value !== 'object' || value === null) {
+  const isObject = typeof value === 'object' && value !== null;
+  if (isObject === false) {
     return false;
   }
   return Object.keys(value).some((key) => known.includes(key) === false);
@@ -204,7 +205,8 @@ export async function seedDatabase(db: DB, configDir: string): Promise<ImportSum
       ...registryToRow(registry),
       createdAt: new Date(start + index),
     }));
-    if (registryRows.length > 0) {
+    const seedsRegistries = registryRows.length > 0;
+    if (seedsRegistries) {
       await tx.insert(registries).values(registryRows);
     }
     for (const server of found.servers) {
@@ -233,7 +235,8 @@ export async function seedDatabase(db: DB, configDir: string): Promise<ImportSum
     servers: found.servers.length,
     workspaces: found.workspaces.length,
   };
-  if (imported.length > 0) {
+  const importedAny = imported.length > 0;
+  if (importedAny) {
     const parts = [
       found.settings === undefined ? 'no settings' : 'settings',
       `${summary.registries} registries`,
@@ -243,7 +246,8 @@ export async function seedDatabase(db: DB, configDir: string): Promise<ImportSum
     console.log(`[db] imported ${parts.join(', ')} from ${configDir}; the files are renamed *${IMPORTED_SUFFIX}`);
   }
   const withUnknownKeys = imported.filter((read) => read.hasUnknownKeys).map(({ file }) => file);
-  if (withUnknownKeys.length > 0) {
+  const droppedKeys = withUnknownKeys.length > 0;
+  if (droppedKeys) {
     console.warn(`[db] keys with no column were dropped from: ${withUnknownKeys.join(', ')}`);
   }
   return summary;

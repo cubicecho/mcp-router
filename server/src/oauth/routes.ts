@@ -94,7 +94,8 @@ export function createOAuthRoutes({ oauth }: { oauth: OAuthService }): Router {
     const loginError = typeof req.query.error === 'string' ? req.query.error : undefined;
     res.type('html').set('Cache-Control', 'no-store');
 
-    if (loginError || !code) {
+    const loginFailed = Boolean(loginError) || code === '';
+    if (loginFailed) {
       const flow = oauth.abandon(state);
       const description = typeof req.query.error_description === 'string' ? req.query.error_description : undefined;
       const error = loginError

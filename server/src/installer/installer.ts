@@ -103,7 +103,8 @@ export function resolveServerName({ name, source }: Pick<InstallRequest, 'name' 
   if (source.type === SourceType.Registry) {
     return deriveServerName(source.serverName);
   }
-  if (source.type === SourceType.Npm || source.type === SourceType.Pypi) {
+  const isPackage = source.type === SourceType.Npm || source.type === SourceType.Pypi;
+  if (isPackage) {
     return deriveServerName(source.package);
   }
   throw httpBadInput('A "name" is required when installing a remote server');
@@ -118,7 +119,8 @@ export function resolveServerName({ name, source }: Pick<InstallRequest, 'name' 
  * @throws A 500 when there is no usable entry.
  */
 export function resolveBinEntry(packageName: string, bin: unknown): string {
-  if (typeof bin === 'string' && bin.length > 0) {
+  const isOneBin = typeof bin === 'string' && bin.length > 0;
+  if (isOneBin) {
     return bin;
   }
   if (isRecord(bin)) {

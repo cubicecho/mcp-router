@@ -202,7 +202,8 @@ export class StoredOAuthProvider implements OAuthClientProvider {
       return { client_id: stored.clientId, ...(stored.clientSecret ? { client_secret: stored.clientSecret } : {}) };
     }
     const redirect = this.redirectUrl;
-    if (stored.clientInformation && stored.redirectUri === redirect) {
+    const hasClientForThisAddress = stored.clientInformation && stored.redirectUri === redirect;
+    if (hasClientForThisAddress) {
       const parsed = OAuthClientInformationSchema.safeParse(stored.clientInformation);
       if (parsed.success) {
         return parsed.data;
@@ -337,7 +338,8 @@ export class StoredOAuthProvider implements OAuthClientProvider {
       }
       return;
     }
-    if (scope === 'all' || scope === 'discovery') {
+    const dropsDiscovery = scope === 'all' || scope === 'discovery';
+    if (dropsDiscovery) {
       this.backend.saveDiscovery(this.serverName, undefined);
     }
     if (scope === 'discovery') {
@@ -345,7 +347,8 @@ export class StoredOAuthProvider implements OAuthClientProvider {
     }
     await this.backend.write(this.serverName, (current) => {
       const next = { ...current };
-      if (scope === 'all' || scope === 'client') {
+      const dropsClient = scope === 'all' || scope === 'client';
+      if (dropsClient) {
         delete next.clientInformation;
       }
       delete next.tokens;
