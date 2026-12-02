@@ -369,7 +369,8 @@ export class GatewayManager {
       meta.config = next;
     }
     for (const [key, config] of desired) {
-      if (this.meta.has(key) === false) {
+      const isNew = this.meta.has(key) === false;
+      if (isNew) {
         this.meta.set(key, { config, callCount: 0 });
       }
     }
@@ -588,8 +589,8 @@ export class GatewayManager {
    * promises will not help it.
    */
   private fail(key: InstanceKey, cause: unknown): never {
-    const isPoolError = cause instanceof McpPoolError;
-    if (isPoolError === false) {
+    const isOtherFailure = cause instanceof McpPoolError === false;
+    if (isOtherFailure) {
       throw cause;
     }
     const name = this.meta.get(key)?.config.name ?? key;

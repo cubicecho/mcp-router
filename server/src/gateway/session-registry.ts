@@ -170,7 +170,8 @@ export class SessionRegistry {
     buildServer: () => Server | Promise<Server>,
     wire: WireRelay,
   ): Promise<void> {
-    if (isInitializeRequest(req.body) === false) {
+    const isStrayRequest = isInitializeRequest(req.body) === false;
+    if (isStrayRequest) {
       sendError(res, badInput('Missing mcp-session-id: start a session with an initialize request first'));
       return;
     }
