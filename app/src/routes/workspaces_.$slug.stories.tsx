@@ -16,7 +16,7 @@ import {
 import { apiError, apiRequest, pending } from '@/storybook/mock-api';
 
 /** The members page size every workspace read and save asks for. */
-const MEMBER_LIMIT = PAGE_DEFAULTS.workspaceMembers;
+const MEMBER_LIMIT = PAGE_DEFAULTS.workspaceMembersPerPage;
 
 const meta = {
   title: 'routes/workspaces-slug',

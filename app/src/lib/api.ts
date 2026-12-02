@@ -543,7 +543,7 @@ const ServersQueryDocument = graphql(`
  * @returns Each server's config and live state, by name.
  */
 export async function listServers(): Promise<InstalledServer[]> {
-  const { servers, serverRuntimes } = await request(ServersQueryDocument, { limit: PAGE_DEFAULTS.servers });
+  const { servers, serverRuntimes } = await request(ServersQueryDocument, { limit: PAGE_DEFAULTS.serversPerPage });
   return servers.map((row) => installedServerOf(row, serverRuntimes));
 }
 
@@ -565,7 +565,7 @@ const ServerQueryDocument = graphql(`
  * @returns Its config and live state, or null when there is no such server.
  */
 export async function getServer(name: string): Promise<InstalledServer | null> {
-  const { server, serverRuntimes } = await request(ServerQueryDocument, { name, limit: PAGE_DEFAULTS.servers });
+  const { server, serverRuntimes } = await request(ServerQueryDocument, { name, limit: PAGE_DEFAULTS.serversPerPage });
   return server === null ? null : installedServerOf(server, serverRuntimes);
 }
 
@@ -748,7 +748,7 @@ const WorkspaceToolsQueryDocument = graphql(`
  * @returns The tools.
  */
 export async function getTools(scope: CapabilityScope): Promise<{ tools: McpTool[] }> {
-  const limit = PAGE_DEFAULTS.capabilities;
+  const limit = PAGE_DEFAULTS.capabilitiesPerPage;
   const tools =
     scope.kind === SCOPE_SERVER
       ? (await request(ServerToolsQueryDocument, { name: scope.name, limit })).serverTools
@@ -779,7 +779,7 @@ const WorkspaceResourcesQueryDocument = graphql(`
  * @returns The resources and resource templates.
  */
 export async function getResources(scope: CapabilityScope): Promise<McpResourceListing> {
-  const limit = PAGE_DEFAULTS.capabilities;
+  const limit = PAGE_DEFAULTS.capabilitiesPerPage;
   return scope.kind === SCOPE_SERVER
     ? (await request(ServerResourcesQueryDocument, { name: scope.name, limit })).serverResources
     : (await request(WorkspaceResourcesQueryDocument, { slug: scope.slug, limit })).workspaceResources;
@@ -808,7 +808,7 @@ const WorkspacePromptsQueryDocument = graphql(`
  * @returns The prompts.
  */
 export async function getPrompts(scope: CapabilityScope): Promise<{ prompts: McpPrompt[] }> {
-  const limit = PAGE_DEFAULTS.capabilities;
+  const limit = PAGE_DEFAULTS.capabilitiesPerPage;
   const prompts =
     scope.kind === SCOPE_SERVER
       ? (await request(ServerPromptsQueryDocument, { name: scope.name, limit })).serverPrompts
@@ -928,7 +928,7 @@ const WorkspaceActivityQueryDocument = graphql(`
  * @returns The recorded calls.
  */
 export async function getActivity(scope: CapabilityScope): Promise<{ entries: ActivityEntry[] }> {
-  const limit = PAGE_DEFAULTS.activity;
+  const limit = PAGE_DEFAULTS.activityPerPage;
   const entries =
     scope.kind === SCOPE_SERVER
       ? (await request(ServerActivityQueryDocument, { name: scope.name, limit })).serverActivity
@@ -984,7 +984,7 @@ export interface RegistryView {
  * @returns Each registry's name and URL.
  */
 export async function listRegistries(): Promise<RegistryView[]> {
-  return (await request(RegistriesQueryDocument, { limit: PAGE_DEFAULTS.registries })).registries;
+  return (await request(RegistriesQueryDocument, { limit: PAGE_DEFAULTS.registriesPerPage })).registries;
 }
 
 const CreateRegistryMutationDocument = graphql(`
@@ -1082,8 +1082,8 @@ const WorkspacesQueryDocument = graphql(`
  */
 export async function listWorkspaces(): Promise<WorkspaceView[]> {
   const { workspaces, workspaceMembers } = await request(WorkspacesQueryDocument, {
-    limit: PAGE_DEFAULTS.workspaces,
-    memberLimit: PAGE_DEFAULTS.workspaceMembers,
+    limit: PAGE_DEFAULTS.workspacesPerPage,
+    memberLimit: PAGE_DEFAULTS.workspaceMembersPerPage,
   });
   return workspaces.map((row) => workspaceViewOf(row, workspaceMembers));
 }
@@ -1106,7 +1106,10 @@ const WorkspaceQueryDocument = graphql(`
  * @returns It with its members and endpoint path, or null when there is no such workspace.
  */
 export async function getWorkspace(slug: string): Promise<WorkspaceView | null> {
-  const { workspace } = await request(WorkspaceQueryDocument, { slug, memberLimit: PAGE_DEFAULTS.workspaceMembers });
+  const { workspace } = await request(WorkspaceQueryDocument, {
+    slug,
+    memberLimit: PAGE_DEFAULTS.workspaceMembersPerPage,
+  });
   if (workspace === null) {
     return null;
   }
@@ -1150,7 +1153,7 @@ export function workspaceSaveOf(workspace: WorkspaceView): WorkspaceSave {
 export async function saveWorkspace(input: WorkspaceSave): Promise<WorkspaceView> {
   const { saveWorkspace: saved } = await request(SaveWorkspaceMutationDocument, {
     input,
-    memberLimit: PAGE_DEFAULTS.workspaceMembers,
+    memberLimit: PAGE_DEFAULTS.workspaceMembersPerPage,
   });
   const { members, ...row } = saved;
   return workspaceViewOf(row, members);
@@ -1241,7 +1244,7 @@ const LanServersQueryDocument = graphql(`
  * @returns Whether the router is watching, and each found server with whether it is available, added or dismissed.
  */
 export async function getDiscovery(): Promise<LanDiscovery> {
-  return (await request(LanServersQueryDocument, { limit: PAGE_DEFAULTS.lanServers })).lanServers;
+  return (await request(LanServersQueryDocument, { limit: PAGE_DEFAULTS.lanServersPerPage })).lanServers;
 }
 
 const SetLanServerDismissedMutationDocument = graphql(`
@@ -1259,7 +1262,7 @@ const SetLanServerDismissedMutationDocument = graphql(`
  * @returns The found servers afterwards.
  */
 export async function setDismissed(change: { key: string; dismissed: boolean }): Promise<LanDiscovery> {
-  return (await request(SetLanServerDismissedMutationDocument, { ...change, limit: PAGE_DEFAULTS.lanServers }))
+  return (await request(SetLanServerDismissedMutationDocument, { ...change, limit: PAGE_DEFAULTS.lanServersPerPage }))
     .setLanServerDismissed;
 }
 

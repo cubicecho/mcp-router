@@ -2,15 +2,14 @@ import { oauthResultMessageSchema } from '@mcp-router/shared';
 import { type ComponentProps, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { KeyRound } from '@/components/ui/icons';
+import { OAUTH_POPUP_DEFAULTS } from '@/lib/defaults';
 import { useInvalidateServers, useStartServerOAuth } from '@/lib/queries';
 import { useToasts } from '@/lib/toast';
 
 /** The name the sign-in window is opened under, so a second click reuses it rather than stacking windows. */
 const SIGN_IN_WINDOW = 'mcp-router-oauth';
-/** Its size: about what a login page is laid out for. */
-const SIGN_IN_FEATURES = 'popup,width=520,height=720';
-/** How often to look whether the user closed the window without finishing, in ms. */
-const CLOSED_POLL_MS = 1000;
+/** The window's features: a popup of the configured size. */
+const SIGN_IN_FEATURES = `popup,width=${OAUTH_POPUP_DEFAULTS.widthPx},height=${OAUTH_POPUP_DEFAULTS.heightPx}`;
 
 type OAuthSignInButtonProps = {
   /** The remote server to sign in to. */
@@ -57,7 +56,7 @@ export function OAuthSignInButton({ name, onSignedIn, variant = 'info', size = '
         setWaiting(false);
         invalidateRef.current();
       }
-    }, CLOSED_POLL_MS);
+    }, OAUTH_POPUP_DEFAULTS.closedPollMs);
     return () => window.clearInterval(timer);
   }, [waiting]);
 
