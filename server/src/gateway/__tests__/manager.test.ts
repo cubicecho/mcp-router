@@ -306,9 +306,11 @@ describe('GatewayManager stdio failures', () => {
     // The SDK's own 60s bounds the initialize *request*, which this never answers.
     await manager.reconcile([crashingConfig('wedged', 'setInterval(() => {}, 1_000)')]);
 
-    const startedAt = Date.now();
-    await expect(manager.getClient('wedged')).rejects.toThrow(/Failed to connect to server "wedged"/);
-    expect(Date.now() - startedAt).toBeLessThan(5_000);
+    // A timeout, within the test's own timeout: the default 60s would have failed the test instead.
+    await expect(manager.getClient('wedged')).rejects.toMatchObject({
+      message: expect.stringContaining('Failed to connect to server "wedged"'),
+      detail: expect.stringMatching(/timed out/i),
+    });
     expect(manager.status('wedged')?.state).toBe('error');
     await manager.stopAll();
   });
@@ -325,9 +327,10 @@ describe('GatewayManager stdio failures', () => {
     current = settingsFileSchema.parse({ connectTimeoutMs: 300 });
     await manager.reconcile([crashingConfig('wedged', 'setInterval(() => {}, 1_000)')]);
 
-    const startedAt = Date.now();
-    await expect(manager.getClient('wedged')).rejects.toThrow(/Failed to connect to server "wedged"/);
-    expect(Date.now() - startedAt).toBeLessThan(5_000);
+    await expect(manager.getClient('wedged')).rejects.toMatchObject({
+      message: expect.stringContaining('Failed to connect to server "wedged"'),
+      detail: expect.stringMatching(/timed out/i),
+    });
     await manager.stopAll();
   });
 
