@@ -5,9 +5,10 @@
 #      Container/mcp-router/postgres. The router runs as uid 1000, so over SSH:
 #      sudo chown 1000:1000 /share/Container/mcp-router/data
 #   2. Replace change-me with a long random secret (`openssl rand -hex 32`).
-#      The router refuses to start while it is still change-me. Opening the
-#      web UI signs you in as the local admin (SECURE_LOCAL_NET), and MCP
-#      clients on your network connect without a key.
+#      The router refuses to start while it is still change-me. Open the web
+#      UI and set it up with the code the router prints in its log (the
+#      container's Logs tab). In Settings you can let MCP clients on your
+#      network connect without a key.
 #   3. Replace pg-change-me (twice) with a database password.
 #   4. If port 3000 is taken on the NAS, change the left-hand number.
 services:
@@ -22,7 +23,6 @@ services:
     environment:
       DATABASE_URL: postgres://mcp_router:pg-change-me@postgres:5432/mcp_router
       BETTER_AUTH_SECRET: change-me
-      SECURE_LOCAL_NET: 'true'
     restart: unless-stopped
   postgres:
     image: postgres:18-alpine

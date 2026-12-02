@@ -52,7 +52,7 @@ describe('discovery documents', () => {
     });
     await store.saveWorkspace({ name: 'Team', slug: 'team', enabled: true, members: {} });
     manager = new GatewayManager(() => store.getSettings());
-    authHost = await createTestAuthHost(database.db);
+    authHost = createTestAuthHost(database.db);
     app = createApp({ db: database.db, authHost, store, manager, appDistDir: path.join(dataDir, 'no-such-dist') });
   });
 

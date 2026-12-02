@@ -129,8 +129,8 @@ export const ComesBackToThePageAskedForAfterSigningIn: Story = {
     route: '/servers/filesystem',
     api: {
       ...appRoutes(),
-      AuthConfig: authConfig({ trustedNetwork: true }),
-      SignInOnTrustedNetwork: { signInOnTrustedNetwork: { token: 'local-session', userId: OPERATOR_ID } },
+      AuthConfig: authConfig({ setup: { needsCode: false, codeIsInLog: false, endsAt: null }, provider: null }),
+      SetUp: { setUp: { token: 'local-session', userId: OPERATOR_ID } },
     },
   },
   beforeEach: () => {
@@ -138,6 +138,9 @@ export const ComesBackToThePageAskedForAfterSigningIn: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
+    await userEvent.type(await canvas.findByRole('textbox', { name: 'Your email address' }), 'ada@example.test');
+    await userEvent.type(canvas.getByRole('textbox', { name: 'The same address again' }), 'ada@example.test');
+    await userEvent.click(canvas.getByRole('button', { name: 'Set up MCP Router' }));
     // In the app frame, on the page first asked for.
     await expect(await canvas.findByRole('navigation', { name: 'Main' })).toBeVisible();
     await waitFor(() => expect(canvas.getByRole('heading', { name: 'Filesystem' })).toBeVisible());
@@ -175,27 +178,6 @@ export const SignsOut: Story = {
     await waitFor(() =>
       expect(within(canvasElement.ownerDocument.body).queryByRole('tooltip')).not.toBeInTheDocument(),
     );
-  },
-};
-
-export const StaysSignedOutOnATrustedNetwork: Story = {
-  globals: { viewport: { value: 'desktop' } },
-  parameters: {
-    api: {
-      ...appRoutes(),
-      AuthConfig: authConfig({ trustedNetwork: true }),
-      SignInOnTrustedNetwork: { signInOnTrustedNetwork: { token: 'local-session', userId: OPERATOR_ID } },
-    },
-  },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await userEvent.click(await visibleSignOut(canvasElement));
-
-    // The sign-in page waits rather than signing the user straight back in.
-    await expect(await canvas.findByText(/^You signed out\./)).toBeVisible();
-    await expect(canvas.getByRole('button', { name: 'Sign in' })).toBeVisible();
-    await expect(apiRequest).not.toHaveBeenCalledWith('SignInOnTrustedNetwork', expect.anything());
-    await expect(sessionToken()).toBeNull();
   },
 };
 

@@ -1,5 +1,5 @@
 import { apiKey } from '@better-auth/api-key';
-import { authPreset, signInPlugins } from '@cubicecho/server-kit/auth';
+import { authPreset, createSetupGate, type SetupGate, signInPlugins } from '@cubicecho/server-kit/auth';
 import { API_KEY_MAX_EXPIRES_IN_DAYS, API_KEY_NAME_MAX_LENGTH } from '@mcp-router/shared';
 import { betterAuth } from 'better-auth';
 import { authSecret, type OidcConfig } from '../config/env.ts';
@@ -50,6 +50,11 @@ export interface AuthOptions {
    * an instance built to describe the GraphQL fields never touches the real one's row.
    */
   pinned?: OidcConfig | null;
+  /**
+   * How an instance with no account is set up. Only index.ts passes the operator's.
+   * @defaultValue one with a code nobody is told
+   */
+  setupGate?: SetupGate;
 }
 
 /**
@@ -60,7 +65,15 @@ export interface AuthOptions {
  * @param options - The router's address, and test overrides.
  * @returns The auth instance.
  */
-export function createAuth(db: DB, { baseUrl, secret = authSecret(), pinned }: AuthOptions) {
+export function createAuth(
+  db: DB,
+  {
+    baseUrl,
+    secret = authSecret(),
+    pinned,
+    setupGate = createSetupGate({ open: false, startedAt: new Date() }),
+  }: AuthOptions,
+) {
   const preset = authPreset({
     db,
     tables: {
@@ -75,7 +88,7 @@ export function createAuth(db: DB, { baseUrl, secret = authSecret(), pinned }: A
     serverUrl: baseUrl,
     appUrl: baseUrl,
   });
-  return betterAuth({
+  const auth = betterAuth({
     ...preset,
     // So a session carries its user's role, and reading the caller costs one lookup.
     user: { ...preset.user, additionalFields: { role: { type: 'string', input: false, defaultValue: Role.User } } },
@@ -87,9 +100,10 @@ export function createAuth(db: DB, { baseUrl, secret = authSecret(), pinned }: A
         appUrl: baseUrl,
         // The router sends no email.
         deliver: undefined,
+        setup: setupGate,
         oidc: {
           clientName: OAUTH_DEFAULTS.clientName,
-          canPair: ({ userId }) => mayChangeSignIn(db, userId),
+          canPair: ({ userId }) => mayChangeSignIn(db, userId, setupGate),
           ...(pinned === undefined ? {} : { pinned }),
         },
       }),
@@ -105,6 +119,8 @@ export function createAuth(db: DB, { baseUrl, secret = authSecret(), pinned }: A
       }),
     ],
   });
+  // With the instance whose first account it decides, so a page is never told about another gate than the one checked.
+  return Object.assign(auth, { setupGate });
 }
 
 /** The better-auth instance `createAuth` builds. */

@@ -77,6 +77,11 @@ export const RouterStatusType = new GraphQLObjectType({
     idleTimeoutMs: { type: required(GraphQLFloat), description: 'Default idle shutdown for stdio children, in ms.' },
     publicUrl: { type: GraphQLString },
     instanceId: { type: required(GraphQLString), description: "This router's name on the network." },
+    mcpOpen: {
+      type: required(GraphQLBoolean),
+      description: 'Whether /mcp takes clients without a key now: `openMcp`, while the router is at a private address.',
+    },
+    openMcp: { type: required(GraphQLBoolean), description: 'The setting that opens /mcp without a key.' },
     lanAdvertise: { type: required(GraphQLBoolean) },
     lanDiscovery: { type: required(GraphQLBoolean) },
   },

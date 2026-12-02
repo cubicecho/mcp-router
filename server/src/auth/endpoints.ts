@@ -14,6 +14,7 @@ import { AuthFlow } from './flows.ts';
 /** The better-auth endpoints served, by name. */
 export const BETTER_AUTH_OPERATIONS = [
   'verifyOidcSignIn',
+  'changeEmail',
   'getSession',
   'listSessions',
   'signOut',
@@ -43,6 +44,15 @@ const verifyOidcSignIn: OperationOptions<Context> = {
     } catch (error) {
       throw error instanceof GraphQLError ? codedError(ErrorCode.BadUserInput, BAD_SSO_TOKEN) : error;
     }
+  },
+};
+
+/** Changes the caller's address, while nothing has verified it: a typo at setup, or the owner's from before 4.0. */
+const changeEmail: OperationOptions<Context> = {
+  omitArgs: ['callbackURL'],
+  around: (call, next) => {
+    call.body.newEmail = String(call.body.newEmail).trim().toLowerCase();
+    return next();
   },
 };
 
@@ -77,7 +87,7 @@ export function applyBetterAuthExtension(schema: GraphQLSchema, db: DB): GraphQL
         throw codedError(ErrorCode.Forbidden, SESSION_ONLY);
       }
     },
-    operations: { verifyOidcSignIn, signOut },
+    operations: { verifyOidcSignIn, signOut, changeEmail },
   });
   return applyBetterAuthGraphQL(schema, built);
 }
