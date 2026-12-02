@@ -5,7 +5,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js';
 import type { Request, Response } from 'express';
 import { GATEWAY_DEFAULTS } from '../core/defaults.ts';
-import { badInput, notFound, sendError } from '../core/errors.ts';
+import { httpBadInput, httpNotFound, sendError } from '../core/errors.ts';
 import { BoundedEventStore } from './event-store.ts';
 import { type StandaloneStream, watchStream } from './standalone-stream.ts';
 
@@ -75,6 +75,19 @@ export class SessionRegistry {
   }
 
   /**
+   * Ends every session, at shutdown: a held GET stream never ends on its own, and its client reads a clean end instead
+   * of a reset.
+   *
+   * @returns Resolves once every transport has closed.
+   */
+  async closeAll(): Promise<void> {
+    const open = [...this.sessions.values()];
+    // Emptied first, as `drop` does, so a racing request can't reuse one.
+    this.sessions.clear();
+    await Promise.all(open.map((session) => session.transport.close()));
+  }
+
+  /**
    * Reclaim sessions idle past the configured TTL; one holding a GET SSE stream open is never idle.
    *
    * @remarks
@@ -120,7 +133,7 @@ export class SessionRegistry {
     }
     const session = this.sessions.get(id);
     if (!session) {
-      sendError(res, notFound(`Unknown or expired MCP session "${id}"`));
+      sendError(res, httpNotFound(`Unknown or expired MCP session "${id}"`));
       return true;
     }
     session.lastActivity = Date.now();
@@ -163,7 +176,7 @@ export class SessionRegistry {
     wire: WireRelay,
   ): Promise<void> {
     if (isInitializeRequest(req.body) === false) {
-      sendError(res, badInput('Missing or expired mcp-session-id'));
+      sendError(res, httpBadInput('Missing or expired mcp-session-id'));
       return;
     }
     this.enforceCap();

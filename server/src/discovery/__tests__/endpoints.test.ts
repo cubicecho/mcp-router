@@ -2,24 +2,25 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { cardConnection, parseAiCatalog, parseServerCard } from '@cubicecho/mcp-discovery';
+import { HttpStatus } from '@mcp-router/shared';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createTestAuthHost } from '../../auth/__tests__/test-auth.ts';
-import type { AuthHost } from '../../auth/auth-host.ts';
+import { createTestAuth } from '../../auth/__tests__/test-auth.ts';
+import type { Auth } from '../../auth/better-auth.ts';
 import type { ConfigStore } from '../../config/store.ts';
 import { createTestDb, createTestStore, resetTestDb } from '../../db/__tests__/test-db.ts';
 import type { Database } from '../../db/client.ts';
 import { GatewayManager } from '../../gateway/manager.ts';
-import { createApp } from '../../http/app.ts';
+import { type BuiltApp, createApp } from '../../http/app.ts';
 import { ROUTER_ROLE_META_KEY } from '../endpoints.ts';
 
 describe('discovery documents', () => {
   let dataDir: string;
   let store: ConfigStore;
   let database: Database;
-  let authHost: AuthHost;
+  let auth: Auth;
   let manager: GatewayManager;
-  let app: ReturnType<typeof createApp>;
+  let app: BuiltApp['app'];
 
   beforeAll(async () => {
     database = await createTestDb();
@@ -52,8 +53,14 @@ describe('discovery documents', () => {
     });
     await store.saveWorkspace({ name: 'Team', slug: 'team', enabled: true, members: {} });
     manager = new GatewayManager(() => store.getSettings());
-    authHost = createTestAuthHost(database.db);
-    app = createApp({ db: database.db, authHost, store, manager, appDistDir: path.join(dataDir, 'no-such-dist') });
+    auth = createTestAuth(database.db);
+    ({ app } = createApp({
+      db: database.db,
+      auth,
+      store,
+      manager,
+      appDistDir: path.join(dataDir, 'no-such-dist'),
+    }));
   });
 
   afterEach(async () => {
@@ -64,7 +71,7 @@ describe('discovery documents', () => {
 
   it('lists the aggregate, every enabled server and every enabled workspace, without a token', async () => {
     const response = await request(app).get('/.well-known/ai-catalog.json');
-    expect(response.status).toBe(200);
+    expect(response.status).toBe(HttpStatus.Ok);
     const catalog = parseAiCatalog(response.body, 'test');
     expect(catalog.entries.map((entry) => new URL(entry.url ?? '').pathname)).toEqual([
       '/mcp/server-card',
@@ -94,6 +101,6 @@ describe('discovery documents', () => {
   });
 
   it('keeps /mcp itself behind an API key', async () => {
-    expect((await request(app).post('/mcp').send({})).status).toBe(401);
+    expect((await request(app).post('/mcp').send({})).status).toBe(HttpStatus.Unauthorized);
   });
 });

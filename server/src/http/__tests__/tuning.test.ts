@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
-import { HTTP_DEFAULTS } from '../../core/defaults.ts';
+import { CONNECTION_DEFAULTS } from '../../core/defaults.ts';
 import { outboundFetch, tuneInbound } from '../tuning.ts';
 
 const servers: Server[] = [];
@@ -32,8 +32,8 @@ const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 describe('tuneInbound', () => {
   it('raises keepAliveTimeout above the Node default', () => {
     const server = createServer();
-    expect(tuneInbound(server, {})).toBe(HTTP_DEFAULTS.keepAliveTimeoutMs);
-    expect(server.keepAliveTimeout).toBe(HTTP_DEFAULTS.keepAliveTimeoutMs);
+    expect(tuneInbound(server, {})).toBe(CONNECTION_DEFAULTS.keepAliveTimeoutMs);
+    expect(server.keepAliveTimeout).toBe(CONNECTION_DEFAULTS.keepAliveTimeoutMs);
   });
 
   it('takes HTTP_KEEP_ALIVE_TIMEOUT_MS, including 0 for no timeout', () => {
@@ -44,7 +44,9 @@ describe('tuneInbound', () => {
   });
 
   it.each(['', 'soon', '-1', '1.5'])('falls back to the default for %j', (value) => {
-    expect(tuneInbound(createServer(), { HTTP_KEEP_ALIVE_TIMEOUT_MS: value })).toBe(HTTP_DEFAULTS.keepAliveTimeoutMs);
+    expect(tuneInbound(createServer(), { HTTP_KEEP_ALIVE_TIMEOUT_MS: value })).toBe(
+      CONNECTION_DEFAULTS.keepAliveTimeoutMs,
+    );
   });
 });
 

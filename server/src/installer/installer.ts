@@ -2,13 +2,17 @@ import { execFile } from 'node:child_process';
 import { mkdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { errorMessage } from '@cubicecho/server-kit/graphql';
 import {
   type EnvVarMeta,
   type InstallRequest,
+  MS_PER_SECOND,
   type Registry,
   type RegistryArgument,
+  RegistryArgumentType,
   type RegistryKeyValueInput,
   type RegistryPackage,
+  RegistryPackageType,
   type RegistryRemote,
   type RegistryServerEntry,
   type ServerConfig,
@@ -21,7 +25,7 @@ import {
   TRANSPORT_STREAMABLE_HTTP,
 } from '@mcp-router/shared';
 import { INSTALL_DEFAULTS } from '../core/defaults.ts';
-import { badInput, errorMessage, internal, notFound, upstreamTimeout } from '../core/errors.ts';
+import { httpBadInput, httpInternal, httpNotFound, httpUpstreamTimeout } from '../core/errors.ts';
 import { isRecord } from '../core/is-record.ts';
 import { applyOAuthClient } from '../oauth/service.ts';
 import type { RegistryClient } from '../registry/client.ts';
@@ -72,12 +76,14 @@ export async function uninstall(dataDir: string, name: string): Promise<void> {
  * Derive a valid local server name from a package or registry server name.
  *
  * @param raw - The package or registry server name.
- * @returns The derived name. Throws a 400 when nothing valid can be derived.
+ * @returns The derived name.
+ * @throws A 400 when nothing valid can be derived.
  */
 export function deriveServerName(raw: string): string {
   const result = serverNameSchema.safeParse(suggestServerName(raw));
-  if (result.success === false) {
-    throw badInput(`Cannot derive a valid server name from "${raw}"; provide "name" explicitly`);
+  const isInvalid = result.success === false;
+  if (isInvalid) {
+    throw httpBadInput(`Cannot derive a valid server name from "${raw}"; provide "name" explicitly`);
   }
   return result.data;
 }
@@ -87,7 +93,8 @@ export function deriveServerName(raw: string): string {
  *
  * @param request.name - The name asked for; used as is when given.
  * @param request.source - Where the server comes from; a registry or package source has a name to derive from.
- * @returns The name. Throws a 400 for an unnamed remote server, which has nothing to derive one from.
+ * @returns The name.
+ * @throws A 400 for an unnamed remote server, which has nothing to derive one from.
  */
 export function resolveServerName({ name, source }: Pick<InstallRequest, 'name' | 'source'>): string {
   if (name !== undefined) {
@@ -96,10 +103,11 @@ export function resolveServerName({ name, source }: Pick<InstallRequest, 'name' 
   if (source.type === SourceType.Registry) {
     return deriveServerName(source.serverName);
   }
-  if (source.type === SourceType.Npm || source.type === SourceType.Pypi) {
+  const isPackage = source.type === SourceType.Npm || source.type === SourceType.Pypi;
+  if (isPackage) {
     return deriveServerName(source.package);
   }
-  throw badInput('A "name" is required when installing a remote server');
+  throw httpBadInput('A "name" is required when installing a remote server');
 }
 
 /**
@@ -107,10 +115,12 @@ export function resolveServerName({ name, source }: Pick<InstallRequest, 'name' 
  *
  * @param packageName - The package's name; its part after the last '/' picks among several bins.
  * @param bin - The `bin` field as read: a string is used directly; of an object, the matching entry or the first.
- * @returns The bin's path, relative to the package. Throws a 500 when there is no usable entry.
+ * @returns The bin's path, relative to the package.
+ * @throws A 500 when there is no usable entry.
  */
 export function resolveBinEntry(packageName: string, bin: unknown): string {
-  if (typeof bin === 'string' && bin.length > 0) {
+  const isOneBin = typeof bin === 'string' && bin.length > 0;
+  if (isOneBin) {
     return bin;
   }
   if (isRecord(bin)) {
@@ -121,7 +131,7 @@ export function resolveBinEntry(packageName: string, bin: unknown): string {
       return match[1];
     }
   }
-  throw internal(`Package "${packageName}" has no "bin" entry; cannot derive a stdio command`);
+  throw httpInternal(`Package "${packageName}" has no "bin" entry; cannot derive a stdio command`);
 }
 
 /**
@@ -135,7 +145,7 @@ export function fixedArgsFrom(args: RegistryArgument[] | undefined): string[] {
   const result: string[] = [];
   for (const arg of args ?? []) {
     const value = arg.value ?? arg.default;
-    if (arg.type === 'named') {
+    if (arg.type === RegistryArgumentType.Named) {
       if (arg.name) {
         result.push(arg.name);
         if (value) {
@@ -184,8 +194,8 @@ export function envFromRegistry(vars: RegistryKeyValueInput[] | undefined): {
  * @param entry - The registry entry.
  * @param selector - `<index>` into packages[] or `remote:<index>`; undefined picks the first npm package, else the
  * first pypi one, else the first remote.
- * @returns The chosen package or remote. Throws a 400 when the selector is malformed or matches nothing, or the
- * entry has nothing installable.
+ * @returns The chosen package or remote.
+ * @throws A 400 when the selector is malformed or matches nothing, or the entry has nothing installable.
  */
 export function selectFromEntry(
   entry: RegistryServerEntry,
@@ -194,26 +204,27 @@ export function selectFromEntry(
   const packages = entry.server.packages ?? [];
   const remotes = entry.server.remotes ?? [];
   if (selector !== undefined) {
-    const remoteMatch = selector.match(/^remote:(\d+)$/);
-    if (remoteMatch) {
-      const remote = remotes[Number(remoteMatch[1])];
+    const remoteIndex = selector.match(/^remote:(?<index>\d+)$/)?.groups?.index;
+    if (remoteIndex !== undefined) {
+      const remote = remotes[Number(remoteIndex)];
       if (!remote) {
-        throw badInput(`packageSelector "${selector}" does not match any remote`);
+        throw httpBadInput(`packageSelector "${selector}" does not match any remote`);
       }
       return { remote };
     }
-    const isIndex = /^\d+$/.test(selector);
-    if (isIndex === false) {
-      throw badInput(`Invalid packageSelector "${selector}" (use "<index>" or "remote:<index>")`);
+    const isMalformed = /^\d+$/.test(selector) === false;
+    if (isMalformed) {
+      throw httpBadInput(`Invalid packageSelector "${selector}" (use "<index>" or "remote:<index>")`);
     }
     const pkg = packages[Number(selector)];
     if (!pkg) {
-      throw badInput(`packageSelector "${selector}" does not match any package`);
+      throw httpBadInput(`packageSelector "${selector}" does not match any package`);
     }
     return { package: pkg };
   }
   const supportedPackage =
-    packages.find((p) => p.registryType === 'npm') ?? packages.find((p) => p.registryType === 'pypi');
+    packages.find((p) => p.registryType === RegistryPackageType.Npm) ??
+    packages.find((p) => p.registryType === RegistryPackageType.Pypi);
   if (supportedPackage) {
     return { package: supportedPackage };
   }
@@ -221,7 +232,7 @@ export function selectFromEntry(
   if (remote) {
     return { remote };
   }
-  throw badInput('Registry entry has no npm or PyPI package and no remote to install');
+  throw httpBadInput('Registry entry has no npm or PyPI package and no remote to install');
 }
 
 /**
@@ -232,8 +243,8 @@ export function selectFromEntry(
  * @param packageName - The npm package, scope included.
  * @param version - The version or tag; undefined installs `latest`.
  * @param [extraArgs] - Appended after the bin path.
- * @returns A transport that runs the bin with `node`. Throws a 504 when npm times out, and a 500 when it fails or
- * the package has no readable package.json or bin.
+ * @returns A transport that runs the bin with `node`.
+ * @throws A 504 when npm times out, and a 500 when it fails or the package has no readable package.json or bin.
  */
 async function installNpmPackage(
   deps: InstallerDeps,
@@ -248,14 +259,14 @@ async function installNpmPackage(
   const spec = `${packageName}@${version ?? 'latest'}`;
   try {
     await exec('npm', ['install', '--prefix', dir, spec, '--no-audit', '--no-fund'], {
-      timeout: INSTALL_DEFAULTS.npmTimeoutMs,
+      timeout: INSTALL_DEFAULTS.npmTimeoutSeconds * MS_PER_SECOND,
     });
   } catch (cause) {
     // execFile kills the child when its timeout passes, and says so with `killed`.
     const timedOut = isRecord(cause) && cause.killed === true;
     if (timedOut) {
-      throw upstreamTimeout(
-        `npm install of "${spec}" did not finish within ${INSTALL_DEFAULTS.npmTimeoutMs} ms`,
+      throw httpUpstreamTimeout(
+        `npm install of "${spec}" did not finish within ${INSTALL_DEFAULTS.npmTimeoutSeconds} s`,
         undefined,
         {
           cause,
@@ -263,7 +274,7 @@ async function installNpmPackage(
       );
     }
     const stderr = isRecord(cause) && typeof cause.stderr === 'string' ? cause.stderr : undefined;
-    throw internal(
+    throw httpInternal(
       `npm install of "${spec}" failed`,
       stderr?.slice(-INSTALL_DEFAULTS.stderrTailChars) ?? errorMessage(cause),
       { cause },
@@ -274,7 +285,7 @@ async function installNpmPackage(
   try {
     packageJson = JSON.parse(await readFile(path.join(packageDir, 'package.json'), 'utf8'));
   } catch (cause) {
-    throw internal(`Installed package "${packageName}" has no readable package.json`, errorMessage(cause), {
+    throw httpInternal(`Installed package "${packageName}" has no readable package.json`, errorMessage(cause), {
       cause,
     });
   }
@@ -337,8 +348,9 @@ type RegistrySource = Extract<InstallRequest['source'], { type: typeof SourceTyp
  * @param source - Names the registry, the entry and an optional version that wins over the entry's.
  * @param name - The server's local name, which names an npm install dir.
  * @param deps - Reaches the registry and runs npm.
- * @returns The parts. Throws a 404 for an unknown registry or entry, and a 400 for a remote that is not
- * streamable-http or a package that is neither npm nor pypi.
+ * @returns The parts.
+ * @throws A 404 for an unknown registry or entry, and a 400 for a remote that is not streamable-http or a package that
+ * is neither npm nor pypi.
  */
 async function registryParts(
   request: InstallRequest,
@@ -348,7 +360,7 @@ async function registryParts(
 ): Promise<SourceParts> {
   const registry = deps.getRegistry(source.registry);
   if (!registry) {
-    throw notFound(`Unknown registry "${source.registry}"`);
+    throw httpNotFound(`Unknown registry "${source.registry}"`);
   }
   const entry = await deps.registryClient.getServer(registry, source.serverName);
   const selection = selectFromEntry(entry, request.packageSelector);
@@ -356,7 +368,7 @@ async function registryParts(
   if ('remote' in selection) {
     const remote = selection.remote;
     if (remote.type !== TRANSPORT_STREAMABLE_HTTP) {
-      throw badInput(`Remote transport "${remote.type}" is not supported (only streamable-http)`);
+      throw httpBadInput(`Remote transport "${remote.type}" is not supported (only streamable-http)`);
     }
     return {
       ...described,
@@ -367,12 +379,12 @@ async function registryParts(
   const version = source.version ?? pkg.version;
   const args = fixedArgsFrom(pkg.packageArguments);
   let transport: ServerTransport;
-  if (pkg.registryType === 'npm') {
+  if (pkg.registryType === RegistryPackageType.Npm) {
     transport = await installNpmPackage(deps, name, pkg.identifier, version, args);
-  } else if (pkg.registryType === 'pypi') {
+  } else if (pkg.registryType === RegistryPackageType.Pypi) {
     transport = buildPypiTransport(pkg.identifier, version, args);
   } else {
-    throw badInput(`Only npm and pypi packages are supported; "${source.serverName}" offers ${pkg.registryType}`);
+    throw httpBadInput(`Only npm and pypi packages are supported; "${source.serverName}" offers ${pkg.registryType}`);
   }
   const { env, envMeta } = envFromRegistry(pkg.environmentVariables);
   return { ...described, transport, env: { ...env, ...request.env }, envMeta };
@@ -384,7 +396,8 @@ async function registryParts(
  * @param request - The install request; a remote source takes its `transport` from here.
  * @param name - The server's local name.
  * @param deps - Reaches the registry and runs npm.
- * @returns The parts. Throws a 400 for a remote source with no transport.
+ * @returns The parts.
+ * @throws A 400 for a remote source with no transport.
  */
 async function sourceParts(request: InstallRequest, name: string, deps: InstallerDeps): Promise<SourceParts> {
   const { source } = request;
@@ -397,7 +410,7 @@ async function sourceParts(request: InstallRequest, name: string, deps: Installe
       return { transport: buildPypiTransport(source.package, source.version) };
     default:
       if (!request.transport) {
-        throw badInput('A "transport" is required when installing a remote server');
+        throw httpBadInput('A "transport" is required when installing a remote server');
       }
       return { transport: request.transport };
   }

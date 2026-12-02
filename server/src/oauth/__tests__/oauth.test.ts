@@ -4,18 +4,19 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { ErrorCode } from '@mcp-router/shared';
+import { ErrorCode, HttpStatus, MS_PER_MINUTE } from '@mcp-router/shared';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createTestAuthHost, mintTestKey } from '../../auth/__tests__/test-auth.ts';
-import type { AuthHost } from '../../auth/auth-host.ts';
+import { createTestAuth, mintTestKey } from '../../auth/__tests__/test-auth.ts';
+import type { Auth } from '../../auth/better-auth.ts';
 import type { ConfigStore } from '../../config/store.ts';
+import { OAUTH_DEFAULTS } from '../../core/defaults.ts';
 import { createTestDb, createTestStore, resetTestDb } from '../../db/__tests__/test-db.ts';
 import type { Database } from '../../db/client.ts';
 import { GatewayManager } from '../../gateway/manager.ts';
-import { createApp } from '../../http/app.ts';
+import { type BuiltApp, createApp } from '../../http/app.ts';
 import { applyOAuthClient, dropSignInOnMove, OAuthService } from '../service.ts';
 
 /** What the stub login has seen and will accept. */
@@ -52,11 +53,11 @@ async function startUpstream(): Promise<Upstream> {
   const server: Server = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', base);
     if (url.pathname.startsWith('/.well-known/oauth-protected-resource')) {
-      json(res, 200, { resource: `${base}/mcp`, authorization_servers: [base] });
+      json(res, HttpStatus.Ok, { resource: `${base}/mcp`, authorization_servers: [base] });
       return;
     }
     if (url.pathname === '/.well-known/oauth-authorization-server') {
-      json(res, 200, {
+      json(res, HttpStatus.Ok, {
         issuer: base,
         authorization_endpoint: `${base}/authorize`,
         token_endpoint: `${base}/token`,
@@ -75,7 +76,7 @@ async function startUpstream(): Promise<Upstream> {
         refreshes += 1;
         const access = `at-refreshed-${refreshes}`;
         state.valid.add(access);
-        json(res, 200, { access_token: access, token_type: 'Bearer', expires_in: 3600 });
+        json(res, HttpStatus.Ok, { access_token: access, token_type: 'Bearer', expires_in: 3600 });
         return;
       }
       const issued = state.codes.get(form.code ?? '');
@@ -89,18 +90,18 @@ async function startUpstream(): Promise<Upstream> {
         issued.redirectUri !== form.redirect_uri ||
         issued.clientId !== form.client_id
       ) {
-        json(res, 400, { error: 'invalid_grant' });
+        json(res, HttpStatus.BadRequest, { error: 'invalid_grant' });
         return;
       }
       state.valid.add('at-1');
-      json(res, 200, { access_token: 'at-1', token_type: 'Bearer', expires_in: 3600, refresh_token: 'rt-1' });
+      json(res, HttpStatus.Ok, { access_token: 'at-1', token_type: 'Bearer', expires_in: 3600, refresh_token: 'rt-1' });
       return;
     }
     if (url.pathname === '/mcp') {
       const bearer = req.headers.authorization?.replace(/^Bearer /, '');
       if (!bearer || state.valid.has(bearer) === false) {
         res
-          .writeHead(401, {
+          .writeHead(HttpStatus.Unauthorized, {
             'www-authenticate': `Bearer resource_metadata="${base}/.well-known/oauth-protected-resource/mcp"`,
           })
           .end();
@@ -115,7 +116,7 @@ async function startUpstream(): Promise<Upstream> {
       await transport.handleRequest(req, res, raw ? JSON.parse(raw) : undefined);
       return;
     }
-    res.writeHead(404).end();
+    res.writeHead(HttpStatus.NotFound).end();
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -146,8 +147,10 @@ describe('remote OAuth sign-in', () => {
   let manager: GatewayManager;
   let upstream: Upstream;
   let token: string;
-  let authHost: AuthHost;
-  let app: ReturnType<typeof createApp>;
+  let auth: Auth;
+  let app: BuiltApp['app'];
+  /** The service's clock, in ms since the epoch. A test moves it on. */
+  let clock: number;
 
   beforeAll(async () => {
     database = await createTestDb();
@@ -162,21 +165,22 @@ describe('remote OAuth sign-in', () => {
     dataDir = await mkdtemp(path.join(tmpdir(), 'mcp-router-oauth-'));
     await resetTestDb(database);
     store = await createTestStore(database, dataDir);
-    authHost = createTestAuthHost(database.db);
-    token = await mintTestKey(database.db, authHost);
+    auth = createTestAuth(database.db);
+    token = await mintTestKey(database.db, auth);
     upstream = await startUpstream();
-    oauth = new OAuthService(store);
+    clock = Date.now();
+    oauth = new OAuthService(store, { now: () => clock });
     manager = new GatewayManager(() => store.getSettings(), oauth);
     oauth.setOnChange((name) => manager.resetServer(name));
     await manager.reconcile(store.getServers());
-    app = createApp({
+    ({ app } = createApp({
       db: database.db,
-      authHost,
+      auth,
       store,
       manager,
       oauth,
       appDistDir: path.join(dataDir, 'no-such-dist'),
-    });
+    }));
   });
 
   afterEach(async () => {
@@ -259,7 +263,7 @@ describe('remote OAuth sign-in', () => {
     expect(params.get('resource')).toBe(upstream.url);
 
     const callback = await request(app).get('/oauth/callback').query({ code, state });
-    expect(callback.status).toBe(200);
+    expect(callback.status).toBe(HttpStatus.Ok);
     expect(callback.text).toContain('postMessage');
     expect(callback.text).toContain('"http://router.test"');
 
@@ -298,9 +302,22 @@ describe('remote OAuth sign-in', () => {
     const started = await startSignIn('ha', 'http://router.test');
     const { code, state } = login(upstream, started.data.startServerOAuth.authorizationUrl);
 
-    expect((await request(app).get('/oauth/callback').query({ code, state: 'forged' })).status).toBe(400);
-    expect((await request(app).get('/oauth/callback').query({ code, state })).status).toBe(200);
-    expect((await request(app).get('/oauth/callback').query({ code, state })).status).toBe(400);
+    expect((await request(app).get('/oauth/callback').query({ code, state: 'forged' })).status).toBe(
+      HttpStatus.BadRequest,
+    );
+    expect((await request(app).get('/oauth/callback').query({ code, state })).status).toBe(HttpStatus.Ok);
+    expect((await request(app).get('/oauth/callback').query({ code, state })).status).toBe(HttpStatus.BadRequest);
+  });
+
+  it('refuses a callback once the sign-in has outlived its time', async () => {
+    await addRemote();
+    const started = await startSignIn('ha', 'http://router.test');
+    const { code, state } = login(upstream, started.data.startServerOAuth.authorizationUrl);
+
+    clock += OAUTH_DEFAULTS.flowTtlMinutes * MS_PER_MINUTE + 1;
+
+    expect((await request(app).get('/oauth/callback').query({ code, state })).status).toBe(HttpStatus.BadRequest);
+    expect(store.getServer('ha')?.oauth?.tokens).toBeUndefined();
   });
 
   it('reports a login the user cancelled to the window that opened it', async () => {
@@ -310,7 +327,7 @@ describe('remote OAuth sign-in', () => {
 
     const res = await request(app).get('/oauth/callback').query({ state, error: 'access_denied' });
 
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(HttpStatus.BadRequest);
     expect(res.text).toContain('access_denied');
     expect(res.text).toContain('"ok":false');
     expect(store.getServer('ha')?.oauth?.tokens).toBeUndefined();
@@ -331,7 +348,7 @@ describe('remote OAuth sign-in', () => {
 
     const res = await request(app).get('/oauth/client-metadata.json');
 
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(HttpStatus.Ok);
     expect(res.body).toMatchObject({
       client_id: 'https://router.example.com/oauth/client-metadata.json',
       redirect_uris: ['https://router.example.com/oauth/callback'],

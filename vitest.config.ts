@@ -17,6 +17,9 @@ export default defineConfig({
         test: {
           name: 'server',
           environment: 'node',
+          // Forks, not threads: each file starts its own PGlite (WebAssembly), and on threads the run was slower and
+          // two files that open one inside a test timed out on a busy machine.
+          pool: 'forks',
           sequence: { groupOrder: 0 },
           include: ['server/src/**/*.test.ts', 'shared/src/**/*.test.ts'],
         },

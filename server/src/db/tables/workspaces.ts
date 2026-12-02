@@ -1,5 +1,5 @@
-import { id } from '@cubicecho/server-kit/columns';
-import { boolean, pgTable, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
+import { id, timestamps } from '@cubicecho/server-kit/columns';
+import { boolean, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
 
 /** A custom aggregate exposing a chosen subset of servers at /mcp/w/<slug>. */
 export const workspaces = pgTable(
@@ -13,11 +13,7 @@ export const workspaces = pgTable(
     /** Off 404s the endpoint without deleting the workspace. */
     enabled: boolean('enabled').notNull().default(true),
     description: text('description'),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp('updated_at', { withTimezone: true })
-      .notNull()
-      .defaultNow()
-      .$onUpdate(() => new Date()),
+    ...timestamps(),
   },
   (table) => [uniqueIndex('uq_workspaces_slug').on(table.slug)],
 );

@@ -75,7 +75,8 @@ async function isAdminUser(auth: Auth, userId: string): Promise<boolean> {
  */
 async function keyIdentity(auth: Auth, key: string): Promise<Identity> {
   const { valid, key: verified } = await auth.api.verifyApiKey({ body: { key } });
-  if (valid === false || verified === null) {
+  const isRefused = valid === false || verified === null;
+  if (isRefused) {
     return ANONYMOUS;
   }
   const userId = verified.referenceId === IMPORTED_KEY_OWNER ? null : verified.referenceId;

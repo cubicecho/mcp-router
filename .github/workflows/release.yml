@@ -16,6 +16,11 @@ on:
         description: The released version to build and push the images of, such as 4.0.0
         required: true
 
+# One release at a time: two CI runs finishing close together must not cut versions side by side.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
   release:
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
@@ -31,8 +36,10 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-          # By hand, the released tag, whose package.json carries the version /healthz reports.
-          ref: ${{ inputs.version && format('v{0}', inputs.version) || '' }}
+          # After CI, the commit CI tested; semantic-release skips it if main has moved on, and the
+          # later CI run releases that. By hand, the released tag, whose package.json carries the
+          # version /healthz reports.
+          ref: ${{ inputs.version && format('v{0}', inputs.version) || github.event.workflow_run.head_sha }}
 
       - name: Semantic Release
         id: semantic
@@ -51,7 +58,7 @@ jobs:
         id: release
         env:
           CUT: ${{ steps.semantic.outputs.new_release_published }}
-          CUT_VERSION: ${{ steps.release.outputs.version }}
+          CUT_VERSION: ${{ steps.semantic.outputs.new_release_version }}
           ASKED: ${{ inputs.version }}
         run: |
           if [ -n "$ASKED" ]; then
