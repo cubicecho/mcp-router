@@ -23,7 +23,12 @@ const QUESTION = {
   requestedSchema: { type: 'object' as const, properties: { name: { type: 'string' as const } } },
 };
 
-/** A request that has not settled, run for `owner`. */
+/**
+ * Builds a request that has not settled.
+ *
+ * @param [owner] - The session it runs for.
+ * @returns The running request.
+ */
 const running = (owner?: Server) => ({ session: owner, settled: new AbortController().signal });
 
 describe('InFlightLedger', () => {

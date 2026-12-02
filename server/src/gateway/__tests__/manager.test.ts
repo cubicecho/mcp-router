@@ -21,6 +21,12 @@ import { ECHO_INSTRUCTIONS } from './fixtures/echo-instructions.ts';
 
 const settings = settingsFileSchema.parse({});
 const { maxEntries, valueMaxChars } = ACTIVITY_DEFAULTS;
+/**
+ * Builds a remote server's config, at a URL nothing in these tests dials.
+ *
+ * @param name - The server's name.
+ * @returns The parsed config.
+ */
 const remoteConfig = (name: string) =>
   serverConfigSchema.parse({
     name,
@@ -28,6 +34,12 @@ const remoteConfig = (name: string) =>
     transport: { type: 'streamable-http', url: 'https://example.com/mcp' },
   });
 
+/**
+ * Builds a manager over remote servers that are registered but never dialled.
+ *
+ * @param names - The servers.
+ * @returns The reconciled manager.
+ */
 async function newManager(names: string[]): Promise<GatewayManager> {
   const manager = new GatewayManager(() => settings);
   await manager.reconcile(names.map(remoteConfig));
