@@ -205,26 +205,48 @@ function connectionRow(config: ServerConfig): McpServerConfig {
   return { id: '', label: '', enabled: config.enabled, ...toConnection(config) };
 }
 
-/**
- * Words one of the pool's refusals of a connection, for the management API.
- *
- * @param code - The refusal; `client()` and `use()` throw only the first four, and anything else reads as a failed
- * connect.
- * @param name - The server, by its own name.
- * @returns The one-line message.
- */
-function refusalMessage(code: McpPoolErrorCode, name: string): string {
-  switch (code) {
-    case 'unknown-server':
-      return `Unknown server "${name}"`;
-    case 'disabled':
-      return `Server "${name}" is disabled`;
-    case 'backoff':
-      return `Server "${name}" crashed recently; retrying is backed off`;
-    default:
-      return `Failed to connect to server "${name}"`;
-  }
+/** How the management API words one of the pool's refusals, and what it adds to it. */
+interface Refusal {
+  /** The one-line message, naming the server by its own name. */
+  message: (name: string) => string;
+  /** Whether the pool's detail (a child's stderr tail) is passed on. */
+  showsDetail: boolean;
+  /** Whether a remote server that wants a sign-in is told to sign in instead. */
+  mayNeedSignIn: boolean;
 }
+
+/** A refusal read as a failed connect: `client()` and `use()` throw only the first four codes, and the rest read so. */
+const FAILED_CONNECT: Refusal = {
+  message: (name) => `Failed to connect to server "${name}"`,
+  showsDetail: true,
+  mayNeedSignIn: false,
+};
+
+/**
+ * Each of the pool's refusal codes, as the management API answers it.
+ *
+ * @remarks
+ * A server that does not exist or is off has no stderr worth showing. `backoff` and `connect-failed` are where a
+ * remote server that wants a sign-in ends up, since the retry a 503 promises will not help it.
+ */
+const REFUSAL_BY_CODE = {
+  'unknown-server': { message: (name) => `Unknown server "${name}"`, showsDetail: false, mayNeedSignIn: false },
+  disabled: { message: (name) => `Server "${name}" is disabled`, showsDetail: false, mayNeedSignIn: false },
+  backoff: {
+    message: (name) => `Server "${name}" crashed recently; retrying is backed off`,
+    showsDetail: true,
+    mayNeedSignIn: true,
+  },
+  'connect-failed': { ...FAILED_CONNECT, mayNeedSignIn: true },
+  'unknown-tool': FAILED_CONNECT,
+  'out-of-scope': FAILED_CONNECT,
+  'no-configs': FAILED_CONNECT,
+  'tool-error': FAILED_CONNECT,
+  'invalid-arguments': FAILED_CONNECT,
+  timeout: FAILED_CONNECT,
+  aborted: FAILED_CONNECT,
+  unsupported: FAILED_CONNECT,
+} satisfies Record<McpPoolErrorCode, Refusal>;
 
 /** The notification a downstream logs with, which is relayed to the session that caused it where one can be named. */
 const LOG_MESSAGE = 'notifications/message';
@@ -557,16 +579,17 @@ export class GatewayManager {
       throw cause;
     }
     const name = this.meta.get(key)?.config.name ?? key;
-    if ((cause.code === 'backoff' || cause.code === 'connect-failed') && this.remoteAuth?.requiresSignIn(name)) {
+    const refusal = REFUSAL_BY_CODE[cause.code];
+    const needsSignIn = refusal.mayNeedSignIn && this.remoteAuth?.requiresSignIn(name) === true;
+    if (needsSignIn) {
       throw upstreamFailed(
         `Server "${name}" needs you to sign in`,
         'Open the server in MCP Router and choose Sign in.',
         { cause },
       );
     }
-    // A server that does not exist or is off has no stderr worth showing.
-    const detail = cause.code === 'unknown-server' || cause.code === 'disabled' ? undefined : cause.detail;
-    throw errorForStatus(httpStatusFor(cause.code), refusalMessage(cause.code, name), detail, { cause });
+    const detail = refusal.showsDetail ? cause.detail : undefined;
+    throw errorForStatus(httpStatusFor(cause.code), refusal.message(name), detail, { cause });
   }
 
   /**
