@@ -204,9 +204,9 @@ export function selectFromEntry(
   const packages = entry.server.packages ?? [];
   const remotes = entry.server.remotes ?? [];
   if (selector !== undefined) {
-    const remoteMatch = selector.match(/^remote:(\d+)$/);
-    if (remoteMatch) {
-      const remote = remotes[Number(remoteMatch[1])];
+    const remoteIndex = selector.match(/^remote:(?<index>\d+)$/)?.groups?.index;
+    if (remoteIndex !== undefined) {
+      const remote = remotes[Number(remoteIndex)];
       if (!remote) {
         throw httpBadInput(`packageSelector "${selector}" does not match any remote`);
       }
