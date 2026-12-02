@@ -14,6 +14,7 @@ import {
   databaseUrl,
   dbConnectTimeoutMs,
   dataDir as envDataDir,
+  isLoopbackHost,
   isProduction,
   listenHost,
   listenPort,
@@ -36,9 +37,6 @@ import { createApp } from './http/app.ts';
 import { tuneInbound } from './http/tuning.ts';
 import { OAuthService } from './oauth/service.ts';
 import { movePairing, PairingMove } from './sso/migrate.ts';
-
-/** Hosts that only this machine can reach. */
-const LOOPBACK_HOSTS = new Set(['127.0.0.1', '::1', 'localhost']);
 
 /**
  * Opens and migrates the database, loads the config, starts the gateway and the HTTP server, and arranges a graceful
@@ -109,7 +107,7 @@ async function main(): Promise<void> {
   const host = listenHost(store.getSettings().host);
   const instanceName = () => `${ROUTER_TITLE} on ${store.getSettings().instanceId ?? 'router'}`;
   // A router bound to loopback can't be reached from the LAN, so announcing it would only mislead.
-  const isLanReachable = host === undefined || LOOPBACK_HOSTS.has(host) === false;
+  const isLanReachable = host === undefined || isLoopbackHost(host) === false;
   const advertiser = createAdvertiser({
     isWanted: () => store.getSettings().lanAdvertise && isLanReachable,
     options: () => ({ name: instanceName(), port }),
