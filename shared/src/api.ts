@@ -184,13 +184,6 @@ export const promptGetRequestSchema = z.object({
 /** One prompt get the UI makes. */
 export type PromptGetRequest = z.infer<typeof promptGetRequestSchema>;
 
-/** What `GET /healthz` answers. No auth, so it says nothing but that the process is serving. */
-export interface Health {
-  ok: boolean;
-  /** The released version. */
-  version: string;
-}
-
 /** The router's own status: version, uptime and server counts. */
 const routerStatusSchema = z.object({
   version: z.string(),
@@ -203,6 +196,10 @@ const routerStatusSchema = z.object({
   publicUrl: z.string().optional(),
   /** This router's network name, from the stored `instanceId`. */
   instanceId: z.string(),
+  /** Whether the proxied /mcp endpoints take clients without a key now: the setting, at a private address. */
+  mcpOpen: z.boolean(),
+  /** The setting itself. */
+  openMcp: z.boolean(),
   /** Whether the router announces itself on the local network. */
   lanAdvertise: z.boolean(),
   /** Whether the router watches the local network for servers to offer. */
@@ -290,6 +287,8 @@ export const createApiKeyRequestSchema = z.object({
   name: z.string().trim().min(1, 'Name the key.').max(API_KEY_NAME_MAX_LENGTH),
   /** Days until it stops working; null or absent for never. */
   expiresInDays: z.number().int().min(1).max(API_KEY_MAX_EXPIRES_IN_DAYS).nullable().default(null),
+  /** Whether it may manage servers, workspaces and registries. Only an admin may ask for it. */
+  canManage: z.boolean().default(false),
 });
 /** One API key the operator asks for. */
 export type CreateApiKeyRequest = z.infer<typeof createApiKeyRequestSchema>;

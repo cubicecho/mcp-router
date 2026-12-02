@@ -1,11 +1,12 @@
+import { id } from '@cubicecho/server-kit/columns';
 import type { DiscoveredFrom, EnvVarMeta, ServerOAuth, ServerSource, ServerTransport } from '@mcp-router/shared';
-import { boolean, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, integer, jsonb, pgTable, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
 
 /** One installed (or added) MCP server. The columns are `serverConfigSchema`'s keys. */
 export const servers = pgTable(
   'servers',
   {
-    id: uuid('id').primaryKey().defaultRandom(),
+    id: id(),
     /** The route segment (/mcp/<name>) and install dir name; `serverNameSchema` rules. */
     name: text('name').notNull(),
     displayName: text('display_name'),

@@ -1,10 +1,10 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { createRateLimiter } from '@cubicecho/server-kit/auth';
 import { type ExecutionResult, type GraphQLSchema, graphql } from 'graphql';
 import { createTestAuthHost, signInTestOperator } from '../../auth/__tests__/test-auth.ts';
 import type { AuthHost } from '../../auth/auth-host.ts';
-import { createRateLimiter } from '../../auth/rate-limit.ts';
 import type { ConfigStore } from '../../config/store.ts';
 import {
   CALLER_AGENT,
@@ -51,12 +51,12 @@ const TEST_KEY_ID = '00000000-0000-4000-8000-00000000a9e7';
  */
 function identityOf(caller: Caller | null, operatorId: string): Identity {
   if (caller === CALLER_OPERATOR) {
-    return { caller, userId: operatorId, role: Role.Admin, keyId: null };
+    return { caller, userId: operatorId, role: Role.Admin, keyId: null, canManage: true };
   }
   if (caller === CALLER_AGENT) {
-    return { caller, userId: operatorId, role: null, keyId: TEST_KEY_ID };
+    return { caller, userId: operatorId, role: null, keyId: TEST_KEY_ID, canManage: true };
   }
-  return { caller: null, userId: null, role: null, keyId: null };
+  return { caller: null, userId: null, role: null, keyId: null, canManage: false };
 }
 
 /** What a refused operation answered. */
@@ -77,7 +77,7 @@ export interface Harness {
   /** Runs an operation in-process as `caller` and returns the raw result. */
   run: (query: string, variables?: Variables, caller?: Caller | null) => Promise<ExecutionResult>;
   /** Runs an operation in-process as exactly this identity, for tests about who may do what. */
-  runAs: (identity: Identity, query: string, variables?: Variables) => Promise<ExecutionResult>;
+  runAs: (identity: Identity, query: string, variables?: Variables, headers?: Headers) => Promise<ExecutionResult>;
   /** The auth host the context hands out: pairing rebuilds it. */
   authHost: AuthHost;
   /** Runs as the operator and returns `data`; throws the first error's cause, so a failure reads as the real bug. */
@@ -105,7 +105,7 @@ export async function createHarness(database: Database, overrides: HarnessOverri
   const oauth = new OAuthService(store);
   const manager = new GatewayManager(() => store.getSettings(), oauth);
   const unfollow = reconcileOnChange({ store, manager });
-  const authHost = overrides.authHost ?? (await createTestAuthHost(db));
+  const authHost = overrides.authHost ?? createTestAuthHost(db);
   // A real account, so the fields that act for the signed-in person find one. Made on first use: a router with no
   // accounts behaves differently (anyone may pair a provider).
   let operatorId: string | undefined;
@@ -128,12 +128,12 @@ export async function createHarness(database: Database, overrides: HarnessOverri
   const schema = schemas.get(db) ?? createSchema(db).schema;
   schemas.set(db, schema);
 
-  const runAs: Harness['runAs'] = (identity, query, variables) => {
+  const runAs: Harness['runAs'] = (identity, query, variables, headers = new Headers()) => {
     const contextValue: Context = {
       ...deps,
       ...identity,
       auth: authHost.current(),
-      headers: new Headers(),
+      headers,
       ip: UNKNOWN_IP,
     };
     return graphql({ schema, source: query, contextValue, variableValues: variables });

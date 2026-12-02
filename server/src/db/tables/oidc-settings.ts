@@ -2,10 +2,8 @@ import { sql } from 'drizzle-orm';
 import { check, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
 
 /**
- * The OIDC provider this instance was paired with (server/sso/pairing.ts): one row or none,
- * owned by no user and written only by the server. OIDC_ISSUER in the environment wins over it.
- * The client secret and the registration access token are credentials, and nothing reads them back
- * out through the API, which is why the table is not in the GraphQL schema.
+ * The one OIDC pairing of a router before 4.0. Boot moves it to `sso_providers` (sso/migrate.ts) and a later release drops
+ * the table. It holds credentials, so it is not in the GraphQL schema.
  */
 export const oidcSettings = pgTable(
   'oidc_settings',

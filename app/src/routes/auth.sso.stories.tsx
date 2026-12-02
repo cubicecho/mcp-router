@@ -11,7 +11,7 @@ const meta = {
   title: 'routes/auth-sso',
   parameters: {
     route: '/auth/sso?token=one-time',
-    api: { ...appRoutes(), VerifyOneTimeToken: { verifyOneTimeToken: { token: 'sso-session', userId: OPERATOR_ID } } },
+    api: { ...appRoutes(), VerifyOidcSignIn: { verifyOidcSignIn: { token: 'sso-session', userId: OPERATOR_ID } } },
   },
   beforeEach: () => {
     forgetSession();
@@ -25,12 +25,12 @@ export const SpendsTheTokenAndOpensTheApp: Story = {
     const canvas = within(canvasElement);
     await expect(await canvas.findByRole('navigation', { name: 'Main' })).toBeVisible();
     await expect(sessionToken()).toBe('sso-session');
-    await expect(apiRequest).toHaveBeenCalledWith('VerifyOneTimeToken', { token: 'one-time' });
+    await expect(apiRequest).toHaveBeenCalledWith('VerifyOidcSignIn', { token: 'one-time' });
   },
 };
 
 export const WhileSigningIn: Story = {
-  parameters: { api: { ...appRoutes(), VerifyOneTimeToken: pending() } },
+  parameters: { api: { ...appRoutes(), VerifyOidcSignIn: pending() } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByRole('heading', { name: 'Signing in', level: 1 })).toBeVisible();
@@ -42,7 +42,7 @@ export const WhenTheTokenIsSpentOrExpired: Story = {
   parameters: {
     api: {
       ...appRoutes(),
-      VerifyOneTimeToken: apiError(HttpStatus.Ok, ErrorCode.Unauthenticated, 'Invalid or expired sign-in.'),
+      VerifyOidcSignIn: apiError(HttpStatus.Ok, ErrorCode.Unauthenticated, 'Invalid or expired sign-in.'),
     },
   },
   play: async ({ canvasElement }) => {
@@ -61,6 +61,6 @@ export const WithoutAToken: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByRole('heading', { name: "Sign-in didn't finish" })).toBeVisible();
-    await waitFor(() => expect(apiRequest).not.toHaveBeenCalledWith('VerifyOneTimeToken', expect.anything()));
+    await waitFor(() => expect(apiRequest).not.toHaveBeenCalledWith('VerifyOidcSignIn', expect.anything()));
   },
 };

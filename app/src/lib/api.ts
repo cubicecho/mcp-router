@@ -22,6 +22,7 @@ import type {
   ApiKeyFieldsFragment,
   AuthConfigQuery,
   CreateApiKeyMutation,
+  CreateSignInLinkMutation,
   EditServerInput,
   InstallServerInput,
   LanDiscoveryFieldsFragment,
@@ -32,6 +33,7 @@ import type {
   McpToolFieldsFragment,
   McpToolResultFieldsFragment,
   MeQuery,
+  PeopleQuery,
   ReloadConfigMutation,
   RouterStatusFieldsFragment,
   SaveWorkspaceInput,
@@ -40,6 +42,7 @@ import type {
   SsoSetupFieldsFragment,
   StartServerOAuthMutation,
   UpdateSettingInput,
+  UsersRoleEnum,
   WorkspaceFieldsFragment,
 } from '@/__generated__/graphql';
 import { ServerRuntimeState } from '@/__generated__/graphql';
@@ -231,6 +234,8 @@ graphql(`
     idleTimeoutMs
     publicUrl
     instanceId
+    mcpOpen
+    openMcp
     lanAdvertise
     lanDiscovery
   }
@@ -1170,13 +1175,17 @@ export async function deleteWorkspace(slug: string): Promise<void> {
 }
 
 /** The settings the UI edits. */
-export type SettingsChanges = Pick<UpdateSettingInput, 'idleTimeoutMs' | 'publicUrl' | 'lanAdvertise' | 'lanDiscovery'>;
+export type SettingsChanges = Pick<
+  UpdateSettingInput,
+  'idleTimeoutMs' | 'publicUrl' | 'openMcp' | 'lanAdvertise' | 'lanDiscovery'
+>;
 
 const UpdateSettingMutationDocument = graphql(`
   mutation UpdateSetting($set: UpdateSettingInput!) {
     updateSetting(set: $set, where: { id: { eq: 1 } }) {
       idleTimeoutMs
       publicUrl
+      openMcp
       lanAdvertise
       lanDiscovery
     }
@@ -1187,6 +1196,7 @@ const UpdateSettingMutationDocument = graphql(`
 export interface SavedSettings {
   idleTimeoutMs: number;
   publicUrl: string | null;
+  openMcp: boolean;
   lanAdvertise: boolean;
   lanDiscovery: boolean;
 }
@@ -1263,11 +1273,16 @@ export async function setDismissed(change: { key: string; dismissed: boolean }):
 
 graphql(`
   fragment SsoSetupFields on SsoSetup {
-    source
-    issuer
-    name
+    providers {
+      providerId
+      name
+      source
+      issuer
+      redirectUri
+    }
     canPair
-    redirectUri
+    maxProviders
+    envRedirectUri
   }
 
   fragment ApiKeyFields on ApiKey {
@@ -1277,10 +1292,12 @@ graphql(`
     createdAt
     lastUsedAt
     expiresAt
+    canManage
+    ownerEmail
   }
 `);
 
-/** How the sign-in page may sign someone in: the trusted network, the provider, and whether pairing is allowed. */
+/** How the sign-in page may sign someone in: whether it is set up yet, the providers, and whether pairing is allowed. */
 export type AuthConfig = AuthConfigQuery;
 
 /** How sign-in through an OIDC provider is set up, and whether the operator may change it. */
@@ -1295,16 +1312,18 @@ export type CreatedApiKey = CreateApiKeyMutation['createApiKey'];
 const AuthConfigQueryDocument = graphql(`
   query AuthConfig {
     authConfig {
-      trustedNetwork
-      sso {
+      setup {
+        needsCode
+        codeIsInLog
+        endsAt
+      }
+      ssoProviders {
         name
         signInUrl
       }
     }
     ssoSetup {
-      source
       canPair
-      redirectUri
     }
   }
 `);
@@ -1312,15 +1331,15 @@ const AuthConfigQueryDocument = graphql(`
 /**
  * Reads how the sign-in page may sign someone in. Answered signed out.
  *
- * @returns The trusted-network flag, the provider to offer, and whether a provider may be paired.
+ * @returns The trusted-network flag, the providers to offer, and whether one may be paired.
  */
 export async function getAuthConfig(): Promise<AuthConfig> {
   return request(AuthConfigQueryDocument, {});
 }
 
-const SignInOnTrustedNetworkMutationDocument = graphql(`
-  mutation SignInOnTrustedNetwork {
-    signInOnTrustedNetwork {
+const SetUpMutationDocument = graphql(`
+  mutation SetUp($email: String!, $code: String) {
+    setUp(email: $email, code: $code) {
       token
       userId
     }
@@ -1328,17 +1347,76 @@ const SignInOnTrustedNetworkMutationDocument = graphql(`
 `);
 
 /**
- * Signs whoever opened the UI in as the local admin. Only on a trusted network (`SECURE_LOCAL_NET`).
+ * Sets up a router with no account: makes the first one, its admin, and signs it in.
  *
+ * @param email - Its address.
+ * @param code - The setup code, or null under OPEN_SETUP.
  * @returns The session token to keep.
  */
-export async function signInOnTrustedNetwork(): Promise<string> {
-  return (await request(SignInOnTrustedNetworkMutationDocument, {})).signInOnTrustedNetwork.token;
+export async function setUp(email: string, code: string | null): Promise<string> {
+  return (await request(SetUpMutationDocument, { email, code })).setUp.token;
 }
 
-const VerifyOneTimeTokenMutationDocument = graphql(`
-  mutation VerifyOneTimeToken($token: String!) {
-    verifyOneTimeToken(token: $token) {
+const CreateSignInLinkMutationDocument = graphql(`
+  mutation CreateSignInLink {
+    createSignInLink {
+      token
+      expiresAt
+    }
+  }
+`);
+
+/** A link's token, which signs another device in once. */
+export type SignInLink = CreateSignInLinkMutation['createSignInLink'];
+
+/**
+ * Makes a link that signs another device in as the signed-in person, once.
+ *
+ * @returns Its token and when it stops working.
+ */
+export async function createSignInLink(): Promise<SignInLink> {
+  return (await request(CreateSignInLinkMutationDocument, {})).createSignInLink;
+}
+
+const SpendSignInLinkMutationDocument = graphql(`
+  mutation SpendSignInLink($token: String!) {
+    spendSignInLink(token: $token) {
+      token
+      userId
+    }
+  }
+`);
+
+/**
+ * Signs in with a link, and uses it up.
+ *
+ * @param token - From the link's address.
+ * @returns The session token to keep.
+ */
+export async function spendSignInLink(token: string): Promise<string> {
+  return (await request(SpendSignInLinkMutationDocument, { token })).spendSignInLink.token;
+}
+
+const ChangeEmailMutationDocument = graphql(`
+  mutation ChangeEmail($newEmail: String!) {
+    changeEmail(newEmail: $newEmail) {
+      status
+    }
+  }
+`);
+
+/**
+ * Changes the signed-in person's address, while nothing has verified it.
+ *
+ * @param newEmail - The new address.
+ */
+export async function changeEmail(newEmail: string): Promise<void> {
+  await request(ChangeEmailMutationDocument, { newEmail });
+}
+
+const VerifyOidcSignInMutationDocument = graphql(`
+  mutation VerifyOidcSignIn($token: String!) {
+    verifyOidcSignIn(token: $token) {
       token
       userId
     }
@@ -1351,8 +1429,8 @@ const VerifyOneTimeTokenMutationDocument = graphql(`
  * @param token - The one-time token from the callback's URL.
  * @returns The session token to keep.
  */
-export async function verifyOneTimeToken(token: string): Promise<string> {
-  return (await request(VerifyOneTimeTokenMutationDocument, { token })).verifyOneTimeToken.token;
+export async function verifyOidcSignIn(token: string): Promise<string> {
+  return (await request(VerifyOidcSignInMutationDocument, { token })).verifyOidcSignIn.token;
 }
 
 const MeQueryDocument = graphql(`
@@ -1365,6 +1443,48 @@ const MeQueryDocument = graphql(`
     }
   }
 `);
+
+const PeopleQueryDocument = graphql(`
+  query People {
+    people {
+      id
+      name
+      email
+      role
+    }
+  }
+`);
+
+/** Someone who has an account. */
+export type Person = PeopleQuery['people'][number];
+
+/**
+ * Lists everyone who has an account. Only for an admin.
+ *
+ * @returns The people, oldest first.
+ */
+export async function listPeople(): Promise<Person[]> {
+  return (await request(PeopleQueryDocument, {})).people;
+}
+
+const SetUserRoleMutationDocument = graphql(`
+  mutation SetUserRole($userId: UUID!, $role: UsersRoleEnum!) {
+    setUserRole(userId: $userId, role: $role) {
+      id
+      role
+    }
+  }
+`);
+
+/**
+ * Gives a person a role. Only for an admin.
+ *
+ * @param userId - The person.
+ * @param role - Their new role.
+ */
+export async function setUserRole(userId: string, role: UsersRoleEnum): Promise<void> {
+  await request(SetUserRoleMutationDocument, { userId, role });
+}
 
 /** Who the UI is signed in as. */
 export type Viewer = MeQuery['me'];
@@ -1406,15 +1526,15 @@ const SsoSetupQueryDocument = graphql(`
 /**
  * Reads how sign-in through an OIDC provider is set up.
  *
- * @returns Where the provider comes from, its name, whether it may be changed, and the redirect URI.
+ * @returns The providers, whether they may be changed, and the redirect URI to register by hand.
  */
 export async function getSsoSetup(): Promise<SsoSetup> {
   return (await request(SsoSetupQueryDocument, {})).ssoSetup;
 }
 
 const PairSsoMutationDocument = graphql(`
-  mutation PairSso($setupUrl: String!) {
-    pairSso(setupUrl: $setupUrl) {
+  mutation PairSso($setupUrl: String!, $setupCode: String) {
+    pairSso(setupUrl: $setupUrl, setupCode: $setupCode) {
       ...SsoSetupFields
     }
   }
@@ -1424,27 +1544,29 @@ const PairSsoMutationDocument = graphql(`
  * Pairs the router with the provider a setup URL names.
  *
  * @param setupUrl - The URL the provider gave, trimmed.
+ * @param [setupCode] - On a router with no account, the setup code.
  * @returns How sign-in is set up afterwards.
  */
-export async function pairSso(setupUrl: string): Promise<SsoSetup> {
-  return (await request(PairSsoMutationDocument, { setupUrl })).pairSso;
+export async function pairSso(setupUrl: string, setupCode: string | null = null): Promise<SsoSetup> {
+  return (await request(PairSsoMutationDocument, { setupUrl, setupCode })).pairSso;
 }
 
 const UnpairSsoMutationDocument = graphql(`
-  mutation UnpairSso {
-    unpairSso {
+  mutation UnpairSso($providerId: String!) {
+    unpairSso(providerId: $providerId) {
       ...SsoSetupFields
     }
   }
 `);
 
 /**
- * Disconnects the paired provider, so the sign-in page stops offering it.
+ * Disconnects a paired provider, so the sign-in page stops offering it.
  *
+ * @param providerId - The provider.
  * @returns How sign-in is set up afterwards.
  */
-export async function unpairSso(): Promise<SsoSetup> {
-  return (await request(UnpairSsoMutationDocument, {})).unpairSso;
+export async function unpairSso(providerId: string): Promise<SsoSetup> {
+  return (await request(UnpairSsoMutationDocument, { providerId })).unpairSso;
 }
 
 const ApiKeysQueryDocument = graphql(`
@@ -1465,8 +1587,8 @@ export async function listApiKeys(): Promise<ApiKey[]> {
 }
 
 const CreateApiKeyMutationDocument = graphql(`
-  mutation CreateApiKey($name: String!, $expiresInDays: Int) {
-    createApiKey(name: $name, expiresInDays: $expiresInDays) {
+  mutation CreateApiKey($name: String!, $expiresInDays: Int, $canManage: Boolean) {
+    createApiKey(name: $name, expiresInDays: $expiresInDays, canManage: $canManage) {
       apiKey {
         ...ApiKeyFields
       }
@@ -1481,6 +1603,8 @@ export interface CreateApiKeyInput {
   name: string;
   /** Days until it stops working; null or left out, it never expires. */
   expiresInDays?: number | null;
+  /** Whether it may manage servers, workspaces and registries. Only an admin may ask for it. */
+  canManage?: boolean;
 }
 
 /**
@@ -1489,8 +1613,9 @@ export interface CreateApiKeyInput {
  * @param input - Its name, and how many days it lasts.
  * @returns The key, with its secret.
  */
-export async function createApiKey({ name, expiresInDays = null }: CreateApiKeyInput): Promise<CreatedApiKey> {
-  return (await request(CreateApiKeyMutationDocument, { name, expiresInDays })).createApiKey;
+export async function createApiKey(input: CreateApiKeyInput): Promise<CreatedApiKey> {
+  const { name, expiresInDays = null, canManage = false } = input;
+  return (await request(CreateApiKeyMutationDocument, { name, expiresInDays, canManage })).createApiKey;
 }
 
 const RevokeApiKeyMutationDocument = graphql(`

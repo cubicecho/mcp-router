@@ -29,10 +29,13 @@ services:
       # Signs UI sessions. Required: the image runs in production, where the
       # router refuses to start without a strong one. `openssl rand -hex 32`.
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET, e.g. openssl rand -hex 32}
-      # true: whoever opens the web UI is signed in as the local admin, with no
-      # OIDC provider. Only on a network you trust. MCP clients still need an API
-      # key, made in the UI's Settings.
-      SECURE_LOCAL_NET: ${SECURE_LOCAL_NET:-false}
+      # Who may set up the router while it has no account: whoever has this code.
+      # Unset, the router makes one up and prints it in its log. 16 characters or
+      # more: `openssl rand -hex 16`.
+      SETUP_CODE: ${SETUP_CODE:-}
+      # true: anyone who can reach the router may set it up, for 15 minutes after
+      # it starts. Only on a network nobody else can reach.
+      OPEN_SETUP: ${OPEN_SETUP:-false}
       # Or sign in through an OIDC provider (or paste its setup URL on the login
       # page instead). See .env.example for the rest of the OIDC_* variables.
       OIDC_ISSUER: ${OIDC_ISSUER:-}
@@ -43,7 +46,7 @@ services:
       MCP_ROUTER_TOKEN: ${MCP_ROUTER_TOKEN:-}
     restart: unless-stopped
   postgres:
-    image: postgres:17-alpine
+    image: postgres:18-alpine
     environment:
       POSTGRES_USER: mcp_router
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mcp_router}
@@ -51,7 +54,7 @@ services:
     # No `ports`: the database is for the router beside it. Back up with
     # `docker compose exec postgres pg_dump -U mcp_router mcp_router > backup.sql`.
     volumes:
-      - mcp_router_pgdata:/var/lib/postgresql/data
+      - mcp_router_pgdata:/var/lib/postgresql
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U mcp_router -d mcp_router']
       interval: 5s

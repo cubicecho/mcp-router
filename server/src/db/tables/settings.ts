@@ -7,7 +7,7 @@ export const SETTINGS_ROW_ID = 1;
 
 /**
  * The router's settings: one row, whose columns are the keys `settingsFileSchema` describes.
- * Env vars (PORT, HOST, MCP_ROUTER_TOKEN, SECURE_LOCAL_NET) still win over these at run time.
+ * Env vars (PORT, HOST, MCP_ROUTER_TOKEN) still win over these at run time.
  */
 export const settings = pgTable(
   'settings',
@@ -31,6 +31,8 @@ export const settings = pgTable(
     publicUrl: text('public_url'),
     /** The router's network name. Null until first run writes one from the hostname. */
     instanceId: text('instance_id'),
+    /** Whether /mcp takes clients without a key, at a private address. */
+    openMcp: boolean('open_mcp').notNull().default(false),
     lanAdvertise: boolean('lan_advertise').notNull().default(false),
     lanDiscovery: boolean('lan_discovery').notNull().default(true),
     /** Discovery keys of network servers the operator chose not to add. */

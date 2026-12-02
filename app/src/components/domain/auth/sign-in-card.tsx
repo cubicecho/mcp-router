@@ -10,42 +10,76 @@ import type { SsoSetup } from '@/lib/api';
 import { useSsoSetup, useUnpairSso } from '@/lib/queries';
 import { useToasts } from '@/lib/toast';
 
+/** One provider as Settings lists it. */
+type Provider = SsoSetup['providers'][number];
+
 /**
- * Says where the provider in use comes from.
+ * Says where a provider comes from, and who it is for a caller who may change it.
  *
- * @param setup - How sign-in is set up.
+ * @param provider - The provider.
  * @returns The hint under the provider's row.
  */
-function sourceHint(setup: SsoSetup) {
-  if (setup.source === SsoSource.Env) {
+function sourceHint({ source, issuer }: Provider) {
+  if (source === SsoSource.Env) {
     return (
       <>
         Set by <Code>OIDC_ISSUER</Code> in the server's environment. Change it there.
       </>
     );
   }
-  if (setup.source === SsoSource.Paired) {
-    return 'Paired from a setup URL.';
-  }
-  return setup.canPair
-    ? 'None yet. Connect one below with the setup URL your provider gives you.'
-    : 'None yet. Only the operator can connect one.';
+  return issuer ? `Paired from a setup URL, at ${issuer}` : 'Paired from a setup URL.';
 }
 
 /**
- * The Sign-in card of Settings: which OIDC provider people sign in with, where it comes from, and the redirect URI to
- * register with a provider by hand. Pairs a provider, or disconnects the paired one, where the operator may.
+ * Says that there is no provider, and what to do about it.
+ *
+ * @param setup - How sign-in is set up.
+ * @returns The hint under the empty row.
+ */
+function noneHint({ canPair }: SsoSetup) {
+  return canPair
+    ? 'None yet. Connect one below with the setup URL your provider gives you.'
+    : 'None yet. Only the admin can connect one.';
+}
+
+/**
+ * Disconnects one paired provider, after asking.
+ *
+ * @param props.provider - The provider.
+ * @returns The button.
+ */
+function DisconnectButton({ provider: { providerId, name } }: { provider: Provider }) {
+  const toasts = useToasts();
+  const unpair = useUnpairSso();
+  return (
+    <ConfirmButton
+      title={`Disconnect ${name}?`}
+      description={`The sign-in page stops offering ${name}, and the router's client there is deleted.`}
+      confirmLabel="Disconnect provider"
+      loading={unpair.isPending}
+      onConfirm={() =>
+        unpair.mutate(providerId, {
+          onSuccess: () => toasts.success(`Disconnected ${name}`),
+          onError: toasts.apiError,
+        })
+      }
+      content={`Disconnect ${name}`}
+    />
+  );
+}
+
+/**
+ * The Sign-in card of Settings: which OIDC providers people sign in with, where each comes from, and the redirect URI to
+ * register with a provider by hand. Pairs a provider, or disconnects a paired one, where the caller may.
  *
  * @returns The card.
  */
 export function SignInCard() {
   const toasts = useToasts();
   const query = useSsoSetup();
-  const unpair = useUnpairSso();
   const setup = query.data;
-  const canDisconnect = setup?.source === SsoSource.Paired && setup.canPair;
-  const canConnect = setup?.source === SsoSource.None && setup.canPair;
-  const providerName = setup?.name ?? 'the provider';
+  const pairedCount = setup?.providers.filter(({ source }) => source === SsoSource.Paired).length ?? 0;
+  const canConnect = setup?.canPair === true && pairedCount < setup.maxProviders;
 
   return (
     <CardLayout
@@ -63,54 +97,48 @@ export function SignInCard() {
               <PropertyList
                 contentSlot={
                   <>
-                    <PropertyRow label="Provider" value={setup.name ?? 'None'} hint={sourceHint(setup)} />
-                    {setup.issuer && <PropertyRow label="Issuer" value={setup.issuer} valueClassName="break-all" />}
+                    {setup.providers.length === 0 && (
+                      <PropertyRow label="Provider" value="None" hint={noneHint(setup)} />
+                    )}
+                    {setup.providers.map((provider) => (
+                      <PropertyRow
+                        key={provider.providerId}
+                        label="Provider"
+                        value={provider.name}
+                        hint={sourceHint(provider)}
+                        actionSlot={
+                          provider.source === SsoSource.Paired &&
+                          setup.canPair && <DisconnectButton provider={provider} />
+                        }
+                      />
+                    ))}
                     <PropertyRow
                       label="Redirect URI"
-                      value={setup.redirectUri}
+                      value={setup.envRedirectUri}
                       valueClassName="break-all font-mono"
                       hint={
                         <>
                           Register it with your provider when you set <Code>OIDC_ISSUER</Code> by hand. Pairing from a
-                          setup URL registers it for you.
+                          setup URL registers its own.
                         </>
                       }
                       actionSlot={
-                        <CopyButton value={setup.redirectUri} label="Copy redirect URI" onError={toasts.copyError} />
+                        <CopyButton value={setup.envRedirectUri} label="Copy redirect URI" onError={toasts.copyError} />
                       }
                     />
                   </>
                 }
               />
               {canConnect && (
-                <PairProviderForm
-                  onPaired={(name) => toasts.success(name ? `Connected ${name}` : 'Connected the provider')}
-                />
+                <>
+                  <p className="text-muted-foreground text-sm">
+                    Every provider can sign in as any address it vouches for, so connect only ones you trust.
+                  </p>
+                  <PairProviderForm onPaired={() => toasts.success('Connected the provider')} />
+                </>
               )}
             </>
           )
-        )
-      }
-      footerActionsSlot={
-        canDisconnect && (
-          <ConfirmButton
-            title={`Disconnect ${providerName}?`}
-            description={
-              <>
-                The sign-in page stops offering {providerName}, and the router's client there is deleted. To sign in
-                after that, pair a provider again or run the router with <Code>SECURE_LOCAL_NET</Code>.
-              </>
-            }
-            confirmLabel="Disconnect provider"
-            loading={unpair.isPending}
-            onConfirm={() =>
-              unpair.mutate(undefined, {
-                onSuccess: () => toasts.success(`Disconnected ${providerName}`),
-                onError: toasts.apiError,
-              })
-            }
-            content="Disconnect provider"
-          />
         )
       }
     />

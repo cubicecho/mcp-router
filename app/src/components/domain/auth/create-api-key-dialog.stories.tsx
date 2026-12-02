@@ -1,6 +1,7 @@
 import { ErrorCode, HttpStatus } from '@mcp-router/shared';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
+import { CanManageProvider } from '@/lib/viewer';
 import { apiKey } from '@/storybook/fixtures';
 import { apiError, apiRequest } from '@/storybook/mock-api';
 import { CreateApiKeyDialog } from './create-api-key-dialog.tsx';
@@ -28,7 +29,11 @@ export const CreatesAKeyAndShowsItOnce: Story = {
     await userEvent.click(dialog.getByRole('button', { name: 'Create API key' }));
 
     await waitFor(() =>
-      expect(apiRequest).toHaveBeenCalledWith('CreateApiKey', { name: 'Claude Code', expiresInDays: null }),
+      expect(apiRequest).toHaveBeenCalledWith('CreateApiKey', {
+        name: 'Claude Code',
+        expiresInDays: null,
+        canManage: false,
+      }),
     );
     const ready = within(await body.findByRole('dialog', { name: 'Claude Code is ready' }));
     await expect(ready.getByText(SECRET)).toBeVisible();
@@ -51,9 +56,43 @@ export const ExpiresAfterTheChosenDays: Story = {
     await waitFor(() => expect(body.queryByRole('option')).not.toBeInTheDocument());
     await userEvent.click(dialog.getByRole('button', { name: 'Create API key' }));
 
-    await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('CreateApiKey', { name: 'ci', expiresInDays: 90 }));
+    await waitFor(() =>
+      expect(apiRequest).toHaveBeenCalledWith('CreateApiKey', { name: 'ci', expiresInDays: 90, canManage: false }),
+    );
     // The mocked answer names the key Claude Code, whatever was asked.
     await expect(await body.findByRole('dialog', { name: 'Claude Code is ready' })).toBeVisible();
+  },
+};
+
+export const LetsAKeyManageServers: Story = {
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body);
+    const dialog = within(await body.findByRole('dialog', { name: 'Create API key' }));
+    await userEvent.type(dialog.getByRole('textbox', { name: 'Name' }), 'installer');
+    await userEvent.click(dialog.getByRole('checkbox', { name: 'Can manage servers' }));
+    await userEvent.click(dialog.getByRole('button', { name: 'Create API key' }));
+    await waitFor(() =>
+      expect(apiRequest).toHaveBeenCalledWith('CreateApiKey', {
+        name: 'installer',
+        expiresInDays: null,
+        canManage: true,
+      }),
+    );
+  },
+};
+
+export const OffersAUserNoManaging: Story = {
+  decorators: [
+    (Story) => (
+      <CanManageProvider value={false}>
+        <Story />
+      </CanManageProvider>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body);
+    const dialog = within(await body.findByRole('dialog', { name: 'Create API key' }));
+    await expect(dialog.queryByRole('checkbox')).not.toBeInTheDocument();
   },
 };
 

@@ -28,8 +28,8 @@ export const PairsWithTheTrimmedUrl: Story = {
     await userEvent.type(canvas.getByRole('textbox', { name: 'Setup URL' }), `  ${SETUP_URL}  `);
     await userEvent.click(canvas.getByRole('button', { name: 'Connect provider' }));
 
-    await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('PairSso', { setupUrl: SETUP_URL }));
-    await waitFor(() => expect(args.onPaired).toHaveBeenCalledWith('Heautou'));
+    await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('PairSso', { setupUrl: SETUP_URL, setupCode: null }));
+    await waitFor(() => expect(args.onPaired).toHaveBeenCalledOnce());
   },
 };
 

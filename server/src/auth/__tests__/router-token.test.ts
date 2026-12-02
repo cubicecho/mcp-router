@@ -43,7 +43,7 @@ describe('carrying the old router token over', () => {
     // What an upgraded router finds: the token it generated before, still in its settings row.
     await store.updateSettings({ authToken: OLD_TOKEN });
     manager = new GatewayManager(() => store.getSettings());
-    authHost = await createTestAuthHost(database.db);
+    authHost = createTestAuthHost(database.db);
     app = createApp({ db: database.db, authHost, store, manager, appDistDir: path.join(dataDir, 'no-such-dist') });
   });
 
@@ -63,7 +63,7 @@ describe('carrying the old router token over', () => {
     expect((await request(app).post('/mcp').set('x-api-key', OLD_TOKEN).send({})).status).not.toBe(401);
     const [row] = await database.db.select().from(settings);
     expect(row?.authToken).toBeNull();
-    expect(await listKeys(database.db)).toEqual([
+    expect(await listKeys(database.db, { userId: '', isAdmin: true })).toEqual([
       expect.objectContaining({
         name: 'Imported router token',
         start: OLD_TOKEN.slice(0, 6),
@@ -93,14 +93,14 @@ describe('carrying the old router token over', () => {
       ImportedFrom.Env,
     ]);
     expect((await carryOverRouterTokens(database.db, store, env)).imported).toEqual([]);
-    expect(await listKeys(database.db)).toHaveLength(2);
+    expect(await listKeys(database.db, { userId: '', isAdmin: true })).toHaveLength(2);
     expect((await mcpWith(env.MCP_ROUTER_TOKEN)).status).not.toBe(401);
   });
 
   it('imports a token set both ways once', async () => {
     const { imported } = await carryOverRouterTokens(database.db, store, { MCP_ROUTER_TOKEN: OLD_TOKEN });
     expect(imported).toEqual([ImportedFrom.Settings]);
-    expect(await listKeys(database.db)).toHaveLength(1);
+    expect(await listKeys(database.db, { userId: '', isAdmin: true })).toHaveLength(1);
   });
 
   it('reports a stored authEnabled: false, which no longer turns auth off', async () => {

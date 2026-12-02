@@ -78,6 +78,7 @@ export function settingsToRow(value: SettingsFile): SettingsValues {
     callTimeoutMs: value.callTimeoutMs,
     publicUrl: value.publicUrl ?? null,
     instanceId: value.instanceId ?? null,
+    openMcp: value.openMcp,
     lanAdvertise: value.lanAdvertise,
     lanDiscovery: value.lanDiscovery,
     lanDismissed: value.lanDismissed,

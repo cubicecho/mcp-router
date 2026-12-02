@@ -10,12 +10,16 @@ import express from 'express';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type AuthHost, createAuthHost } from '../../auth/auth-host.ts';
+import { oidcConfig } from '../../config/env.ts';
 import { createTestDb, createTestStore, resetTestDb } from '../../db/__tests__/test-db.ts';
 import type { Database } from '../../db/client.ts';
 import { users } from '../../db/tables/users.ts';
 import { GatewayManager } from '../../gateway/manager.ts';
 import { createApp } from '../app.ts';
-import { SSO_CALLBACK_PATH, SSO_START_PATH } from '../sso.ts';
+
+/** Where the login page's button sends the browser, and where the provider sends it back. */
+const SSO_START_PATH = '/api/auth/oidc-pairing/sign-in/oidc';
+const SSO_CALLBACK_PATH = '/api/auth/sso/callback/oidc';
 
 /** What the test instances sign with. */
 const TEST_SECRET = 'test-secret-for-the-router-tests-only-0123456789';
@@ -24,8 +28,8 @@ const TEST_SECRET = 'test-secret-for-the-router-tests-only-0123456789';
 // does what heautou (oidc-provider) does: discovery, a JWKS, a code flow with a
 // client secret in a Basic header, PKCE, and a signed id token carrying the nonce.
 
-const VERIFY = 'mutation ($token: String!) { verifyOneTimeToken(token: $token) { token userId } }';
-const CONFIG = '{ authConfig { sso { name signInUrl } } }';
+const VERIFY = 'mutation ($token: String!) { verifyOidcSignIn(token: $token) { token userId } }';
+const CONFIG = '{ authConfig { ssoProviders { name signInUrl } } }';
 const CLIENT_ID = 'mcp-router';
 const CLIENT_SECRET = 'mcp-router-secret';
 
@@ -179,7 +183,7 @@ beforeEach(async () => {
   vi.stubEnv('OIDC_CLIENT_ID', CLIENT_ID);
   vi.stubEnv('OIDC_CLIENT_SECRET', CLIENT_SECRET);
   vi.stubEnv('OIDC_NAME', 'heautou');
-  authHost = await createAuthHost(database.db, { baseUrl: () => appUrl, secret: TEST_SECRET });
+  authHost = createAuthHost(database.db, { baseUrl: () => appUrl, secret: TEST_SECRET, pinned: oidcConfig() });
   dataDir = await mkdtemp(path.join(tmpdir(), 'mcp-router-sso-'));
   const store = await createTestStore(database, dataDir);
   manager = new GatewayManager(() => store.getSettings());
@@ -282,7 +286,7 @@ async function nameOf(id: string): Promise<string | null> {
   return user?.name ?? null;
 }
 
-type Verified = { verifyOneTimeToken: { token: string; userId: string } };
+type Verified = { verifyOidcSignIn: { token: string; userId: string } };
 
 describe('OIDC sign-in', () => {
   it('lands on /auth/sso with a one-time token the app swaps for a session', async () => {
@@ -297,11 +301,11 @@ describe('OIDC sign-in', () => {
     // The session the UI then keeps is the operator's.
     const me = await fetch(`${appUrl}/graphql`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${result.data.verifyOneTimeToken.token}` },
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${result.data.verifyOidcSignIn.token}` },
       body: JSON.stringify({ query: '{ me { email role } }' }),
     });
     expect((await me.json()).data.me).toEqual({ email: 'ada@example.com', role: 'admin' });
-    const session = (result.data as Verified).verifyOneTimeToken;
+    const session = (result.data as Verified).verifyOidcSignIn;
     expect(await sessionUserId(session.token)).toBe(session.userId);
     expect(await nameOf(session.userId)).toBe('Ada');
 
@@ -317,14 +321,14 @@ describe('OIDC sign-in', () => {
       .returning({ userId: users.id });
     const { location } = await signIn();
     const result = await verify(location.searchParams.get('token') ?? '');
-    expect((result.data as Verified).verifyOneTimeToken.userId).toBe(existing?.userId);
+    expect((result.data as Verified).verifyOidcSignIn.userId).toBe(existing?.userId);
   });
 
   it('names a new account from the username when there is no name', async () => {
     provider.profile = { sub: 'u2', email: 'bob@example.com', preferred_username: 'bob' };
     const { location } = await signIn();
     const result = await verify(location.searchParams.get('token') ?? '');
-    expect(await nameOf((result.data as Verified).verifyOneTimeToken.userId)).toBe('bob');
+    expect(await nameOf((result.data as Verified).verifyOidcSignIn.userId)).toBe('bob');
   });
 
   it('sends a user with no address back to the login page', async () => {
@@ -343,9 +347,9 @@ describe('OIDC sign-in', () => {
   });
 });
 
-describe('authConfig.sso', () => {
+describe('authConfig.ssoProviders', () => {
   it('names the provider and where to start', async () => {
     const { data } = await gql(CONFIG);
-    expect(data.authConfig.sso).toEqual({ name: 'heautou', signInUrl: `${appUrl}${SSO_START_PATH}` });
+    expect(data.authConfig.ssoProviders).toEqual([{ name: 'heautou', signInUrl: `${appUrl}${SSO_START_PATH}` }]);
   });
 });
