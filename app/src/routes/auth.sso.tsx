@@ -1,11 +1,11 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
-import { useEffect, useRef } from 'react';
 import { CenteredCardLayout } from '@/components/centered-card-layout';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { KeyRound } from '@/components/ui/icons';
 import { Spinner } from '@/components/ui/spinner';
 import { useVerifyOidcSignIn } from '@/lib/queries';
+import { useSpendOnce } from '@/lib/spend-once';
 
 /** What the provider sign-in's callback opens this page with. */
 interface SsoSearch {
@@ -31,14 +31,7 @@ function SsoPage() {
   const { token } = Route.useSearch();
   const verify = useVerifyOidcSignIn();
 
-  // Once: the token works a single time, and strict mode runs effects twice.
-  const hasSpent = useRef(false);
-  useEffect(() => {
-    if (token !== undefined && hasSpent.current === false) {
-      hasSpent.current = true;
-      verify.mutate(token, { onSuccess: () => navigate({ to: '/', replace: true }) });
-    }
-  });
+  useSpendOnce(token, (ssoToken) => verify.mutate(ssoToken, { onSuccess: () => navigate({ to: '/', replace: true }) }));
 
   const hasFailed = verify.isError || token === undefined;
   return (

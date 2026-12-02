@@ -1,11 +1,12 @@
 import { createFileRoute, Link, useLocation, useNavigate } from '@tanstack/react-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { CenteredCardLayout } from '@/components/centered-card-layout';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { KeyRound } from '@/components/ui/icons';
 import { Spinner } from '@/components/ui/spinner';
 import { useSpendSignInLink } from '@/lib/queries';
+import { useSpendOnce } from '@/lib/spend-once';
 
 /** The `/auth/link` route: where a link from another device or the recovery command lands. */
 export const Route = createFileRoute('/auth/link')({ component: LinkPage });
@@ -21,18 +22,13 @@ function LinkPage() {
   // In the fragment, which no server or proxy is sent.
   const hash = useLocation({ select: (location) => location.hash });
   const [token] = useState(() => new URLSearchParams(hash).get('token') ?? undefined);
-  // Once: the link works a single time, and strict mode runs effects twice.
-  const hasSpent = useRef(false);
+  // Out of the address bar and the history, where it would outlive this page.
   useEffect(() => {
-    if (hasSpent.current === false) {
-      hasSpent.current = true;
-      // Out of the address bar and the history, where it would outlive this page.
-      navigate({ to: '/auth/link', hash: '', replace: true });
-      if (token !== undefined) {
-        spend.mutate(token, { onSuccess: () => navigate({ to: '/', replace: true }) });
-      }
-    }
-  });
+    navigate({ to: '/auth/link', hash: '', replace: true });
+  }, [navigate]);
+  useSpendOnce(token, (linkToken) =>
+    spend.mutate(linkToken, { onSuccess: () => navigate({ to: '/', replace: true }) }),
+  );
 
   const hasFailed = spend.isError || token === undefined;
   return (
