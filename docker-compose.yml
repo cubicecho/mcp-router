@@ -46,19 +46,7 @@ services:
       # Optional: the old router token, imported on boot as an API key so clients
       # configured with it keep working.
       MCP_ROUTER_TOKEN: ${MCP_ROUTER_TOKEN:-}
-    healthcheck:
-      # /healthz needs no token. It answers 200 while the server and Postgres both answer, and 503 while Postgres does not.
-      test:
-        [
-          'CMD',
-          'node',
-          '-e',
-          "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
-        ]
-      interval: 30s
-      timeout: 5s
-      start_period: 15s
-      retries: 3
+    # The image's own HEALTHCHECK (Dockerfile) checks /healthz.
   postgres:
     image: postgres:18-alpine
     restart: unless-stopped

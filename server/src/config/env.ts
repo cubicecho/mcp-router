@@ -233,6 +233,8 @@ export function isPrivateAddress(url: string): boolean {
  * @remarks
  * The sign-in throttle keys on `req.ip`: behind an untrusted proxy every client shares one budget, and trusting a hop
  * that isn't a proxy lets a client pick its own address.
+ *
+ * `true` believes every hop, so any client can name its own address; prefer a hop count or a subnet.
  */
 export function trustProxy(env: NodeJS.ProcessEnv = process.env): boolean | number | string {
   const value = (env.TRUST_PROXY ?? '').trim();
