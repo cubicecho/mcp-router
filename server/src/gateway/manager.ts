@@ -86,21 +86,33 @@ interface ServerMeta {
  * `url` and `headers` to a streamable-http one.
  */
 function resolveMemberConfig(base: ServerConfig, member: WorkspaceMember, workspace: WorkspaceConfig): ServerConfig {
-  let transport = base.transport;
-  if (transport.type === TRANSPORT_STDIO && member.args) {
-    transport = { ...transport, args: member.args };
-  } else if (transport.type === TRANSPORT_STREAMABLE_HTTP && (member.headers || member.url)) {
-    transport = {
-      ...transport,
-      url: member.url ?? transport.url,
-      headers: member.headers ? { ...transport.headers, ...member.headers } : transport.headers,
-    };
-  }
   return {
     ...base,
     enabled: workspace.enabled && (member.enabled ?? true),
-    transport,
+    transport: memberTransport(base.transport, member),
     env: member.env ? { ...base.env, ...member.env } : base.env,
+  };
+}
+
+/**
+ * Applies a workspace member's connection overrides to its base server's transport.
+ *
+ * @param transport - The base server's transport; not mutated.
+ * @param member - `args` replaces a stdio server's; `url` replaces and `headers` merge over a streamable-http one's.
+ * @returns The transport the member's instance connects with.
+ */
+function memberTransport(transport: ServerConfig['transport'], member: WorkspaceMember): ServerConfig['transport'] {
+  if (transport.type === TRANSPORT_STDIO) {
+    return member.args ? { ...transport, args: member.args } : transport;
+  }
+  const overridesNothing = !member.headers && !member.url;
+  if (overridesNothing) {
+    return transport;
+  }
+  return {
+    ...transport,
+    url: member.url ?? transport.url,
+    headers: member.headers ? { ...transport.headers, ...member.headers } : transport.headers,
   };
 }
 
@@ -132,11 +144,12 @@ function toConnection(config: ServerConfig, base?: ServerConfig, remoteAuth?: Re
   const sameOrigin =
     baseTransport.type === TRANSPORT_STREAMABLE_HTTP &&
     new URL(baseTransport.url).origin === new URL(transport.url).origin;
+  const signsIn = remoteAuth !== undefined && sameOrigin;
   return {
     transport: POOL_TRANSPORT_HTTP,
     url: transport.url,
     headers: transport.headers,
-    ...(remoteAuth && sameOrigin ? { authProvider: remoteAuth.providerFor(config.name) } : {}),
+    ...(signsIn ? { authProvider: remoteAuth.providerFor(config.name) } : {}),
   };
 }
 
@@ -357,7 +370,8 @@ export class GatewayManager {
       meta.config = next;
     }
     for (const [key, config] of desired) {
-      if (this.meta.has(key) === false) {
+      const isNew = this.meta.has(key) === false;
+      if (isNew) {
         this.meta.set(key, { config, callCount: 0 });
       }
     }
@@ -505,7 +519,8 @@ export class GatewayManager {
     }
     const state = this.connectionState();
     for (const { key, uri } of freed) {
-      if (state.get(key)?.status !== POOL_STATUS_READY) {
+      const isDisconnected = state.get(key)?.status !== POOL_STATUS_READY;
+      if (isDisconnected) {
         continue;
       }
       // Counted like any request, so a question asked while it runs is not pinned on another session's call.
@@ -575,8 +590,8 @@ export class GatewayManager {
    * promises will not help it.
    */
   private fail(key: InstanceKey, cause: unknown): never {
-    const isPoolError = cause instanceof McpPoolError;
-    if (isPoolError === false) {
+    const isOtherFailure = cause instanceof McpPoolError === false;
+    if (isOtherFailure) {
       throw cause;
     }
     const name = this.meta.get(key)?.config.name ?? key;
@@ -651,9 +666,11 @@ export class GatewayManager {
    */
   onNotification(listener: (key: InstanceKey, notification: Notification) => void, session?: Server): () => void {
     return this.pool.onNotification((key, notification) => {
-      if (session && notification.method === McpNotification.Message) {
+      const isLogForSession = session !== undefined && notification.method === McpNotification.Message;
+      if (isLogForSession) {
         const owner = this.inFlight.sole(key)?.session;
-        if (owner && owner !== session) {
+        const isAnotherSessions = owner !== undefined && owner !== session;
+        if (isAnotherSessions) {
           return;
         }
       }

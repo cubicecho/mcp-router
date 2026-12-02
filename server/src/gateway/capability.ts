@@ -18,7 +18,8 @@ const CLIENT_CAPABILITY_REFUSAL = /does not support/i;
  * @returns True when it answered "method not found", or our client-side capability assertion refused to send.
  */
 function lacksCapability(err: unknown): boolean {
-  if (err instanceof McpError && err.code === ErrorCode.MethodNotFound) {
+  const isMethodNotFound = err instanceof McpError && err.code === ErrorCode.MethodNotFound;
+  if (isMethodNotFound) {
     return true;
   }
   return err instanceof Error && CLIENT_CAPABILITY_REFUSAL.test(err.message);

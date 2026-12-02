@@ -107,7 +107,8 @@ export type NameKind = (typeof NameKind)[keyof typeof NameKind];
  * @returns One sentence naming the expected shape and the servers that would have matched.
  */
 export function unknownNamespacedNameMessage(kind: NameKind, full: string, serverNames: readonly string[]): string {
-  const known = serverNames.length === 0 ? 'none is exposed here' : `one of ${[...serverNames].sort().join(', ')}`;
+  const noneExposed = serverNames.length === 0;
+  const known = noneExposed ? 'none is exposed here' : `one of ${[...serverNames].sort().join(', ')}`;
   return `Unknown ${kind} "${full}": expected <server>__<name>, where <server> is ${known}.`;
 }
 
@@ -130,7 +131,8 @@ export function splitNamespacedName(full: string, serverNames: readonly string[]
   for (const serverName of byLengthDesc) {
     if (full.startsWith(serverName + NAMESPACE_SEPARATOR)) {
       const name = full.slice(serverName.length + NAMESPACE_SEPARATOR.length);
-      if (name.length > 0) {
+      const hasName = name.length > 0;
+      if (hasName) {
         return { serverName, name };
       }
     }

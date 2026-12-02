@@ -17,7 +17,8 @@ const HIGH_SURROGATE_LAST = 0xdbff;
  * @returns The string unchanged when it fits, else its head and a marker giving the original length.
  */
 function truncateString(value: string, max: number): string {
-  if (value.length <= max) {
+  const fits = value.length <= max;
+  if (fits) {
     return value;
   }
   // A high surrogate at the cut point would leave an unpaired half; cut before it.
@@ -51,7 +52,8 @@ function snapshotValue(value: unknown): unknown {
   if (serialized === undefined) {
     return undefined; // functions / symbols serialize to nothing
   }
-  if (serialized.length > ACTIVITY_DEFAULTS.valueMaxChars) {
+  const isOverLong = serialized.length > ACTIVITY_DEFAULTS.valueMaxChars;
+  if (isOverLong) {
     return truncateString(serialized, ACTIVITY_DEFAULTS.valueMaxChars);
   }
   return JSON.parse(serialized);
@@ -83,7 +85,8 @@ export class ActivityLog {
       params: snapshotValue(record.params),
       result: snapshotValue(record.result),
     });
-    if (log.length > ACTIVITY_DEFAULTS.maxEntries) {
+    const isOverCap = log.length > ACTIVITY_DEFAULTS.maxEntries;
+    if (isOverCap) {
       log.splice(0, log.length - ACTIVITY_DEFAULTS.maxEntries);
     }
     this.entries.set(key, log);

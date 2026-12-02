@@ -17,7 +17,9 @@ import { namespaceName } from './naming.ts';
  */
 export function namespaceNotification(notification: Notification, prefix?: string): Notification {
   const uri = notification.params?.uri;
-  if (prefix && notification.method === McpNotification.ResourcesUpdated && typeof uri === 'string') {
+  const isPrefixedUpdate =
+    prefix && notification.method === McpNotification.ResourcesUpdated && typeof uri === 'string';
+  if (isPrefixedUpdate) {
     return { ...notification, params: { ...notification.params, uri: namespaceName(prefix, uri) } };
   }
   return notification;
