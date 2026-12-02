@@ -121,14 +121,14 @@ async function startProvider(): Promise<FakeProvider> {
   app.post('/oidc/token', express.urlencoded({ extended: false }), async (req, res) => {
     const basic = Buffer.from(`${CLIENT_ID}:${CLIENT_SECRET}`).toString('base64');
     if (req.headers.authorization !== `Basic ${basic}`) {
-      res.status(401).json({ error: 'invalid_client' });
+      res.status(HttpStatus.Unauthorized).json({ error: 'invalid_client' });
       return;
     }
     const grant = codes.get(req.body.code);
     codes.delete(req.body.code);
     const challenge = createHash('sha256').update(String(req.body.code_verifier)).digest('base64url');
     if (!grant || grant.challenge !== challenge || grant.redirectUri !== req.body.redirect_uri) {
-      res.status(400).json({ error: 'invalid_grant' });
+      res.status(HttpStatus.BadRequest).json({ error: 'invalid_grant' });
       return;
     }
     const { profile } = grant;
