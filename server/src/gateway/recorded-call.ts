@@ -59,9 +59,7 @@ export async function recordedCall<T>(
     write({ ok: false, error: errorDetailMessage(err) });
     throw err;
   }
-  // tools/call resolves (does not throw) for tool-level errors, flagging them
-  // via `isError` on the result — so success/failure can't be inferred from
-  // throw-vs-return alone. Derived here, once, so no call site can forget it.
+  // A tool's own error resolves with `isError` rather than throwing; derived here, once, so no call site forgets it.
   const failed = ctx.method === McpMethod.ToolsCall && toolCallFailed(result);
   const isRecorded = ctx.failuresOnly !== true || failed;
   if (isRecorded) {

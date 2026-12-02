@@ -2,6 +2,13 @@ import type { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import type { InstanceKey } from './instance-key.ts';
 import { streamOf } from './standalone-stream.ts';
 
+/** The elicitation mode a question that names none is asked in, as the MCP spec has it. */
+const DEFAULT_ELICIT_MODE = 'form' as const;
+/** The answer for a question no session can take: the server was told no. */
+const ACTION_DECLINE = 'decline' as const;
+/** The answer for a question nobody answered before its call settled. */
+const ACTION_CANCEL = 'cancel' as const;
+
 /** One request the router has running on an instance, and the session it runs for. */
 export interface RunningRequest {
   /** The upstream session's proxy server; absent for the router's own requests (the management API, a closing session). */
@@ -14,13 +21,10 @@ export interface RunningRequest {
  * Counts the requests in flight on each instance, so a server→client message can be pinned on the one that caused it.
  *
  * @remarks
- * Every session reaching an instance shares its one connection, and SDK 1.30 tells a client nothing of which request
- * a server's log line or `elicitation/create` belongs to. What is left is elimination, as the pool does for its own
- * `call()` (agent-mcp-pool's `CallOptions.onLog` and `onElicit`): a message is a request's when that request is the
- * only one in flight on the connection. Those per-call options are not reachable from here — they hang off `call()`,
- * which resolves tools through the index this router turns off, and `use()` takes none — so the router counts its own
- * `use()`s. The pool's are the same requests: every path the router has to a downstream goes through `use()`, and the
- * pool's own pings go out only when nothing else is in flight.
+ * Sessions share an instance's one connection, and the SDK does not say which request a server's log line or
+ * `elicitation/create` belongs to, so a message is pinned on a request only while it is the only one in flight. The
+ * pool does this for its own `call()`, but `use()` takes no such options, so the router counts its own `use()`s; every
+ * path to a downstream goes through `use()`, and the pool pings only when nothing else is in flight.
  */
 export class InFlightLedger {
   private readonly running = new Map<InstanceKey, Set<RunningRequest>>();
@@ -44,7 +48,8 @@ export class InFlightLedger {
       return await run();
     } finally {
       set.delete(request);
-      if (set.size === 0) {
+      const isIdle = set.size === 0;
+      if (isIdle) {
         this.running.delete(key);
       }
       done.abort();
@@ -59,7 +64,8 @@ export class InFlightLedger {
    */
   sole(key: InstanceKey): RunningRequest | undefined {
     const set = this.running.get(key);
-    if (set?.size !== 1) {
+    const isNoneOrSeveral = set?.size !== 1;
+    if (isNoneOrSeveral) {
       return undefined;
     }
     const [only] = set;
@@ -91,19 +97,22 @@ export async function forwardElicitation(
 ): Promise<ElicitAnswer> {
   const session = request?.session;
   const declared = session?.getClientCapabilities()?.elicitation;
-  if (!request || !session || !declared?.[params.mode ?? 'form']) {
-    return { action: 'decline' };
+  const isModeDeclared = Boolean(declared?.[params.mode ?? DEFAULT_ELICIT_MODE]);
+  const cannotAsk = !request || !session || isModeDeclared === false;
+  if (cannotAsk) {
+    return { action: ACTION_DECLINE };
   }
   const gone = AbortSignal.any([signal, request.settled]);
   const stream = streamOf(session);
-  if (stream && (await stream.whenOpen(gone)) === false) {
-    return { action: 'cancel' };
+  const gaveUpWaiting = stream !== undefined && (await stream.whenOpen(gone)) === false;
+  if (gaveUpWaiting) {
+    return { action: ACTION_CANCEL };
   }
   try {
     return await session.elicitInput(params, { signal: gone, timeout: timeoutMs });
   } catch (cause) {
     if (gone.aborted) {
-      return { action: 'cancel' };
+      return { action: ACTION_CANCEL };
     }
     throw cause;
   }

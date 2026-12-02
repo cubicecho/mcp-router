@@ -1,7 +1,7 @@
 import type { Request, Response } from 'express';
 import { Router } from 'express';
 import type { ConfigStore } from '../config/store.ts';
-import { httpNotFound, sendError } from '../core/errors.ts';
+import { errorDetailMessage, httpNotFound, sendError } from '../core/errors.ts';
 import { createAggregateServer } from './aggregate-proxy.ts';
 import { createProxyServer } from './direct-proxy.ts';
 import {
@@ -40,8 +40,6 @@ export interface McpRouterDeps {
 export function createMcpRouter(deps: McpRouterDeps): Router {
   const { store, manager, sessions } = deps;
   const router = Router();
-  const resume = (req: Request, res: Response): Promise<boolean> => sessions.resume(req, res);
-  const start: SessionRegistry['start'] = (req, res, buildServer, wire) => sessions.start(req, res, buildServer, wire);
 
   const everyServer = globalScope(manager);
 
@@ -57,7 +55,9 @@ export function createMcpRouter(deps: McpRouterDeps): Router {
    * where it carries its own status and the child's stderr, not on initialize.
    */
   const connectedHandshake = async (name: string): Promise<Handshake> => {
-    await manager.getClient(name).catch(() => {});
+    await manager.getClient(name).catch((err: unknown) => {
+      console.warn(`[gateway] connecting "${name}" for a new session failed: ${errorDetailMessage(err)}`);
+    });
     return manager.handshake(name);
   };
 
@@ -69,7 +69,7 @@ export function createMcpRouter(deps: McpRouterDeps): Router {
    * @param scope - The servers the session merges, and the instance each reaches.
    */
   const startAggregate = (req: Request, res: Response, scope: EndpointScope): Promise<void> =>
-    start(
+    sessions.start(
       req,
       res,
       () => createAggregateServer(scopedDeps(manager, scope), scopedInstructions(manager, scope)),
@@ -77,52 +77,57 @@ export function createMcpRouter(deps: McpRouterDeps): Router {
     );
 
   router.all('/', async (req, res) => {
-    if (await resume(req, res)) {
+    if (await sessions.resume(req, res)) {
       return;
     }
     await startAggregate(req, res, everyServer);
   });
 
-  // Custom aggregate for a workspace: only its enabled members that still exist, run
-  // as workspace-scoped downstream instances. Registered before '/:name' so the two
-  // path segments never fall through to the per-server route.
+  // A workspace's aggregate over its own instances. Registered before '/:name' so the two segments never reach it.
   router.all('/w/:slug', async (req, res) => {
-    if (await resume(req, res)) {
+    if (await sessions.resume(req, res)) {
       return;
     }
     const slug = req.params.slug;
     const workspace = store.getWorkspace(slug);
-    if (!workspace || workspace.enabled === false) {
-      sendError(res, httpNotFound(`Unknown workspace "${slug}"`));
+    const isUnavailable = !workspace || workspace.enabled === false;
+    if (isUnavailable) {
+      sendError(
+        res,
+        httpNotFound(`Unknown or disabled workspace "${slug}": check the slug, and enable it in MCP Router`),
+      );
       return;
     }
     // Read on every call: a session outlives config edits, and a workspace
     // deleted or disabled mid-session exposes nothing.
     const memberNames = (): string[] => {
       const current = store.getWorkspace(slug);
-      return current?.enabled ? enabledMembers(current, store) : [];
+      const isLive = current?.enabled === true;
+      return isLive ? enabledMembers(current, store) : [];
     };
     await startAggregate(req, res, workspaceScope(slug, memberNames));
   });
 
   router.all('/:name', async (req, res) => {
-    if (await resume(req, res)) {
+    if (await sessions.resume(req, res)) {
       return;
     }
     const name = req.params.name;
     const config = store.getServer(name);
-    if (!config || config.enabled === false) {
-      sendError(res, httpNotFound(`Unknown server "${name}"`));
+    const isUnavailable = !config || config.enabled === false;
+    if (isUnavailable) {
+      sendError(res, httpNotFound(`Unknown or disabled server "${name}": check the name, and enable it in MCP Router`));
       return;
     }
-    await start(
+    await sessions.start(
       req,
       res,
       async () => createProxyServer(name, scopedDeps(manager, everyServer), await connectedHandshake(name)),
       // 1:1 endpoint: no namespacing, forward the owning server's notifications as-is.
       (server) =>
         manager.onNotification((key, notification) => {
-          if (key === name) {
+          const isOwnServer = key === name;
+          if (isOwnServer) {
             pushNotification(server, notification);
           }
         }, server),

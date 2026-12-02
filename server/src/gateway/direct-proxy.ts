@@ -16,10 +16,11 @@ import {
 } from '@modelcontextprotocol/sdk/types.js';
 import { SERVER_VERSION } from '../core/version.ts';
 import { callOptions } from './call-options.ts';
-import { emptyOnMissing, proxyCapabilities } from './capability.ts';
+import { EMPTY_COMPLETION, emptyOnMissing, proxyCapabilities } from './capability.ts';
 import type { Handshake } from './handshake.ts';
 import { McpMethod } from './mcp-method.ts';
-import { EMPTY_COMPLETION, type ProxyDeps, track } from './track.ts';
+import { subscribeHeld, unsubscribeHeld } from './subscriptions.ts';
+import { type ProxyDeps, track } from './track.ts';
 
 /**
  * Builds the MCP server that proxies a single downstream server 1:1 (used for /mcp/:name).
@@ -44,7 +45,8 @@ export function createProxyServer(name: string, deps: ProxyDeps, downstream: Han
    * @param target - The tool name, prompt name or resource URI.
    * @param params - The request params, as recorded.
    * @param run - The call against the downstream client.
-   * @returns What `run` resolved to; a failure is thrown as an McpError.
+   * @returns What `run` resolved to.
+   * @throws An McpError for any failure, once it is recorded.
    */
   const targetedCall = <R>(method: string, target: string, params: unknown, run: (client: Client) => Promise<R>) =>
     track(deps, name, { via: CallVia.Direct, method, target, params }, () => withClient(run));
@@ -111,17 +113,14 @@ export function createProxyServer(name: string, deps: ProxyDeps, downstream: Han
   // is a request that exists to fail.
   if (advertised.resources?.subscribe) {
     // Counted with the aggregate's: both reach the same downstream connection.
+    const held = { deps, name, session: server };
     server.setRequestHandler(SubscribeRequestSchema, async (req) =>
-      targetedCall(McpMethod.ResourcesSubscribe, req.params.uri, req.params, async (c) => {
-        const result = await c.subscribeResource(req.params);
-        deps.holdSubscription(name, req.params.uri, server);
-        return result;
-      }),
+      targetedCall(McpMethod.ResourcesSubscribe, req.params.uri, req.params, (c) => subscribeHeld(held, c, req.params)),
     );
 
     server.setRequestHandler(UnsubscribeRequestSchema, async (req) =>
-      targetedCall(McpMethod.ResourcesUnsubscribe, req.params.uri, req.params, async (c) =>
-        deps.releaseSubscription(name, req.params.uri, server) ? c.unsubscribeResource(req.params) : {},
+      targetedCall(McpMethod.ResourcesUnsubscribe, req.params.uri, req.params, (c) =>
+        unsubscribeHeld(held, c, req.params),
       ),
     );
     server.onclose = () => deps.releaseSubscriptions(server);

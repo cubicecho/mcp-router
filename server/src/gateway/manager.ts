@@ -37,7 +37,15 @@ import { ActivityLog, type ActivityRecord } from './activity-log.ts';
 import type { Handshake } from './handshake.ts';
 import { forwardElicitation, InFlightLedger } from './in-flight.ts';
 import { type InstanceKey, isBaseServerKey, workspaceInstanceKey } from './instance-key.ts';
+import { McpNotification } from './mcp-method.ts';
 import { SubscriptionLedger } from './subscriptions.ts';
+
+/** The pool's word for a stdio connection. */
+const POOL_TRANSPORT_STDIO = 'stdio' as const;
+/** The pool's word for a streamable-HTTP connection. */
+const POOL_TRANSPORT_HTTP = 'http' as const;
+/** The pool's status of a connection that is up. */
+const POOL_STATUS_READY = 'ready' satisfies McpStatus;
 
 /**
  * What the router keeps per managed instance, beside what the pool holds.
@@ -79,21 +87,33 @@ interface ServerMeta {
  * `url` and `headers` to a streamable-http one.
  */
 function resolveMemberConfig(base: ServerConfig, member: WorkspaceMember, workspace: WorkspaceConfig): ServerConfig {
-  let transport = base.transport;
-  if (transport.type === TRANSPORT_STDIO && member.args) {
-    transport = { ...transport, args: member.args };
-  } else if (transport.type === TRANSPORT_STREAMABLE_HTTP && (member.headers || member.url)) {
-    transport = {
-      ...transport,
-      url: member.url ?? transport.url,
-      headers: member.headers ? { ...transport.headers, ...member.headers } : transport.headers,
-    };
-  }
   return {
     ...base,
     enabled: workspace.enabled && (member.enabled ?? true),
-    transport,
+    transport: memberTransport(base.transport, member),
     env: member.env ? { ...base.env, ...member.env } : base.env,
+  };
+}
+
+/**
+ * Applies a workspace member's connection overrides to its base server's transport.
+ *
+ * @param transport - The base server's transport; not mutated.
+ * @param member - `args` replaces a stdio server's; `url` replaces and `headers` merge over a streamable-http one's.
+ * @returns The transport the member's instance connects with.
+ */
+function memberTransport(transport: ServerConfig['transport'], member: WorkspaceMember): ServerConfig['transport'] {
+  if (transport.type === TRANSPORT_STDIO) {
+    return member.args ? { ...transport, args: member.args } : transport;
+  }
+  const overridesNothing = !member.headers && !member.url;
+  if (overridesNothing) {
+    return transport;
+  }
+  return {
+    ...transport,
+    url: member.url ?? transport.url,
+    headers: member.headers ? { ...transport.headers, ...member.headers } : transport.headers,
   };
 }
 
@@ -114,7 +134,7 @@ function toConnection(config: ServerConfig, base?: ServerConfig, remoteAuth?: Re
   const { transport } = config;
   if (transport.type === TRANSPORT_STDIO) {
     return {
-      transport: 'stdio',
+      transport: POOL_TRANSPORT_STDIO,
       command: transport.command,
       args: transport.args,
       cwd: transport.cwd,
@@ -125,11 +145,12 @@ function toConnection(config: ServerConfig, base?: ServerConfig, remoteAuth?: Re
   const sameOrigin =
     baseTransport.type === TRANSPORT_STREAMABLE_HTTP &&
     new URL(baseTransport.url).origin === new URL(transport.url).origin;
+  const signsIn = remoteAuth !== undefined && sameOrigin;
   return {
-    transport: 'http',
+    transport: POOL_TRANSPORT_HTTP,
     url: transport.url,
     headers: transport.headers,
-    ...(remoteAuth && sameOrigin ? { authProvider: remoteAuth.providerFor(config.name) } : {}),
+    ...(signsIn ? { authProvider: remoteAuth.providerFor(config.name) } : {}),
   };
 }
 
@@ -159,15 +180,11 @@ function toPoolConfig(
     label: config.displayName ?? config.name,
     enabled: config.enabled,
     ...toConnection(config, base, remoteAuth),
-    // After the spread, so a `toConnection` that sets either timeout cannot win.
-    // Only a stdio child is reaped (0 is the pool's "never"). Resolved per row
-    // because the default is a setting that changes while the router runs.
+    // After the spread, so `toConnection` cannot set it. Only a stdio child is reaped (0 is the pool's "never").
     idleTimeoutMs: stdio ? (config.idleTimeoutMs ?? settings.idleTimeoutMs) : 0,
-    // Bounds spawn plus the initialize handshake, so a server that starts and
-    // never speaks fails the request that woke it.
+    // Bounds spawn plus initialize, so a server that starts and never speaks fails the request that woke it.
     connectTimeoutMs: settings.connectTimeoutMs,
-    // Never read by the pool here, since the proxies call through `use()`; set so
-    // the row says what the proxies send (see `GatewayManager.callTimeoutMs`).
+    // Unread by the pool, since the proxies call through `use()`; set so the row says what they send.
     callTimeoutMs: callTimeoutFor(config, settings),
   };
 }
@@ -207,29 +224,56 @@ function connectionRow(config: ServerConfig): McpServerConfig {
   return { id: '', label: '', enabled: config.enabled, ...toConnection(config) };
 }
 
-/**
- * Words one of the pool's refusals of a connection, for the management API.
- *
- * @param code - The refusal; `client()` and `use()` throw only the first four, and anything else reads as a failed
- * connect.
- * @param name - The server, by its own name.
- * @returns The one-line message.
- */
-function refusalMessage(code: McpPoolErrorCode, name: string): string {
-  switch (code) {
-    case 'unknown-server':
-      return `Unknown server "${name}"`;
-    case 'disabled':
-      return `Server "${name}" is disabled`;
-    case 'backoff':
-      return `Server "${name}" crashed recently; retrying is backed off`;
-    default:
-      return `Failed to connect to server "${name}"`;
-  }
+/** How the management API words one of the pool's refusals, and what it adds to it. */
+interface Refusal {
+  /** The one-line message, naming the server by its own name. */
+  message: (name: string) => string;
+  /** Whether the pool's detail (a child's stderr tail) is passed on. */
+  showsDetail: boolean;
+  /** Whether a remote server that wants a sign-in is told to sign in instead. */
+  mayNeedSignIn: boolean;
 }
 
-/** The notification a downstream logs with, which is relayed to the session that caused it where one can be named. */
-const LOG_MESSAGE = 'notifications/message';
+/** A refusal read as a failed connect: `client()` and `use()` throw only the first four codes, and the rest read so. */
+const FAILED_CONNECT: Refusal = {
+  message: (name) => `Failed to connect to server "${name}"`,
+  showsDetail: true,
+  mayNeedSignIn: false,
+};
+
+/**
+ * Each of the pool's refusal codes, as the management API answers it.
+ *
+ * @remarks
+ * A server that does not exist or is off has no stderr worth showing. `backoff` and `connect-failed` are where a
+ * remote server that wants a sign-in ends up, since the retry a 503 promises will not help it.
+ */
+const REFUSAL_BY_CODE = {
+  'unknown-server': {
+    message: (name) => `Unknown server "${name}": check the name, or install it in MCP Router`,
+    showsDetail: false,
+    mayNeedSignIn: false,
+  },
+  disabled: {
+    message: (name) => `Server "${name}" is disabled: enable it (or its workspace) in MCP Router to use it`,
+    showsDetail: false,
+    mayNeedSignIn: false,
+  },
+  backoff: {
+    message: (name) => `Server "${name}" crashed recently; retrying is backed off. Restart it in MCP Router to try now`,
+    showsDetail: true,
+    mayNeedSignIn: true,
+  },
+  'connect-failed': { ...FAILED_CONNECT, mayNeedSignIn: true },
+  'unknown-tool': FAILED_CONNECT,
+  'out-of-scope': FAILED_CONNECT,
+  'no-configs': FAILED_CONNECT,
+  'tool-error': FAILED_CONNECT,
+  'invalid-arguments': FAILED_CONNECT,
+  timeout: FAILED_CONNECT,
+  aborted: FAILED_CONNECT,
+  unsupported: FAILED_CONNECT,
+} satisfies Record<McpPoolErrorCode, Refusal>;
 
 /** How the pool's connection status reads on this API. `disabled` and `idle` are both "no child, nothing wrong". */
 const RUNTIME_STATE: Record<McpStatus, ServerRuntimeState> = {
@@ -239,6 +283,37 @@ const RUNTIME_STATE: Record<McpStatus, ServerRuntimeState> = {
   ready: ServerRuntimeState.Running,
   error: ServerRuntimeState.Error,
 };
+
+/**
+ * Joins the router's bookkeeping with the pool's connection row into the status the API reports.
+ *
+ * @param meta - The config and call bookkeeping.
+ * @param state - The pool's row; undefined reads as stopped.
+ * @param [remoteAuth] - For a remote server's sign-in.
+ * @returns The status, with the pool's empty-string "no error" reported as absent, and the config without its OAuth
+ * tokens. A server that is not running because its last connect stopped at a login reads `needs-auth`.
+ */
+function toStatus(meta: ServerMeta, state: McpServerState | undefined, remoteAuth?: RemoteAuth): ServerStatus {
+  const { oauth: _secret, ...config } = meta.config;
+  const runtime = state ? RUNTIME_STATE[state.status] : ServerRuntimeState.Stopped;
+  const blocked =
+    (runtime === ServerRuntimeState.Error || runtime === ServerRuntimeState.Stopped) &&
+    meta.config.enabled &&
+    remoteAuth?.requiresSignIn(meta.config.name) === true;
+  const oauth = remoteAuth?.status(meta.config);
+  return {
+    config,
+    ...(oauth ? { oauth } : {}),
+    state: blocked ? ServerRuntimeState.NeedsAuth : runtime,
+    pid: state?.pid,
+    startedAt: state?.startedAt,
+    // The pool reports "no error" as an empty string; this API reports it as absent.
+    lastError: state?.error || undefined,
+    toolCount: meta.toolCount,
+    callCount: meta.callCount,
+    lastCalledAt: meta.lastCalledAt,
+  };
+}
 
 /**
  * One downstream MCP client per managed instance, over `@cubicecho/agent-mcp-pool`.
@@ -270,30 +345,20 @@ export class GatewayManager {
       clientName: ROUTER_NAME,
       // With `clientName`, all a dialled server learns about its caller.
       clientVersion: SERVER_VERSION,
-      // Spawn on the first request that needs a server rather than at boot: the
-      // router carries dozens of installed servers, most idle most of the time.
+      // Spawn on first use rather than at boot: most of the dozens of installed servers sit idle.
       lazy: true,
-      // The router proxies `tools/list` through from the client that asked and
-      // never reads the pool's index, so draining it on every cold connect would
-      // be a round trip per page in front of a user-facing request, for nobody.
+      // The router never reads the pool's index; draining it would cost a round trip per page on every cold connect.
       indexTools: false,
-      // A stdio child gets this allowlist plus the server's own env, never the
-      // router's full process.env — an MCP server is third-party code.
+      // A child gets this allowlist plus its own env, never the router's: an MCP server is third-party code.
       childEnv: MINIMAL_CHILD_ENV,
       crashBackoffMs: GATEWAY_DEFAULTS.crashBackoffMs,
-      // Every downstream connection is shared by every session, and its
-      // capabilities are fixed at a handshake that comes before most of them, so
-      // the declaration cannot follow any one session's client. Declared, and a
-      // question no session can answer is declined: a decline is an answer a
-      // server is written to handle, where an undeclared capability is one it
-      // never asks through.
+      // Declared for every shared connection, since no one session's client can decide it; a question no session can
+      // answer is declined, which a server handles, where an undeclared capability is one it never asks through.
       onElicit: (key, params, { signal }) => this.elicit(key, params, signal),
       // The pool's own keep-alive, at the idle time HTTP_OUTBOUND_KEEP_ALIVE_TIMEOUT_MS names.
       fetch: outboundFetch(),
-      // `refreshMs` re-lists an index this pool does not keep, so it is inert
-      // here. `pingAfterMs` keeps its default: five quiet minutes before a use
-      // costs one ping, which finds a remote session a proxy dropped without
-      // closing before a call spends its whole timeout on it.
+      // `refreshMs` is inert without an index. `pingAfterMs` keeps its default, so a use after five quiet minutes
+      // pings first and finds a dropped remote session before a call spends its timeout on it.
     });
   }
 
@@ -337,7 +402,8 @@ export class GatewayManager {
       meta.config = next;
     }
     for (const [key, config] of desired) {
-      if (this.meta.has(key) === false) {
+      const isNew = this.meta.has(key) === false;
+      if (isNew) {
         this.meta.set(key, { config, callCount: 0 });
       }
     }
@@ -353,8 +419,8 @@ export class GatewayManager {
    * Connect (spawning if needed) and return the downstream client for the given instance key.
    *
    * @param key - A base server's name, or a workspace instance's {@link workspaceInstanceKey}.
-   * @returns The connected client. Throws a 404 for an unknown or disabled instance, a 503 while it is backed off
-   * after a crash, and a 502 when it will not connect.
+   * @returns The connected client.
+   * @throws 404 for an unknown or disabled instance, 503 while backed off after a crash, 502 when it won't connect.
    */
   async getClient(key: InstanceKey): Promise<Client> {
     let client: Client;
@@ -392,8 +458,8 @@ export class GatewayManager {
    * @param run - The request. Called a second time, with the new client, after a redial.
    * @param [session] - The upstream session the request is made for: while it is the only request in flight on the
    * instance, the server's log lines and questions go to that session alone (see `InFlightLedger`).
-   * @returns What `run` resolved to. A refusal by the pool is thrown as `getClient` throws it; what `run` rejects
-   * with is rethrown untouched.
+   * @returns What `run` resolved to; what it rejects with is rethrown untouched.
+   * @throws A refusal by the pool, as `getClient` throws it.
    *
    * @remarks
    * The redial is the pool's (`McpPool.use`): a remote server that restarts or reclaims a session answers every later
@@ -485,7 +551,8 @@ export class GatewayManager {
     }
     const state = this.connectionState();
     for (const { key, uri } of freed) {
-      if (state.get(key)?.status !== 'ready') {
+      const isDisconnected = state.get(key)?.status !== POOL_STATUS_READY;
+      if (isDisconnected) {
         continue;
       }
       // Counted like any request, so a question asked while it runs is not pinned on another session's call.
@@ -515,7 +582,8 @@ export class GatewayManager {
    * Drop an instance's connection and dial it again.
    *
    * @param key - The instance to restart.
-   * @returns The new client. Throws as `getClient` does; a restart that fails is a 502 carrying the child's stderr.
+   * @returns The new client.
+   * @throws As `getClient` does; a restart that fails is a 502 carrying the child's stderr.
    *
    * @remarks
    * `stop` rather than the pool's `reconnect`: `stop` clears the row's error and backoff, so the `getClient` after it
@@ -545,30 +613,31 @@ export class GatewayManager {
    * Re-throw one of the pool's refusals as the status this API answers it with.
    *
    * @param key - The instance, named in the message by its server name.
-   * @param cause - What was caught; anything but an McpPoolError is rethrown untouched.
+   * @param cause - What was caught.
+   * @throws An HttpError with the pool's status for an McpPoolError; anything else is rethrown untouched.
    *
    * @remarks
-   * The status is the pool's `httpStatusFor`, so it cannot drift from what the other gateways answer. The wording
-   * stays the router's own: these strings are part of the management API and are read by the UI. `backoff` (503) and
-   * `connect-failed` (502) are kept apart: the first means the pool declined to dial, the second that it dialled and
-   * could not. A remote that wants a sign-in is a 502 either way, since the retry the 503 promises will not help it.
+   * The status is the pool's `httpStatusFor`, so it cannot drift from the other gateways; the wording is the router's
+   * own (`REFUSAL_BY_CODE`), shown by the UI. A remote that wants a sign-in is a 502 either way, since the retry a 503
+   * promises will not help it.
    */
   private fail(key: InstanceKey, cause: unknown): never {
-    const isPoolError = cause instanceof McpPoolError;
-    if (isPoolError === false) {
+    const isOtherFailure = cause instanceof McpPoolError === false;
+    if (isOtherFailure) {
       throw cause;
     }
     const name = this.meta.get(key)?.config.name ?? key;
-    if ((cause.code === 'backoff' || cause.code === 'connect-failed') && this.remoteAuth?.requiresSignIn(name)) {
+    const refusal = REFUSAL_BY_CODE[cause.code];
+    const needsSignIn = refusal.mayNeedSignIn && this.remoteAuth?.requiresSignIn(name) === true;
+    if (needsSignIn) {
       throw httpUpstreamFailed(
         `Server "${name}" needs you to sign in`,
         'Open the server in MCP Router and choose Sign in.',
         { cause },
       );
     }
-    // A server that does not exist or is off has no stderr worth showing.
-    const detail = cause.code === 'unknown-server' || cause.code === 'disabled' ? undefined : cause.detail;
-    throw errorForStatus(httpStatusFor(cause.code), refusalMessage(cause.code, name), detail, { cause });
+    const detail = refusal.showsDetail ? cause.detail : undefined;
+    throw errorForStatus(httpStatusFor(cause.code), refusal.message(name), detail, { cause });
   }
 
   /**
@@ -611,7 +680,7 @@ export class GatewayManager {
    * @returns How many are `ready`; workspace instances are not counted.
    */
   runningCount(): number {
-    return this.pool.state().filter((row) => isBaseServerKey(row.id) && row.status === 'ready').length;
+    return this.pool.state().filter((row) => isBaseServerKey(row.id) && row.status === POOL_STATUS_READY).length;
   }
 
   /**
@@ -629,9 +698,11 @@ export class GatewayManager {
    */
   onNotification(listener: (key: InstanceKey, notification: Notification) => void, session?: Server): () => void {
     return this.pool.onNotification((key, notification) => {
-      if (session && notification.method === LOG_MESSAGE) {
+      const isLogForSession = session !== undefined && notification.method === McpNotification.Message;
+      if (isLogForSession) {
         const owner = this.inFlight.sole(key)?.session;
-        if (owner && owner !== session) {
+        const isAnotherSessions = owner !== undefined && owner !== session;
+        if (isAnotherSessions) {
           return;
         }
       }
@@ -705,35 +776,4 @@ export class GatewayManager {
   async stopAll(): Promise<void> {
     await this.pool.shutdown();
   }
-}
-
-/**
- * Joins the router's bookkeeping with the pool's connection row into the status the API reports.
- *
- * @param meta - The config and call bookkeeping.
- * @param state - The pool's row; undefined reads as stopped.
- * @param [remoteAuth] - For a remote server's sign-in.
- * @returns The status, with the pool's empty-string "no error" reported as absent, and the config without its OAuth
- * tokens. A server that is not running because its last connect stopped at a login reads `needs-auth`.
- */
-function toStatus(meta: ServerMeta, state: McpServerState | undefined, remoteAuth?: RemoteAuth): ServerStatus {
-  const { oauth: _secret, ...config } = meta.config;
-  const runtime = state ? RUNTIME_STATE[state.status] : ServerRuntimeState.Stopped;
-  const blocked =
-    (runtime === ServerRuntimeState.Error || runtime === ServerRuntimeState.Stopped) &&
-    meta.config.enabled &&
-    remoteAuth?.requiresSignIn(meta.config.name) === true;
-  const oauth = remoteAuth?.status(meta.config);
-  return {
-    config,
-    ...(oauth ? { oauth } : {}),
-    state: blocked ? ServerRuntimeState.NeedsAuth : runtime,
-    pid: state?.pid,
-    startedAt: state?.startedAt,
-    // The pool reports "no error" as an empty string; this API reports it as absent.
-    lastError: state?.error || undefined,
-    toolCount: meta.toolCount,
-    callCount: meta.callCount,
-    lastCalledAt: meta.lastCalledAt,
-  };
 }
