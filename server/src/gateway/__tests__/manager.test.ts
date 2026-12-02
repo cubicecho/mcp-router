@@ -236,7 +236,7 @@ describe('GatewayManager workspaces', () => {
 
     await expect(manager.getClient(workspaceInstanceKey('acme', 'gh'))).rejects.toMatchObject({
       status: 404,
-      message: 'Server "gh" is disabled',
+      message: expect.stringContaining('Server "gh" is disabled'),
     });
   });
 
@@ -648,7 +648,7 @@ describe('GatewayManager lifecycle over the pool', () => {
       expect(manager.enabledNames()).toEqual([]);
       await expect(manager.getClient('echo')).rejects.toMatchObject({
         status: 404,
-        message: 'Server "echo" is disabled',
+        message: expect.stringContaining('Server "echo" is disabled'),
       });
     } finally {
       await manager.stopAll();
@@ -660,7 +660,7 @@ describe('GatewayManager lifecycle over the pool', () => {
     await manager.reconcile([echoConfig('echo')]);
     await expect(manager.getClient('ghost')).rejects.toMatchObject({
       status: 404,
-      message: 'Unknown server "ghost"',
+      message: expect.stringContaining('Unknown server "ghost"'),
     });
     await manager.stopAll();
   });

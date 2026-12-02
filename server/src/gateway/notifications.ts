@@ -1,10 +1,8 @@
 import { errorMessage } from '@cubicecho/server-kit/graphql';
 import type { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import type { Notification } from '@modelcontextprotocol/sdk/types.js';
+import { McpNotification } from './mcp-method.ts';
 import { namespaceName } from './naming.ts';
-
-/** The one relayed notification that carries a URI to rewrite. */
-const RESOURCE_UPDATED = 'notifications/resources/updated';
 
 /**
  * Re-target a downstream notification for an upstream session.
@@ -19,7 +17,7 @@ const RESOURCE_UPDATED = 'notifications/resources/updated';
  */
 export function namespaceNotification(notification: Notification, prefix?: string): Notification {
   const uri = notification.params?.uri;
-  if (prefix && notification.method === RESOURCE_UPDATED && typeof uri === 'string') {
+  if (prefix && notification.method === McpNotification.ResourcesUpdated && typeof uri === 'string') {
     return { ...notification, params: { ...notification.params, uri: namespaceName(prefix, uri) } };
   }
   return notification;

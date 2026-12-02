@@ -2,6 +2,11 @@ import { resultText } from '@cubicecho/agent-mcp-pool';
 import { isRecord } from '../core/is-record.ts';
 import { namespaceName } from './naming.ts';
 
+/** The type of a content block that links to a resource by URI. */
+const RESOURCE_LINK_BLOCK = 'resource_link' as const;
+/** The type of a content block that embeds a resource, URI included. */
+const EMBEDDED_RESOURCE_BLOCK = 'resource' as const;
+
 /**
  * Tells whether a tool call that resolved is in fact a downstream failure.
  *
@@ -53,12 +58,12 @@ export function namespaceResultLinks<T>(serverName: string, result: T): T {
  * @returns A rewritten copy of a `resource_link` or an embedded `resource`, else the block itself.
  */
 function namespaceBlockUri(serverName: string, block: unknown): unknown {
-  if (isRecord(block) && block.type === 'resource_link' && typeof block.uri === 'string') {
+  if (isRecord(block) && block.type === RESOURCE_LINK_BLOCK && typeof block.uri === 'string') {
     return { ...block, uri: namespaceName(serverName, block.uri) };
   }
   if (
     isRecord(block) &&
-    block.type === 'resource' &&
+    block.type === EMBEDDED_RESOURCE_BLOCK &&
     isRecord(block.resource) &&
     typeof block.resource.uri === 'string'
   ) {

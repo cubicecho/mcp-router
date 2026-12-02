@@ -4,6 +4,14 @@ import type { ServerCapabilities } from '@cubicecho/agent-mcp-pool';
 import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
 
 /**
+ * How the SDK client words its own refusal to send a method the server did not declare.
+ *
+ * @remarks
+ * The client throws a plain `Error` there, with no code, so the message is all there is to recognise it by.
+ */
+const CLIENT_CAPABILITY_REFUSAL = /does not support/i;
+
+/**
  * Tells whether a failure means the downstream lacks the capability entirely.
  *
  * @param err - The thrown value.
@@ -13,7 +21,7 @@ function lacksCapability(err: unknown): boolean {
   if (err instanceof McpError && err.code === ErrorCode.MethodNotFound) {
     return true;
   }
-  return err instanceof Error && /does not support/i.test(err.message);
+  return err instanceof Error && CLIENT_CAPABILITY_REFUSAL.test(err.message);
 }
 
 /**

@@ -35,6 +35,9 @@ import { subscribeHeld, unsubscribeHeld } from './subscriptions.ts';
 import { namespaceResultLinks } from './tool-result.ts';
 import { EMPTY_COMPLETION, type ProxyDeps, track } from './track.ts';
 
+/** The type of a completion ref that points at a prompt; the other kind points at a resource. */
+const PROMPT_REF = 'ref/prompt' as const;
+
 /** What an aggregate proxy needs: the proxy deps, plus which servers it merges. */
 export interface AggregateDeps extends ProxyDeps {
   /** Names of all enabled servers at request time. */
@@ -182,9 +185,10 @@ export function createAggregateServer(deps: AggregateDeps, instructions?: string
   // to route, then hand the downstream its own un-prefixed ref.
   server.setRequestHandler(CompleteRequestSchema, async (req) => {
     const ref = req.params.ref;
-    const full = ref.type === 'ref/prompt' ? ref.name : ref.uri;
+    const isPromptRef = ref.type === PROMPT_REF;
+    const full = isPromptRef ? ref.name : ref.uri;
     const { serverName, name } = route(full, NameKind.CompletionRef);
-    const strippedRef = ref.type === 'ref/prompt' ? { ...ref, name } : { ...ref, uri: name };
+    const strippedRef = isPromptRef ? { ...ref, name } : { ...ref, uri: name };
     const params = { ...req.params, ref: strippedRef };
     return track(
       deps,

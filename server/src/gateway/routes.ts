@@ -1,7 +1,7 @@
 import type { Request, Response } from 'express';
 import { Router } from 'express';
 import type { ConfigStore } from '../config/store.ts';
-import { httpNotFound, sendError } from '../core/errors.ts';
+import { errorDetailMessage, httpNotFound, sendError } from '../core/errors.ts';
 import { createAggregateServer } from './aggregate-proxy.ts';
 import { createProxyServer } from './direct-proxy.ts';
 import {
@@ -57,7 +57,9 @@ export function createMcpRouter(deps: McpRouterDeps): Router {
    * where it carries its own status and the child's stderr, not on initialize.
    */
   const connectedHandshake = async (name: string): Promise<Handshake> => {
-    await manager.getClient(name).catch(() => {});
+    await manager.getClient(name).catch((err: unknown) => {
+      console.warn(`[gateway] connecting "${name}" for a new session failed: ${errorDetailMessage(err)}`);
+    });
     return manager.handshake(name);
   };
 
@@ -93,7 +95,10 @@ export function createMcpRouter(deps: McpRouterDeps): Router {
     const slug = req.params.slug;
     const workspace = store.getWorkspace(slug);
     if (!workspace || workspace.enabled === false) {
-      sendError(res, httpNotFound(`Unknown workspace "${slug}"`));
+      sendError(
+        res,
+        httpNotFound(`Unknown or disabled workspace "${slug}": check the slug, and enable it in MCP Router`),
+      );
       return;
     }
     // Read on every call: a session outlives config edits, and a workspace
@@ -112,7 +117,7 @@ export function createMcpRouter(deps: McpRouterDeps): Router {
     const name = req.params.name;
     const config = store.getServer(name);
     if (!config || config.enabled === false) {
-      sendError(res, httpNotFound(`Unknown server "${name}"`));
+      sendError(res, httpNotFound(`Unknown or disabled server "${name}": check the name, and enable it in MCP Router`));
       return;
     }
     await start(

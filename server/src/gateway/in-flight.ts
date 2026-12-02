@@ -2,6 +2,13 @@ import type { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import type { InstanceKey } from './instance-key.ts';
 import { streamOf } from './standalone-stream.ts';
 
+/** The elicitation mode a question that names none is asked in, as the MCP spec has it. */
+const DEFAULT_ELICIT_MODE = 'form' as const;
+/** The answer for a question no session can take: the server was told no. */
+const ACTION_DECLINE = 'decline' as const;
+/** The answer for a question nobody answered before its call settled. */
+const ACTION_CANCEL = 'cancel' as const;
+
 /** One request the router has running on an instance, and the session it runs for. */
 export interface RunningRequest {
   /** The upstream session's proxy server; absent for the router's own requests (the management API, a closing session). */
@@ -91,19 +98,19 @@ export async function forwardElicitation(
 ): Promise<ElicitAnswer> {
   const session = request?.session;
   const declared = session?.getClientCapabilities()?.elicitation;
-  if (!request || !session || !declared?.[params.mode ?? 'form']) {
-    return { action: 'decline' };
+  if (!request || !session || !declared?.[params.mode ?? DEFAULT_ELICIT_MODE]) {
+    return { action: ACTION_DECLINE };
   }
   const gone = AbortSignal.any([signal, request.settled]);
   const stream = streamOf(session);
   if (stream && (await stream.whenOpen(gone)) === false) {
-    return { action: 'cancel' };
+    return { action: ACTION_CANCEL };
   }
   try {
     return await session.elicitInput(params, { signal: gone, timeout: timeoutMs });
   } catch (cause) {
     if (gone.aborted) {
-      return { action: 'cancel' };
+      return { action: ACTION_CANCEL };
     }
     throw cause;
   }

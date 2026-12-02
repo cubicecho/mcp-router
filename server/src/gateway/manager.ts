@@ -36,7 +36,15 @@ import { ActivityLog, type ActivityRecord } from './activity-log.ts';
 import type { Handshake } from './handshake.ts';
 import { forwardElicitation, InFlightLedger } from './in-flight.ts';
 import { type InstanceKey, isBaseServerKey, workspaceInstanceKey } from './instance-key.ts';
+import { McpNotification } from './mcp-method.ts';
 import { SubscriptionLedger } from './subscriptions.ts';
+
+/** The pool's word for a stdio connection. */
+const POOL_TRANSPORT_STDIO = 'stdio' as const;
+/** The pool's word for a streamable-HTTP connection. */
+const POOL_TRANSPORT_HTTP = 'http' as const;
+/** The pool's status of a connection that is up. */
+const POOL_STATUS_READY = 'ready' satisfies McpStatus;
 
 /**
  * What the router keeps per managed instance, beside what the pool holds.
@@ -113,7 +121,7 @@ function toConnection(config: ServerConfig, base?: ServerConfig, remoteAuth?: Re
   const { transport } = config;
   if (transport.type === TRANSPORT_STDIO) {
     return {
-      transport: 'stdio',
+      transport: POOL_TRANSPORT_STDIO,
       command: transport.command,
       args: transport.args,
       cwd: transport.cwd,
@@ -125,7 +133,7 @@ function toConnection(config: ServerConfig, base?: ServerConfig, remoteAuth?: Re
     baseTransport.type === TRANSPORT_STREAMABLE_HTTP &&
     new URL(baseTransport.url).origin === new URL(transport.url).origin;
   return {
-    transport: 'http',
+    transport: POOL_TRANSPORT_HTTP,
     url: transport.url,
     headers: transport.headers,
     ...(remoteAuth && sameOrigin ? { authProvider: remoteAuth.providerFor(config.name) } : {}),
@@ -206,29 +214,56 @@ function connectionRow(config: ServerConfig): McpServerConfig {
   return { id: '', label: '', enabled: config.enabled, ...toConnection(config) };
 }
 
-/**
- * Words one of the pool's refusals of a connection, for the management API.
- *
- * @param code - The refusal; `client()` and `use()` throw only the first four, and anything else reads as a failed
- * connect.
- * @param name - The server, by its own name.
- * @returns The one-line message.
- */
-function refusalMessage(code: McpPoolErrorCode, name: string): string {
-  switch (code) {
-    case 'unknown-server':
-      return `Unknown server "${name}"`;
-    case 'disabled':
-      return `Server "${name}" is disabled`;
-    case 'backoff':
-      return `Server "${name}" crashed recently; retrying is backed off`;
-    default:
-      return `Failed to connect to server "${name}"`;
-  }
+/** How the management API words one of the pool's refusals, and what it adds to it. */
+interface Refusal {
+  /** The one-line message, naming the server by its own name. */
+  message: (name: string) => string;
+  /** Whether the pool's detail (a child's stderr tail) is passed on. */
+  showsDetail: boolean;
+  /** Whether a remote server that wants a sign-in is told to sign in instead. */
+  mayNeedSignIn: boolean;
 }
 
-/** The notification a downstream logs with, which is relayed to the session that caused it where one can be named. */
-const LOG_MESSAGE = 'notifications/message';
+/** A refusal read as a failed connect: `client()` and `use()` throw only the first four codes, and the rest read so. */
+const FAILED_CONNECT: Refusal = {
+  message: (name) => `Failed to connect to server "${name}"`,
+  showsDetail: true,
+  mayNeedSignIn: false,
+};
+
+/**
+ * Each of the pool's refusal codes, as the management API answers it.
+ *
+ * @remarks
+ * A server that does not exist or is off has no stderr worth showing. `backoff` and `connect-failed` are where a
+ * remote server that wants a sign-in ends up, since the retry a 503 promises will not help it.
+ */
+const REFUSAL_BY_CODE = {
+  'unknown-server': {
+    message: (name) => `Unknown server "${name}": check the name, or install it in MCP Router`,
+    showsDetail: false,
+    mayNeedSignIn: false,
+  },
+  disabled: {
+    message: (name) => `Server "${name}" is disabled: enable it (or its workspace) in MCP Router to use it`,
+    showsDetail: false,
+    mayNeedSignIn: false,
+  },
+  backoff: {
+    message: (name) => `Server "${name}" crashed recently; retrying is backed off. Restart it in MCP Router to try now`,
+    showsDetail: true,
+    mayNeedSignIn: true,
+  },
+  'connect-failed': { ...FAILED_CONNECT, mayNeedSignIn: true },
+  'unknown-tool': FAILED_CONNECT,
+  'out-of-scope': FAILED_CONNECT,
+  'no-configs': FAILED_CONNECT,
+  'tool-error': FAILED_CONNECT,
+  'invalid-arguments': FAILED_CONNECT,
+  timeout: FAILED_CONNECT,
+  aborted: FAILED_CONNECT,
+  unsupported: FAILED_CONNECT,
+} satisfies Record<McpPoolErrorCode, Refusal>;
 
 /** How the pool's connection status reads on this API. `disabled` and `idle` are both "no child, nothing wrong". */
 const RUNTIME_STATE: Record<McpStatus, ServerRuntimeState> = {
@@ -484,7 +519,7 @@ export class GatewayManager {
     }
     const state = this.connectionState();
     for (const { key, uri } of freed) {
-      if (state.get(key)?.status !== 'ready') {
+      if (state.get(key)?.status !== POOL_STATUS_READY) {
         continue;
       }
       // Counted like any request, so a question asked while it runs is not pinned on another session's call.
@@ -558,16 +593,17 @@ export class GatewayManager {
       throw cause;
     }
     const name = this.meta.get(key)?.config.name ?? key;
-    if ((cause.code === 'backoff' || cause.code === 'connect-failed') && this.remoteAuth?.requiresSignIn(name)) {
+    const refusal = REFUSAL_BY_CODE[cause.code];
+    const needsSignIn = refusal.mayNeedSignIn && this.remoteAuth?.requiresSignIn(name) === true;
+    if (needsSignIn) {
       throw httpUpstreamFailed(
         `Server "${name}" needs you to sign in`,
         'Open the server in MCP Router and choose Sign in.',
         { cause },
       );
     }
-    // A server that does not exist or is off has no stderr worth showing.
-    const detail = cause.code === 'unknown-server' || cause.code === 'disabled' ? undefined : cause.detail;
-    throw errorForStatus(httpStatusFor(cause.code), refusalMessage(cause.code, name), detail, { cause });
+    const detail = refusal.showsDetail ? cause.detail : undefined;
+    throw errorForStatus(httpStatusFor(cause.code), refusal.message(name), detail, { cause });
   }
 
   /**
@@ -610,7 +646,7 @@ export class GatewayManager {
    * @returns How many are `ready`; workspace instances are not counted.
    */
   runningCount(): number {
-    return this.pool.state().filter((row) => isBaseServerKey(row.id) && row.status === 'ready').length;
+    return this.pool.state().filter((row) => isBaseServerKey(row.id) && row.status === POOL_STATUS_READY).length;
   }
 
   /**
@@ -628,7 +664,7 @@ export class GatewayManager {
    */
   onNotification(listener: (key: InstanceKey, notification: Notification) => void, session?: Server): () => void {
     return this.pool.onNotification((key, notification) => {
-      if (session && notification.method === LOG_MESSAGE) {
+      if (session && notification.method === McpNotification.Message) {
         const owner = this.inFlight.sole(key)?.session;
         if (owner && owner !== session) {
           return;

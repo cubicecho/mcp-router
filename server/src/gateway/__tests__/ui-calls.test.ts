@@ -126,7 +126,7 @@ describe('try-it calls', () => {
       callUiTool(gateway.manager, locateOnServer('a'), { name: 'echo', arguments: {} }),
     ).rejects.toMatchObject({
       code: ErrorCode.NotFound,
-      message: 'Server "a" is disabled',
+      message: expect.stringContaining('Server "a" is disabled'),
     });
     expect(gateway.manager.getActivity('a')).toEqual([expect.objectContaining({ target: 'echo', ok: false })]);
   });
