@@ -15,7 +15,7 @@ import type { ConfigStore } from '../../config/store.ts';
 import { createTestDb, createTestStore, resetTestDb } from '../../db/__tests__/test-db.ts';
 import type { Database } from '../../db/client.ts';
 import { GatewayManager } from '../../gateway/manager.ts';
-import { createApp } from '../../http/app.ts';
+import { type BuiltApp, createApp } from '../../http/app.ts';
 import { applyOAuthClient, dropSignInOnMove, OAuthService } from '../service.ts';
 
 /** What the stub login has seen and will accept. */
@@ -147,7 +147,7 @@ describe('remote OAuth sign-in', () => {
   let upstream: Upstream;
   let token: string;
   let authHost: AuthHost;
-  let app: ReturnType<typeof createApp>;
+  let app: BuiltApp['app'];
 
   beforeAll(async () => {
     database = await createTestDb();
@@ -169,14 +169,14 @@ describe('remote OAuth sign-in', () => {
     manager = new GatewayManager(() => store.getSettings(), oauth);
     oauth.setOnChange((name) => manager.resetServer(name));
     await manager.reconcile(store.getServers());
-    app = createApp({
+    ({ app } = createApp({
       db: database.db,
       authHost,
       store,
       manager,
       oauth,
       appDistDir: path.join(dataDir, 'no-such-dist'),
-    });
+    }));
   });
 
   afterEach(async () => {

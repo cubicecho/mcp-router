@@ -24,7 +24,7 @@ import type { Database } from '../../db/client.ts';
 import { ECHO_INSTRUCTIONS } from '../../gateway/__tests__/fixtures/echo-instructions.ts';
 import { workspaceInstanceKey } from '../../gateway/instance-key.ts';
 import { GatewayManager } from '../../gateway/manager.ts';
-import { createApp } from '../app.ts';
+import { type BuiltApp, createApp } from '../app.ts';
 
 /** Stand a stub in for a server's downstream client, at the one door a resolver sends a request through. */
 function stubDownstream(manager: GatewayManager, stub: Partial<Record<keyof Client, unknown>>) {
@@ -45,7 +45,7 @@ describe('the management API over /graphql', () => {
   let manager: GatewayManager;
   let token: string;
   let authHost: AuthHost;
-  let app: ReturnType<typeof createApp>;
+  let app: BuiltApp['app'];
 
   beforeAll(async () => {
     database = await createTestDb();
@@ -63,7 +63,13 @@ describe('the management API over /graphql', () => {
     token = await mintTestKey(database.db, authHost);
     manager = new GatewayManager(() => store.getSettings());
     await manager.reconcile(store.getServers());
-    app = createApp({ db: database.db, authHost, store, manager, appDistDir: path.join(dataDir, 'no-such-dist') });
+    ({ app } = createApp({
+      db: database.db,
+      authHost,
+      store,
+      manager,
+      appDistDir: path.join(dataDir, 'no-such-dist'),
+    }));
   });
 
   afterEach(async () => {
@@ -316,7 +322,7 @@ describe('the built web UI', () => {
   let dataDir: string;
   let database: Database;
   let manager: GatewayManager;
-  let app: ReturnType<typeof createApp>;
+  let app: BuiltApp['app'];
 
   beforeAll(async () => {
     delete process.env.MCP_ROUTER_TOKEN;
@@ -329,7 +335,7 @@ describe('the built web UI', () => {
     const store = await createTestStore(database, dataDir);
     manager = new GatewayManager(() => store.getSettings());
     const authHost = createTestAuthHost(database.db);
-    app = createApp({ db: database.db, authHost, store, manager, appDistDir: appDist });
+    ({ app } = createApp({ db: database.db, authHost, store, manager, appDistDir: appDist }));
   });
 
   afterAll(async () => {
@@ -358,7 +364,8 @@ describe('MCP session lifecycle', () => {
   let manager: GatewayManager;
   let token: string;
   let authHost: AuthHost;
-  let app: ReturnType<typeof createApp>;
+  let app: BuiltApp['app'];
+  let closeSessions: BuiltApp['closeSessions'];
 
   beforeAll(async () => {
     database = await createTestDb();
@@ -376,7 +383,13 @@ describe('MCP session lifecycle', () => {
     token = await mintTestKey(database.db, authHost);
     manager = new GatewayManager(() => store.getSettings());
     await manager.reconcile(store.getServers());
-    app = createApp({ db: database.db, authHost, store, manager, appDistDir: path.join(dataDir, 'no-such-dist') });
+    ({ app, closeSessions } = createApp({
+      db: database.db,
+      authHost,
+      store,
+      manager,
+      appDistDir: path.join(dataDir, 'no-such-dist'),
+    }));
   });
 
   afterEach(async () => {
@@ -413,6 +426,26 @@ describe('MCP session lifecycle', () => {
       expect((await client.listTools()).tools).toEqual([]);
     } finally {
       await client.close();
+      await new Promise<void>((resolve) => httpServer.close(() => resolve()));
+    }
+  });
+
+  it('ends every session, and the stream its client holds, when shutdown cuts off', async () => {
+    const httpServer = createServer(app);
+    await new Promise<void>((resolve) => httpServer.listen(0, '127.0.0.1', resolve));
+    const { port } = httpServer.address() as AddressInfo;
+    const client = new Client({ name: 'test-client', version: '1.0.0' });
+    const transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`), {
+      requestInit: { headers: { Authorization: `Bearer ${token}` } },
+    });
+    try {
+      await client.connect(transport);
+      await closeSessions();
+      // The session is gone, so the client's next request on it is refused.
+      await expect(client.listTools()).rejects.toThrow(/session/i);
+    } finally {
+      await client.close();
+      // Nothing is held open any more, so the server closes without waiting on a stream.
       await new Promise<void>((resolve) => httpServer.close(() => resolve()));
     }
   });

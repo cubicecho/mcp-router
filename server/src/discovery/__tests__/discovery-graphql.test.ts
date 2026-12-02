@@ -13,7 +13,7 @@ import type { Database } from '../../db/client.ts';
 import { settings } from '../../db/tables/settings.ts';
 import { createLanServers } from '../../discovery/lan-servers.ts';
 import { GatewayManager } from '../../gateway/manager.ts';
-import { createApp } from '../../http/app.ts';
+import { type BuiltApp, createApp } from '../../http/app.ts';
 
 const FOUND_URL = 'http://192.168.1.20:3000/mcp';
 
@@ -24,7 +24,7 @@ describe('LAN discovery over /graphql', () => {
   let manager: GatewayManager;
   let token: string;
   let authHost: AuthHost;
-  let app: ReturnType<typeof createApp>;
+  let app: BuiltApp['app'];
 
   beforeAll(async () => {
     database = await createTestDb();
@@ -69,14 +69,14 @@ describe('LAN discovery over /graphql', () => {
       cardUrl: null,
       connection: { url: FOUND_URL, requiredHeaders: [] },
     });
-    app = createApp({
+    ({ app } = createApp({
       db: database.db,
       authHost,
       store,
       manager,
       lanServers,
       appDistDir: path.join(dataDir, 'no-such-dist'),
-    });
+    }));
   });
 
   afterEach(async () => {

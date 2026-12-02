@@ -16,19 +16,21 @@ import type { Handshake } from './handshake.ts';
 import type { GatewayManager } from './manager.ts';
 import { enabledMembers } from './members.ts';
 import { pushNotification } from './notifications.ts';
-import { SessionRegistry } from './session-registry.ts';
+import type { SessionRegistry } from './session-registry.ts';
 
 /** What the /mcp endpoints are built over. */
 export interface McpRouterDeps {
   store: ConfigStore;
   manager: GatewayManager;
+  /** Where the endpoints keep their sessions. The app owns it, so shutdown can end them. */
+  sessions: SessionRegistry;
 }
 
 /**
  * Builds the streamable-HTTP MCP endpoints, in stateful mode: `/`, `/w/:slug` and `/:name`.
  *
  * @param deps - The store that says what exists and is enabled, and the manager that reaches it.
- * @returns The router, with paths relative to /mcp and a session registry of its own.
+ * @returns The router, with paths relative to /mcp.
  *
  * @remarks
  * The initialize request mints a session (its own proxy Server + transport), reused across the session's later
@@ -36,9 +38,8 @@ export interface McpRouterDeps {
  * resources/updated, log messages) reach the client over its GET SSE stream.
  */
 export function createMcpRouter(deps: McpRouterDeps): Router {
-  const { store, manager } = deps;
+  const { store, manager, sessions } = deps;
   const router = Router();
-  const sessions = new SessionRegistry(() => store.getSettings());
   const resume = (req: Request, res: Response): Promise<boolean> => sessions.resume(req, res);
   const start: SessionRegistry['start'] = (req, res, buildServer, wire) => sessions.start(req, res, buildServer, wire);
 

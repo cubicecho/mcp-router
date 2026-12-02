@@ -10,7 +10,7 @@ import { createTestDb, createTestStore, resetTestDb } from '../../db/__tests__/t
 import type { Database } from '../../db/client.ts';
 import { users } from '../../db/tables/users.ts';
 import { GatewayManager } from '../../gateway/manager.ts';
-import { createApp } from '../../http/app.ts';
+import { type BuiltApp, createApp } from '../../http/app.ts';
 import { LOCAL_ADMIN_EMAIL, retireLocalAdmin } from '../admin.ts';
 import type { AuthHost } from '../auth-host.ts';
 import { createAuthHost } from '../auth-host.ts';
@@ -36,7 +36,7 @@ describe('signing in and API keys', () => {
   let dataDir: string;
   let manager: GatewayManager;
   let authHost: AuthHost;
-  let app: ReturnType<typeof createApp>;
+  let app: BuiltApp['app'];
 
   beforeAll(async () => {
     database = await createTestDb();
@@ -52,14 +52,14 @@ describe('signing in and API keys', () => {
     const store = await createTestStore(database, dataDir);
     manager = new GatewayManager(() => store.getSettings());
     authHost = createTestAuthHost(database.db);
-    app = createApp({
+    ({ app } = createApp({
       db: database.db,
       authHost,
       store,
       manager,
       limiter: createRateLimiter({ maxAttempts: 2 }),
       appDistDir: path.join(dataDir, 'no-such-dist'),
-    });
+    }));
   });
 
   afterEach(async () => {
@@ -87,7 +87,13 @@ describe('signing in and API keys', () => {
       baseUrl: 'http://localhost:3000',
       setupGate: createSetupGate({ code, open: false, startedAt: new Date() }),
     });
-    app = createApp({ db: database.db, authHost, store, manager, limiter: createRateLimiter({ maxAttempts: 2 }) });
+    ({ app } = createApp({
+      db: database.db,
+      authHost,
+      store,
+      manager,
+      limiter: createRateLimiter({ maxAttempts: 2 }),
+    }));
   };
 
   it('tells a new router’s sign-in page how it is set up, and nothing once it is', async () => {

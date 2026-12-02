@@ -138,7 +138,7 @@ async function main(): Promise<void> {
     console.warn(`[discovery] lanAdvertise is on, but the router listens on ${host} only, so it is not announced`);
   }
 
-  const app = createApp({
+  const { app, closeSessions } = createApp({
     store,
     manager,
     oauth,
@@ -156,13 +156,15 @@ async function main(): Promise<void> {
   const httpServer = host ? app.listen(port, host, onListen) : app.listen(port, onListen);
   tuneInbound(httpServer);
 
-  // The announcement goes first, so the goodbye is sent while the router can still answer. The children go after the
-  // drain, once no request needs them, and the database last, once nothing writes to it.
+  // The announcement goes first, so the goodbye is sent while the router can still answer. Held MCP streams end at the
+  // drain deadline, so their clients read a clean end. The children go after the drain, once no request needs them,
+  // and the database last, once nothing writes to it.
   stopOnSignals(httpServer, {
     before: async () => {
       await advertiser.close();
       await lanServers.close();
     },
+    cutOff: closeSessions,
     after: async () => {
       await manager.stopAll();
       await database.close();

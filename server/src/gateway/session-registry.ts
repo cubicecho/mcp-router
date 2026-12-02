@@ -75,6 +75,19 @@ export class SessionRegistry {
   }
 
   /**
+   * Ends every session, at shutdown: a held GET stream never ends on its own, and its client reads a clean end instead
+   * of a reset.
+   *
+   * @returns Resolves once every transport has closed.
+   */
+  async closeAll(): Promise<void> {
+    const open = [...this.sessions.values()];
+    // Emptied first, as `drop` does, so a racing request can't reuse one.
+    this.sessions.clear();
+    await Promise.all(open.map((session) => session.transport.close()));
+  }
+
+  /**
    * Reclaim sessions idle past the configured TTL; one holding a GET SSE stream open is never idle.
    *
    * @remarks

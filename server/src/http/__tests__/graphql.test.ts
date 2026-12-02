@@ -18,7 +18,7 @@ import type { Database } from '../../db/client.ts';
 import { GatewayManager } from '../../gateway/manager.ts';
 import { reconcileOnChange } from '../../gateway/reconcile.ts';
 import { ADMIN_TOOLS } from '../../graphql/admin-mcp.ts';
-import { ADMIN_MCP_PATH, createApp } from '../app.ts';
+import { ADMIN_MCP_PATH, type BuiltApp, createApp } from '../app.ts';
 
 const { maxDepth, maxAliases, maxPageSize } = OPERATION_LIMIT_DEFAULTS;
 
@@ -29,7 +29,7 @@ describe('/graphql and /admin/mcp', () => {
   let manager: GatewayManager;
   let token: string;
   let authHost: AuthHost;
-  let app: ReturnType<typeof createApp>;
+  let app: BuiltApp['app'];
 
   beforeAll(async () => {
     delete process.env.MCP_ROUTER_TOKEN;
@@ -41,7 +41,13 @@ describe('/graphql and /admin/mcp', () => {
     token = await mintTestKey(database.db, authHost);
     manager = new GatewayManager(() => store.getSettings());
     reconcileOnChange({ store, manager });
-    app = createApp({ db: database.db, authHost, store, manager, appDistDir: path.join(dataDir, 'no-such-dist') });
+    ({ app } = createApp({
+      db: database.db,
+      authHost,
+      store,
+      manager,
+      appDistDir: path.join(dataDir, 'no-such-dist'),
+    }));
   });
 
   afterAll(async () => {

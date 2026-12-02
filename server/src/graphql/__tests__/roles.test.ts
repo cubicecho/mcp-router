@@ -91,7 +91,13 @@ describe('roles', () => {
     manager = new GatewayManager(() => store.getSettings());
     unfollow = reconcileOnChange({ store, manager });
     authHost = createTestAuthHost(database.db, TEST_ROUTER_URL);
-    app = createApp({ db: database.db, authHost, store, manager, appDistDir: path.join(dataDir, 'no-such-dist') });
+    ({ app } = createApp({
+      db: database.db,
+      authHost,
+      store,
+      manager,
+      appDistDir: path.join(dataDir, 'no-such-dist'),
+    }));
     admin = await signIn('admin@example.com');
     user = await signIn('user@example.com');
     await store.saveServer({
