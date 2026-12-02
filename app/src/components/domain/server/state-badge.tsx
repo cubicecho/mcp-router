@@ -41,7 +41,10 @@ export function ServerStateBadge({ state, lastError }: { state: ServerRuntimeSta
       <Popover>
         <PopoverTrigger asChild>
           <Badge asChild variant={STATE_VARIANTS[state]}>
-            <button type="button" className="cursor-pointer">
+            <button
+              type="button"
+              className="cursor-pointer focus-visible:outline-2 focus-visible:outline-foreground focus-visible:outline-offset-2"
+            >
               {STATE_LABELS[state]}
               <span className="sr-only">, show the last error</span>
             </button>
