@@ -51,7 +51,7 @@ jobs:
         id: release
         env:
           CUT: ${{ steps.semantic.outputs.new_release_published }}
-          CUT_VERSION: ${{ steps.release.outputs.version }}
+          CUT_VERSION: ${{ steps.semantic.outputs.new_release_version }}
           ASKED: ${{ inputs.version }}
         run: |
           if [ -n "$ASKED" ]; then
