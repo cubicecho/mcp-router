@@ -1,7 +1,7 @@
 import type { Request, Response } from 'express';
 import { Router } from 'express';
 import type { ConfigStore } from '../config/store.ts';
-import { notFound, sendError } from '../core/errors.ts';
+import { errorDetailMessage, notFound, sendError } from '../core/errors.ts';
 import { createAggregateServer } from './aggregate-proxy.ts';
 import { createProxyServer } from './direct-proxy.ts';
 import {
@@ -56,7 +56,9 @@ export function createMcpRouter(deps: McpRouterDeps): Router {
    * where it carries its own status and the child's stderr, not on initialize.
    */
   const connectedHandshake = async (name: string): Promise<Handshake> => {
-    await manager.getClient(name).catch(() => {});
+    await manager.getClient(name).catch((err: unknown) => {
+      console.warn(`[gateway] connecting "${name}" for a new session failed: ${errorDetailMessage(err)}`);
+    });
     return manager.handshake(name);
   };
 
