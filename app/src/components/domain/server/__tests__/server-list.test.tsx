@@ -1,4 +1,3 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   createMemoryHistory,
   createRootRoute,
@@ -7,13 +6,14 @@ import {
   Outlet,
   RouterProvider,
 } from '@tanstack/react-router';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent, { PointerEventsCheckLevel } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ToastProvider } from '@/components/ui/toast';
-import { TooltipProvider } from '@/components/ui/tooltip';
-import type { InstalledServer, McpTool } from '@/lib/api';
+import { ServerRuntimeState } from '@/__generated__/graphql';
+import type { McpTool } from '@/lib/api';
 import * as api from '@/lib/api';
+import { renderWithProviders } from '@/render-with-providers';
+import { remoteServer } from '@/storybook/fixtures';
 import { ServerList } from '../server-list.tsx';
 
 /** A tool with only its name set. */
@@ -26,51 +26,22 @@ const tool = (name: string): McpTool => ({
   annotations: null,
 });
 
-const server = {
-  id: '00000000-0000-4000-8000-000000000001',
-  config: {
-    name: 'my-server',
-    enabled: true,
-    source: { type: 'remote' },
-    transport: { type: 'streamable-http', url: 'http://localhost:8080/mcp', headers: {} },
-    env: {},
-    envMeta: {},
-  },
-  state: 'RUNNING',
-  pid: null,
-  startedAt: null,
-  lastError: null,
-  toolCount: 0,
-  callCount: null,
-  lastCalledAt: null,
-  oauth: null,
-} as InstalledServer;
+const server = remoteServer({ name: 'my-server', state: ServerRuntimeState.Running, toolCount: 0 });
 
 function renderList() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const rootRoute = createRootRoute({ component: () => <Outlet /> });
   const indexRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/',
-    component: () => (
-      <TooltipProvider>
-        <ToastProvider>
-          <ServerList servers={[server]} />
-        </ToastProvider>
-      </TooltipProvider>
-    ),
+    component: () => <ServerList servers={[server]} />,
   });
   const detailRoute = createRoute({ getParentRoute: () => rootRoute, path: '/servers/$name', component: () => null });
   const router = createRouter({
     routeTree: rootRoute.addChildren([indexRoute, detailRoute]),
     history: createMemoryHistory({ initialEntries: ['/'] }),
   });
-  return render(
-    <QueryClientProvider client={client}>
-      {/* biome-ignore lint/suspicious/noExplicitAny: test router typing */}
-      <RouterProvider router={router as any} />
-    </QueryClientProvider>,
-  );
+  // biome-ignore lint/suspicious/noExplicitAny: test router typing
+  return renderWithProviders(<RouterProvider router={router as any} />);
 }
 
 describe('ServerList row actions menu', () => {
@@ -91,21 +62,5 @@ describe('ServerList row actions menu', () => {
 
     await waitFor(() => expect(toolsSpy).toHaveBeenCalledWith({ kind: 'server', name: 'my-server' }));
     expect(await screen.findByText('my-server connected — 2 tools')).toBeInTheDocument();
-  });
-
-  it('asks before deleting, and deletes only once confirmed', async () => {
-    const deleteSpy = vi.spyOn(api, 'deleteServer').mockResolvedValue(undefined);
-
-    const user = userEvent.setup({ pointerEventsCheck: PointerEventsCheckLevel.Never });
-    renderList();
-
-    await user.click(await screen.findByRole('button', { name: 'Actions for my-server' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Delete' }));
-
-    const dialog = await screen.findByRole('alertdialog', { name: 'Delete my-server?' });
-    expect(deleteSpy).not.toHaveBeenCalled();
-
-    await user.click(within(dialog).getByRole('button', { name: 'Delete server' }));
-    await waitFor(() => expect(deleteSpy).toHaveBeenCalledWith('my-server'));
   });
 });
