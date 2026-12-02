@@ -362,7 +362,7 @@ export function databaseUrl(env: NodeJS.ProcessEnv = process.env): string {
   const url = env.DATABASE_URL?.trim() ?? '';
   if (url === '') {
     throw new Error(
-      '[db] DATABASE_URL is not set. The router stores its config in Postgres: set it to a postgres:// URL, such as ' +
+      'DATABASE_URL is not set. The router stores its config in Postgres: set it to a postgres:// URL, such as ' +
         'postgres://mcp_router:secret@postgres:5432/mcp_router (docker-compose.yml runs one beside the router).',
     );
   }
@@ -370,7 +370,7 @@ export function databaseUrl(env: NodeJS.ProcessEnv = process.env): string {
     // The scheme only: the rest may hold a password.
     const scheme = url.includes('://') ? `${url.split('://')[0]}://` : 'a path';
     throw new Error(
-      `[db] DATABASE_URL must be a postgres:// or postgresql:// URL, not ${scheme}. The router runs on Postgres only.`,
+      `DATABASE_URL must be a postgres:// or postgresql:// URL, not ${scheme}. The router runs on Postgres only.`,
     );
   }
   return url;

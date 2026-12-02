@@ -1,3 +1,5 @@
+import './config/preflight.ts';
+
 import { createAdvertiser } from '@cubicecho/mcp-discovery/mdns';
 import { createSetupGate, isSetUp, setupNotice, setupProblem } from '@cubicecho/server-kit/auth';
 import { DatabaseBootError, prepareDatabase } from '@cubicecho/server-kit/db';
@@ -19,11 +21,11 @@ import {
   type OidcConfig,
   oidcConfig,
   openSetup,
-  refuseBadAuthConfig,
   retiredVariableWarnings,
   routerUrl,
   setupCode,
 } from './config/env.ts';
+import { fatal } from './config/preflight.ts';
 import { ConfigStore } from './config/store.ts';
 import { type Database, type DB, openDatabase } from './db/client.ts';
 import { holdDatabaseLock } from './db/lock.ts';
@@ -45,9 +47,8 @@ const LOOPBACK_HOSTS = new Set(['127.0.0.1', '::1', 'localhost']);
 async function main(): Promise<void> {
   // Before anything waits: an open setup closes a fixed time from now.
   const startedAt = new Date();
-  // First, so a router with no Postgres fails with a sentence before anything opens.
+  // Preflight has refused a missing or malformed one.
   const url = databaseUrl();
-  refuseBadAuthConfig();
   const dataDir = envDataDir();
   const database = openDatabase(url, { isProduction: isProduction() });
   const releaseLock = await prepareAndLock(database, url);
@@ -60,7 +61,7 @@ async function main(): Promise<void> {
   const appUrl = routerUrl(store.getSettings());
   const problem = setupProblem({ code: setupCode(), open: openSetup(), appUrl });
   if (problem !== undefined) {
-    throw new Error(`[auth] ${problem}`);
+    fatal(problem);
   }
   for (const warning of retiredVariableWarnings()) {
     console.warn(`[auth] ${warning}`);
