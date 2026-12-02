@@ -52,6 +52,11 @@ export interface OAuthServiceOptions {
   onChange?: (serverName: string) => Promise<void>;
   /** What the sign-in's own requests (discovery, registration, token exchange) are made with. */
   fetch?: FetchLike;
+  /**
+   * The clock a started sign-in's age is read from, in ms since the epoch. Tests pass their own.
+   * @defaultValue `Date.now`
+   */
+  now?: () => number;
 }
 
 /**
@@ -119,6 +124,7 @@ export function dropSignInOnMove(previous: ServerConfig, next: ServerConfig): Se
 export class OAuthService implements OAuthBackend, RemoteAuth {
   private readonly store: ConfigStore;
   private readonly fetchFn: FetchLike;
+  private readonly now: () => number;
   private onChange: (serverName: string) => Promise<void>;
   private readonly pending = new Map<string, PendingFlow>();
   private readonly discoveryByServer = new Map<string, OAuthDiscoveryState>();
@@ -129,6 +135,7 @@ export class OAuthService implements OAuthBackend, RemoteAuth {
   constructor(store: ConfigStore, options: OAuthServiceOptions = {}) {
     this.store = store;
     this.fetchFn = options.fetch ?? fetch;
+    this.now = options.now ?? Date.now;
     this.onChange = options.onChange ?? (async () => {});
   }
 
@@ -222,7 +229,7 @@ export class OAuthService implements OAuthBackend, RemoteAuth {
       serverName,
       base: publicUrl() ?? uiOrigin,
       uiOrigin,
-      createdAt: Date.now(),
+      createdAt: this.now(),
     };
     this.pending.set(flow.state, flow);
     let result: Awaited<ReturnType<typeof auth>>;
@@ -353,7 +360,7 @@ export class OAuthService implements OAuthBackend, RemoteAuth {
   private take(state: string): PendingFlow {
     const flow = this.pending.get(state);
     this.pending.delete(state);
-    if (!flow || Date.now() - flow.createdAt > FLOW_TTL_MS) {
+    if (!flow || this.now() - flow.createdAt > FLOW_TTL_MS) {
       throw httpBadInput('This sign-in has expired or was already used. Start it again from MCP Router.');
     }
     return flow;
@@ -361,7 +368,7 @@ export class OAuthService implements OAuthBackend, RemoteAuth {
 
   /** Drops the flows nobody finished. */
   private prune(): void {
-    const cutoff = Date.now() - FLOW_TTL_MS;
+    const cutoff = this.now() - FLOW_TTL_MS;
     for (const [state, flow] of this.pending) {
       if (flow.createdAt < cutoff) {
         this.pending.delete(state);
