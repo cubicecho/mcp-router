@@ -1,6 +1,6 @@
-import { id } from '@cubicecho/server-kit/columns';
+import { id, timestamps } from '@cubicecho/server-kit/columns';
 import type { DiscoveredFrom, EnvVarMeta, ServerOAuth, ServerSource, ServerTransport } from '@mcp-router/shared';
-import { boolean, integer, jsonb, pgTable, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
+import { boolean, integer, jsonb, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
 
 /** One installed (or added) MCP server. The columns are `serverConfigSchema`'s keys. */
 export const servers = pgTable(
@@ -28,11 +28,7 @@ export const servers = pgTable(
     oauth: jsonb('oauth').$type<ServerOAuth>(),
     /** Set when it was added from a server found on the local network. */
     discovered: jsonb('discovered').$type<DiscoveredFrom>(),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp('updated_at', { withTimezone: true })
-      .notNull()
-      .defaultNow()
-      .$onUpdate(() => new Date()),
+    ...timestamps(),
   },
   (table) => [uniqueIndex('uq_servers_name').on(table.name)],
 );

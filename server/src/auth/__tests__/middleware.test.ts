@@ -4,7 +4,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createTestDb, resetTestDb } from '../../db/__tests__/test-db.ts';
 import type { Database } from '../../db/client.ts';
-import type { AuthHost } from '../auth-host.ts';
+import type { Auth } from '../better-auth.ts';
 import { listKeys, revokeKey } from '../keys.ts';
 import {
   createApiKeyMiddleware,
@@ -12,14 +12,14 @@ import {
   createOriginMiddleware,
   isLoopbackOrigin,
 } from '../middleware.ts';
-import { createTestAuthHost, mintTestKey, signInTestOperator } from './test-auth.ts';
+import { createTestAuth, mintTestKey, signInTestOperator } from './test-auth.ts';
 
 /** An admin's access to keys. */
 const EVERYONE = { userId: '', isAdmin: true };
 
 describe('the credential guards', () => {
   let database: Database;
-  let authHost: AuthHost;
+  let auth: Auth;
   let key: string;
 
   beforeAll(async () => {
@@ -30,15 +30,15 @@ describe('the credential guards', () => {
 
   beforeEach(async () => {
     await resetTestDb(database);
-    authHost = createTestAuthHost(database.db);
-    key = await mintTestKey(database.db, authHost);
+    auth = createTestAuth(database.db);
+    key = await mintTestKey(database.db, auth);
   });
 
   /** An app with a guarded /mcp and /admin/mcp, each answering 200 once through. */
   const appWith = () => {
     const app = express();
-    app.use('/mcp', createApiKeyMiddleware(authHost), (_req, res) => res.json({ ok: true }));
-    app.use('/admin/mcp', createCallerMiddleware(authHost), (_req, res) => res.json({ ok: true }));
+    app.use('/mcp', createApiKeyMiddleware(auth), (_req, res) => res.json({ ok: true }));
+    app.use('/admin/mcp', createCallerMiddleware(auth), (_req, res) => res.json({ ok: true }));
     return app;
   };
 
@@ -69,7 +69,7 @@ describe('the credential guards', () => {
   });
 
   it('never opens /mcp to a session, but opens /admin/mcp to one', async () => {
-    const { token } = await signInTestOperator(database.db, authHost);
+    const { token } = await signInTestOperator(database.db, auth);
     expect((await request(appWith()).post('/mcp').set('Authorization', `Bearer ${token}`)).status).toBe(401);
     expect((await request(appWith()).post('/admin/mcp').set('Authorization', `Bearer ${token}`)).status).toBe(200);
     expect((await request(appWith()).post('/admin/mcp').set('x-api-key', key)).status).toBe(200);
@@ -79,8 +79,8 @@ describe('the credential guards', () => {
   it('opens /mcp without a key while the setting is on, and leaves /admin/mcp guarded', async () => {
     let isOpen = true;
     const app = express();
-    app.use('/mcp', createApiKeyMiddleware(authHost, { isOpen: () => isOpen }), (_req, res) => res.json({ ok: true }));
-    app.use('/admin/mcp', createCallerMiddleware(authHost), (_req, res) => res.json({ ok: true }));
+    app.use('/mcp', createApiKeyMiddleware(auth, { isOpen: () => isOpen }), (_req, res) => res.json({ ok: true }));
+    app.use('/admin/mcp', createCallerMiddleware(auth), (_req, res) => res.json({ ok: true }));
     expect((await request(app).post('/mcp')).status).toBe(200);
     expect((await request(app).post('/mcp/echo')).status).toBe(200);
     expect((await request(app).post('/admin/mcp')).status).toBe(401);

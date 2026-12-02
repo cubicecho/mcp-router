@@ -5,7 +5,7 @@ import type { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import type { RequestOptions } from '@modelcontextprotocol/sdk/shared/protocol.js';
 import { ErrorCode, McpError, type Progress } from '@modelcontextprotocol/sdk/types.js';
 import { describe, expect, it, vi } from 'vitest';
-import { upstreamFailed } from '../../core/errors.ts';
+import { httpUpstreamFailed } from '../../core/errors.ts';
 import { type AggregateDeps, createAggregateServer } from '../aggregate-proxy.ts';
 import { proxyCapabilities } from '../capability.ts';
 import { createProxyServer } from '../direct-proxy.ts';
@@ -105,7 +105,7 @@ describe('proxy activity recording', () => {
     const deps = stubDeps(null, {
       recordActivity: record,
       withClient: async () => {
-        throw upstreamFailed('Failed to connect to server "demo"', 'Traceback: ModuleNotFoundError: mcp');
+        throw httpUpstreamFailed('Failed to connect to server "demo"', 'Traceback: ModuleNotFoundError: mcp');
       },
     });
     const { client, close } = await connectProxy(deps);

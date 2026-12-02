@@ -14,17 +14,17 @@ import {
 } from '@modelcontextprotocol/sdk/types.js';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createTestAuthHost, mintTestKey } from '../../auth/__tests__/test-auth.ts';
-import type { AuthHost } from '../../auth/auth-host.ts';
+import { createTestAuth, mintTestKey } from '../../auth/__tests__/test-auth.ts';
+import type { Auth } from '../../auth/better-auth.ts';
 import type { ConfigStore } from '../../config/store.ts';
-import { upstreamFailed } from '../../core/errors.ts';
+import { httpUpstreamFailed } from '../../core/errors.ts';
 import { SERVER_VERSION } from '../../core/version.ts';
 import { createTestDb, createTestStore, resetTestDb } from '../../db/__tests__/test-db.ts';
 import type { Database } from '../../db/client.ts';
 import { ECHO_INSTRUCTIONS } from '../../gateway/__tests__/fixtures/echo-instructions.ts';
 import { workspaceInstanceKey } from '../../gateway/instance-key.ts';
 import { GatewayManager } from '../../gateway/manager.ts';
-import { createApp } from '../app.ts';
+import { type BuiltApp, createApp } from '../app.ts';
 
 /** Stand a stub in for a server's downstream client, at the one door a resolver sends a request through. */
 function stubDownstream(manager: GatewayManager, stub: Partial<Record<keyof Client, unknown>>) {
@@ -44,8 +44,8 @@ describe('the management API over /graphql', () => {
   let database: Database;
   let manager: GatewayManager;
   let token: string;
-  let authHost: AuthHost;
-  let app: ReturnType<typeof createApp>;
+  let auth: Auth;
+  let app: BuiltApp['app'];
 
   beforeAll(async () => {
     database = await createTestDb();
@@ -59,11 +59,17 @@ describe('the management API over /graphql', () => {
     dataDir = await mkdtemp(path.join(tmpdir(), 'mcp-router-app-'));
     await resetTestDb(database);
     store = await createTestStore(database, dataDir);
-    authHost = createTestAuthHost(database.db);
-    token = await mintTestKey(database.db, authHost);
+    auth = createTestAuth(database.db);
+    token = await mintTestKey(database.db, auth);
     manager = new GatewayManager(() => store.getSettings());
     await manager.reconcile(store.getServers());
-    app = createApp({ db: database.db, authHost, store, manager, appDistDir: path.join(dataDir, 'no-such-dist') });
+    ({ app } = createApp({
+      db: database.db,
+      auth,
+      store,
+      manager,
+      appDistDir: path.join(dataDir, 'no-such-dist'),
+    }));
   });
 
   afterEach(async () => {
@@ -219,7 +225,7 @@ describe('the management API over /graphql', () => {
 
     // A server that would not connect answers with the manager's own code.
     vi.spyOn(manager, 'withClient').mockRejectedValueOnce(
-      upstreamFailed('Failed to connect to server "hosted"', 'stderr tail'),
+      httpUpstreamFailed('Failed to connect to server "hosted"', 'stderr tail'),
     );
     const refused = await gql('mutation { callServerTool(name: "hosted", tool: "echo") { isError } }');
     expect(refused.errors[0].extensions.code).toBe(ErrorCode.UpstreamFailed);
@@ -316,7 +322,7 @@ describe('the built web UI', () => {
   let dataDir: string;
   let database: Database;
   let manager: GatewayManager;
-  let app: ReturnType<typeof createApp>;
+  let app: BuiltApp['app'];
 
   beforeAll(async () => {
     delete process.env.MCP_ROUTER_TOKEN;
@@ -328,8 +334,8 @@ describe('the built web UI', () => {
     await writeFile(path.join(appDist, 'index.html'), '<!doctype html><title>MCP Router</title>');
     const store = await createTestStore(database, dataDir);
     manager = new GatewayManager(() => store.getSettings());
-    const authHost = createTestAuthHost(database.db);
-    app = createApp({ db: database.db, authHost, store, manager, appDistDir: appDist });
+    const auth = createTestAuth(database.db);
+    ({ app } = createApp({ db: database.db, auth, store, manager, appDistDir: appDist }));
   });
 
   afterAll(async () => {
@@ -357,8 +363,9 @@ describe('MCP session lifecycle', () => {
   let database: Database;
   let manager: GatewayManager;
   let token: string;
-  let authHost: AuthHost;
-  let app: ReturnType<typeof createApp>;
+  let auth: Auth;
+  let app: BuiltApp['app'];
+  let closeSessions: BuiltApp['closeSessions'];
 
   beforeAll(async () => {
     database = await createTestDb();
@@ -372,11 +379,17 @@ describe('MCP session lifecycle', () => {
     dataDir = await mkdtemp(path.join(tmpdir(), 'mcp-router-session-'));
     await resetTestDb(database);
     store = await createTestStore(database, dataDir);
-    authHost = createTestAuthHost(database.db);
-    token = await mintTestKey(database.db, authHost);
+    auth = createTestAuth(database.db);
+    token = await mintTestKey(database.db, auth);
     manager = new GatewayManager(() => store.getSettings());
     await manager.reconcile(store.getServers());
-    app = createApp({ db: database.db, authHost, store, manager, appDistDir: path.join(dataDir, 'no-such-dist') });
+    ({ app, closeSessions } = createApp({
+      db: database.db,
+      auth,
+      store,
+      manager,
+      appDistDir: path.join(dataDir, 'no-such-dist'),
+    }));
   });
 
   afterEach(async () => {
@@ -413,6 +426,26 @@ describe('MCP session lifecycle', () => {
       expect((await client.listTools()).tools).toEqual([]);
     } finally {
       await client.close();
+      await new Promise<void>((resolve) => httpServer.close(() => resolve()));
+    }
+  });
+
+  it('ends every session, and the stream its client holds, when shutdown cuts off', async () => {
+    const httpServer = createServer(app);
+    await new Promise<void>((resolve) => httpServer.listen(0, '127.0.0.1', resolve));
+    const { port } = httpServer.address() as AddressInfo;
+    const client = new Client({ name: 'test-client', version: '1.0.0' });
+    const transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`), {
+      requestInit: { headers: { Authorization: `Bearer ${token}` } },
+    });
+    try {
+      await client.connect(transport);
+      await closeSessions();
+      // The session is gone, so the client's next request on it is refused.
+      await expect(client.listTools()).rejects.toThrow(/session/i);
+    } finally {
+      await client.close();
+      // Nothing is held open any more, so the server closes without waiting on a stream.
       await new Promise<void>((resolve) => httpServer.close(() => resolve()));
     }
   });

@@ -11,7 +11,7 @@ import {
 import { oidcRedirectUri } from '@cubicecho/server-kit/http';
 import { eq } from 'drizzle-orm';
 import { OIDC_PROVIDER_ID } from '../config/env.ts';
-import { AUTH_DEFAULTS } from '../core/defaults.ts';
+import { OIDC_DEFAULTS } from '../core/defaults.ts';
 import type { DB } from '../db/client.ts';
 import { accounts } from '../db/tables/accounts.ts';
 import { oidcSettings } from '../db/tables/oidc-settings.ts';
@@ -72,7 +72,7 @@ export async function movePairing(db: DB, { baseUrl, hasEnvProvider }: MoveOptio
   if (row === undefined) {
     return { move: PairingMove.None };
   }
-  const settings = { providerTimeoutMs: AUTH_DEFAULTS.oidcPairingTimeoutMs };
+  const settings = { providerTimeoutMs: OIDC_DEFAULTS.pairingTimeoutMs };
   const taken = await db.select({ providerId: ssoProviders.providerId }).from(ssoProviders);
   const providerId = providerIdFor(
     row.name,

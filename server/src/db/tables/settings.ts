@@ -1,6 +1,7 @@
+import { timestamps } from '@cubicecho/server-kit/columns';
 import { SETTINGS_DEFAULTS } from '@mcp-router/shared';
 import { sql } from 'drizzle-orm';
-import { boolean, check, integer, jsonb, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
+import { boolean, check, integer, jsonb, pgTable, text } from 'drizzle-orm/pg-core';
 
 /** The id of the one settings row. */
 export const SETTINGS_ROW_ID = 1;
@@ -35,11 +36,7 @@ export const settings = pgTable(
     lanDiscovery: boolean('lan_discovery').notNull().default(true),
     /** Discovery keys of network servers the operator chose not to add. */
     lanDismissed: jsonb('lan_dismissed').$type<string[]>().notNull().default([]),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp('updated_at', { withTimezone: true })
-      .notNull()
-      .defaultNow()
-      .$onUpdate(() => new Date()),
+    ...timestamps(),
   },
   (table) => [check('ck_settings_single_row', sql`${table.id} = ${sql.raw(String(SETTINGS_ROW_ID))}`)],
 );

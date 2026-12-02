@@ -1,5 +1,5 @@
-import { id } from '@cubicecho/server-kit/columns';
-import { index, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { id, moment, timestamps } from '@cubicecho/server-kit/columns';
+import { index, pgTable, text, uuid } from 'drizzle-orm/pg-core';
 import { users } from './users.ts';
 
 /** A signed-in browser. Owned by better-auth: a row is a live session, and deleting it signs that browser out. */
@@ -12,14 +12,10 @@ export const sessions = pgTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     /** What the client sends back as `Authorization: Bearer`. */
     token: text('token').notNull().unique('uq_sessions_token'),
-    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    expiresAt: moment('expires_at').notNull(),
     ipAddress: text('ip_address'),
     userAgent: text('user_agent'),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp('updated_at', { withTimezone: true })
-      .notNull()
-      .defaultNow()
-      .$onUpdate(() => new Date()),
+    ...timestamps(),
   },
   (table) => [index('idx_sessions_user_id').on(table.userId)],
 );
