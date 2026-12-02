@@ -19,7 +19,7 @@ import { WorkspaceDialog } from './workspace-dialog.tsx';
 /** Creating and editing are one operation: an input with an `id` replaces that workspace. */
 const SAVE = 'SaveWorkspace';
 const ENV_OVERRIDES = 'Env overrides (KEY=VALUE per line)';
-const MEMBER_LIMIT = PAGE_DEFAULTS.workspaceMembers;
+const MEMBER_LIMIT = PAGE_DEFAULTS.workspaceMembersPerPage;
 
 const BACKEND = workspace({ id: '00000000-0000-4000-8000-0000000000a3', name: 'Backend', slug: 'backend' });
 

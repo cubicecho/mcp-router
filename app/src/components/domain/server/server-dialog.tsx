@@ -1,4 +1,10 @@
-import { SourceType, serverNameSchema, TRANSPORT_STDIO, TRANSPORT_STREAMABLE_HTTP } from '@mcp-router/shared';
+import {
+  type ServerTransport,
+  SourceType,
+  serverNameSchema,
+  TRANSPORT_STDIO,
+  TRANSPORT_STREAMABLE_HTTP,
+} from '@mcp-router/shared';
 import { useStore } from '@tanstack/react-form';
 import { useState } from 'react';
 import { type OAuthClientInput, ServerRuntimeState } from '@/__generated__/graphql';
@@ -15,15 +21,102 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import type { InstalledServer, InstallInput } from '@/lib/api';
 import { argsFromLines } from '@/lib/arg-lines';
+import { formatCount } from '@/lib/format';
 import { importPastedServer } from '@/lib/json-config';
-import { recordToRows, rowsToRecord } from '@/lib/key-value';
+import { type KeyValueRow, recordToRows, rowsToRecord } from '@/lib/key-value';
 import { useCheckServerOAuth, useInstallServer, useUpdateServer } from '@/lib/queries';
 import { serverNameError } from '@/lib/server-name';
 import { useToasts } from '@/lib/toast';
 
 const FORM_ID = 'add-server-form';
 
-type Mode = 'stdio' | 'http';
+/** The tab for a server the router runs as a child process. */
+const MODE_STDIO = 'stdio' as const;
+/** The tab for a streamable-HTTP server the router proxies. */
+const MODE_HTTP = 'http' as const;
+/** Which tab of the dialog is filled in. */
+type Mode = typeof MODE_STDIO | typeof MODE_HTTP;
+
+/** Which tab a stored transport opens on. */
+const MODE_BY_TRANSPORT = {
+  [TRANSPORT_STDIO]: MODE_STDIO,
+  [TRANSPORT_STREAMABLE_HTTP]: MODE_HTTP,
+} as const satisfies Record<ServerTransport['type'], Mode>;
+
+/** What the dialog's form holds; each tab reads its own fields and ignores the other's. */
+interface ServerFormValues {
+  /** The tab the transport is taken from. */
+  mode: Mode;
+  /** The local name, the server's route segment. */
+  name: string;
+  /** The stdio command. */
+  command: string;
+  /** The stdio arguments, one per line. */
+  argsText: string;
+  /** The stdio working directory; blank for none. */
+  cwd: string;
+  /** The stdio child's environment. */
+  envRows: KeyValueRow[];
+  /** The HTTP server's URL. */
+  url: string;
+  /** The headers sent to the HTTP server. */
+  headerRows: KeyValueRow[];
+  /** The HTTP server's OAuth client id; blank for none. */
+  oauthClientId: string;
+  /** The HTTP server's OAuth client secret; blank keeps a stored one. */
+  oauthClientSecret: string;
+}
+
+/** What differs between the two tabs when the form is read. */
+interface ModeRules {
+  /** Builds the transport from this tab's fields. */
+  transport: (values: ServerFormValues) => ServerTransport;
+  /** Builds the child's env; undefined where the transport has none, so an edit leaves the stored env alone. */
+  env: (values: ServerFormValues) => Record<string, string> | undefined;
+  /** Whether this tab's required fields are filled in. */
+  isComplete: (values: ServerFormValues) => boolean;
+  /** Whether the tab has OAuth client fields, and a new server is asked whether it wants a login. */
+  hasLogin: boolean;
+}
+
+/** How each tab turns the form into a server. */
+const RULES_BY_MODE = {
+  [MODE_STDIO]: {
+    transport: (values) => ({
+      type: TRANSPORT_STDIO,
+      command: values.command.trim(),
+      args: argsFromLines(values.argsText),
+      cwd: values.cwd.trim() || undefined,
+    }),
+    env: (values) => rowsToRecord(values.envRows),
+    isComplete: (values) => values.command.trim().length > 0,
+    hasLogin: false,
+  },
+  [MODE_HTTP]: {
+    transport: (values) => ({
+      type: TRANSPORT_STREAMABLE_HTTP,
+      url: values.url.trim(),
+      headers: rowsToRecord(values.headerRows),
+    }),
+    // A streamable-http server has no child env.
+    env: () => undefined,
+    isComplete: (values) => {
+      const hasUrl = values.url.trim().length > 0;
+      return hasUrl && urlError(values.url) === undefined;
+    },
+    hasLogin: true,
+  },
+} satisfies Record<Mode, ModeRules>;
+
+/**
+ * Tells whether a tab's value is one of the dialog's modes.
+ *
+ * @param value - The value the tabs report.
+ * @returns true when it names a mode.
+ */
+function isMode(value: string): value is Mode {
+  return Object.hasOwn(RULES_BY_MODE, value);
+}
 
 /**
  * Checks that typed text parses as a URL.
@@ -61,20 +154,23 @@ function oauthClientChange(
   if (!id) {
     return current ? null : undefined;
   }
-  if (id === current && !secret) {
+  const isUnchanged = id === current && !secret;
+  if (isUnchanged) {
     return undefined;
   }
   return { clientId: id, ...(secret ? { clientSecret: secret } : {}) };
 }
 
-/**
- * The step after adding a remote server that asked for a login: sign in now, or later from its page.
- *
- * @param props.name - The server just added.
- * @param props.onOpenChange - Called with false once signed in, or on "Later".
- * @returns The dialog.
- */
-function SignInStep({ name, onOpenChange }: { name: string; onOpenChange: (open: boolean) => void }) {
+/** What `SignInStep` is given. */
+interface SignInStepProps {
+  /** The server just added. */
+  name: string;
+  /** Called with false once signed in, or on "Later". */
+  onOpenChange: (open: boolean) => void;
+}
+
+/** The step after adding a remote server that asked for a login: sign in now, or later from its page. */
+function SignInStep({ name, onOpenChange }: SignInStepProps) {
   return (
     <DialogLayout
       open
@@ -95,29 +191,25 @@ function SignInStep({ name, onOpenChange }: { name: string; onOpenChange: (open:
   );
 }
 
+/** What `ServerDialog` is given. */
+export interface ServerDialogProps {
+  /** Whether the dialog is shown. */
+  open: boolean;
+  /** Called with false on cancel and after a successful save. */
+  onOpenChange: (open: boolean) => void;
+  /** When provided, the dialog edits this server (prefilled) instead of creating one. */
+  server?: InstalledServer;
+}
+
 /**
  * Dialog that adds a server by hand, as a stdio command or a streamable-HTTP URL, or edits an existing one.
- *
- * @param props.open - Whether the dialog is shown.
- * @param props.onOpenChange - Called with false on cancel and after a successful save.
- * @param [props.server] - When provided, the dialog edits this server (prefilled) instead of creating one.
- * @returns The dialog.
  *
  * @remarks
  * Editing never renames, and saving on the HTTP tab leaves the stored env untouched. A pasted config fills the fields
  * from the first server in it, switching to the tab its transport belongs on. A new HTTP server is asked whether it wants a login; when it does, the
  * dialog stays open on a sign-in step.
  */
-export function AddServerDialog({
-  open,
-  onOpenChange,
-  server,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  /** When provided, the dialog edits this server (prefilled) instead of creating one. */
-  server?: InstalledServer;
-}) {
+export function ServerDialog({ open, onOpenChange, server }: ServerDialogProps) {
   const toasts = useToasts();
   const install = useInstallServer();
   const update = useUpdateServer();
@@ -127,37 +219,30 @@ export function AddServerDialog({
   const transport = server?.config.transport;
   const [jsonText, setJsonText] = useState('');
 
+  const defaultValues: ServerFormValues = {
+    mode: transport ? MODE_BY_TRANSPORT[transport.type] : MODE_STDIO,
+    name: server?.config.name ?? '',
+    // stdio fields
+    command: transport?.type === TRANSPORT_STDIO ? transport.command : '',
+    argsText: transport?.type === TRANSPORT_STDIO ? transport.args.join('\n') : '',
+    cwd: transport?.type === TRANSPORT_STDIO ? (transport.cwd ?? '') : '',
+    envRows: recordToRows(server?.config.env ?? {}),
+    // http fields
+    url: transport?.type === TRANSPORT_STREAMABLE_HTTP ? transport.url : '',
+    headerRows: recordToRows(transport?.type === TRANSPORT_STREAMABLE_HTTP ? transport.headers : {}),
+    oauthClientId: server?.oauth?.clientId ?? '',
+    oauthClientSecret: '',
+  };
+
   const form = useAppForm({
-    defaultValues: {
-      mode: (transport?.type === TRANSPORT_STREAMABLE_HTTP ? 'http' : 'stdio') as Mode,
-      name: server?.config.name ?? '',
-      // stdio fields
-      command: transport?.type === TRANSPORT_STDIO ? transport.command : '',
-      argsText: transport?.type === TRANSPORT_STDIO ? transport.args.join('\n') : '',
-      cwd: transport?.type === TRANSPORT_STDIO ? (transport.cwd ?? '') : '',
-      envRows: recordToRows(server?.config.env ?? {}),
-      // http fields
-      url: transport?.type === TRANSPORT_STREAMABLE_HTTP ? transport.url : '',
-      headerRows: recordToRows(transport?.type === TRANSPORT_STREAMABLE_HTTP ? transport.headers : {}),
-      oauthClientId: server?.oauth?.clientId ?? '',
-      oauthClientSecret: '',
-    },
+    defaultValues,
     onSubmit: async ({ value }) => {
-      const built =
-        value.mode === 'stdio'
-          ? {
-              type: TRANSPORT_STDIO,
-              command: value.command.trim(),
-              args: argsFromLines(value.argsText),
-              cwd: value.cwd.trim() || undefined,
-            }
-          : { type: TRANSPORT_STREAMABLE_HTTP, url: value.url.trim(), headers: rowsToRecord(value.headerRows) };
-      // A streamable-http server has no child env.
-      const env = value.mode === 'stdio' ? rowsToRecord(value.envRows) : {};
-      const oauthClient =
-        value.mode === 'http'
-          ? oauthClientChange(value.oauthClientId, value.oauthClientSecret, server?.oauth?.clientId)
-          : undefined;
+      const rules = RULES_BY_MODE[value.mode];
+      const built = rules.transport(value);
+      const env = rules.env(value);
+      const oauthClient = rules.hasLogin
+        ? oauthClientChange(value.oauthClientId, value.oauthClientSecret, server?.oauth?.clientId)
+        : undefined;
 
       try {
         if (isEdit) {
@@ -165,7 +250,7 @@ export function AddServerDialog({
           await update.mutateAsync({
             name: server.config.name,
             transport: built,
-            ...(value.mode === 'stdio' ? { env } : {}),
+            ...(env !== undefined ? { env } : {}),
             ...(oauthClient !== undefined ? { oauthClient } : {}),
           });
           toasts.success(`Updated ${server.config.name}`);
@@ -176,13 +261,13 @@ export function AddServerDialog({
           name: serverNameSchema.parse(value.name),
           source: { type: SourceType.Remote },
           transport: built,
-          env,
+          env: env ?? {},
           enabled: true,
           ...(oauthClient ? { oauthClient } : {}),
         };
         const status = await install.mutateAsync(body);
         toasts.success(`Added ${status.config.name}`);
-        if (value.mode === 'http') {
+        if (rules.hasLogin) {
           // A failed check is no reason to keep the dialog: the server's own page says what is wrong.
           const checked = await checkOAuth.mutateAsync(status.config.name).catch(() => undefined);
           if (checked?.state === ServerRuntimeState.NeedsAuth) {
@@ -199,11 +284,7 @@ export function AddServerDialog({
 
   const values = useStore(form.store, (state) => state.values);
   const routeName = serverNameSchema.safeParse(values.name).success ? values.name : '…';
-  const ready =
-    serverNameSchema.safeParse(values.name).success &&
-    (values.mode === 'stdio'
-      ? values.command.trim().length > 0
-      : values.url.trim().length > 0 && !urlError(values.url));
+  const ready = serverNameSchema.safeParse(values.name).success && RULES_BY_MODE[values.mode].isComplete(values);
 
   const setMode = (mode: Mode) => {
     form.setFieldValue('mode', mode);
@@ -215,7 +296,7 @@ export function AddServerDialog({
     try {
       const config = importPastedServer(jsonText);
       if (config.transport.type === TRANSPORT_STDIO) {
-        setMode('stdio');
+        setMode(MODE_STDIO);
         form.setFieldValue('command', config.transport.command);
         form.setFieldValue('argsText', config.transport.args.join('\n'));
         form.setFieldValue('cwd', config.transport.cwd ?? '');
@@ -223,9 +304,10 @@ export function AddServerDialog({
       } else {
         form.setFieldValue('url', config.transport.url);
         form.setFieldValue('headerRows', recordToRows(config.transport.headers));
-        setMode('http');
+        setMode(MODE_HTTP);
       }
-      if (config.name && !form.getFieldValue('name')) {
+      const canSuggestName = config.name && !form.getFieldValue('name');
+      if (canSuggestName) {
         const suggested = serverNameSchema.safeParse(config.name);
         if (suggested.success) {
           form.setFieldValue('name', suggested.data);
@@ -233,9 +315,9 @@ export function AddServerDialog({
       }
       if (config.extraCount > 0) {
         toasts.success(
-          `Applied "${config.name}". Ignored ${config.extraCount} other ${
-            config.extraCount === 1 ? 'server' : 'servers'
-          } in the paste — add ${config.extraCount === 1 ? 'it' : 'them'} one at a time.`,
+          `Applied "${config.name}". Ignored ${formatCount(config.extraCount, 'other server')} in the paste — add ${
+            config.extraCount === 1 ? 'it' : 'them'
+          } one at a time.`,
         );
       } else {
         toasts.success('Config applied — fields filled in below');
@@ -330,17 +412,24 @@ export function AddServerDialog({
             validators={{ onChange: ({ value }) => serverNameError(value, { allowEmpty: true }) }}
           />
 
-          <Tabs value={values.mode} onValueChange={(value) => setMode(value as Mode)}>
+          <Tabs
+            value={values.mode}
+            onValueChange={(value) => {
+              if (isMode(value)) {
+                setMode(value);
+              }
+            }}
+          >
             <TabsList className="w-full">
-              <TabsTrigger value="stdio" className="flex-1">
+              <TabsTrigger value={MODE_STDIO} className="flex-1">
                 Command (stdio)
               </TabsTrigger>
-              <TabsTrigger value="http" className="flex-1">
+              <TabsTrigger value={MODE_HTTP} className="flex-1">
                 HTTP (streamable)
               </TabsTrigger>
             </TabsList>
 
-            <TabsContent value="stdio" className="flex flex-col gap-4 pt-2">
+            <TabsContent value={MODE_STDIO} className="flex flex-col gap-4 pt-2">
               <InputField form={form} name="command" label="Command" placeholder="npx" />
               <TextareaField
                 form={form}
@@ -360,7 +449,7 @@ export function AddServerDialog({
               />
             </TabsContent>
 
-            <TabsContent value="http" className="flex flex-col gap-4 pt-2">
+            <TabsContent value={MODE_HTTP} className="flex flex-col gap-4 pt-2">
               <InputField
                 form={form}
                 name="url"
@@ -369,7 +458,7 @@ export function AddServerDialog({
                 description={`Requests to /mcp/${routeName} are proxied to this streamable-HTTP server.`}
                 validators={{
                   onChange: ({ value, fieldApi }) =>
-                    fieldApi.form.getFieldValue('mode') === 'http' ? urlError(value) : undefined,
+                    fieldApi.form.getFieldValue('mode') === MODE_HTTP ? urlError(value) : undefined,
                 }}
               />
               <KeyValueField

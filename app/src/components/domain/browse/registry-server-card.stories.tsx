@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import { registryServer, serverRow, serversAnswer, stdioServer } from '@/storybook/fixtures';
 import { apiRequest, pending } from '@/storybook/mock-api';
-import { RegistryServerCard } from './server-card.tsx';
+import { RegistryServerCard } from './registry-server-card.tsx';
 
 const SERVERS_ROUTE = 'Servers';
 const INSTALL_ROUTE = 'InstallServer';

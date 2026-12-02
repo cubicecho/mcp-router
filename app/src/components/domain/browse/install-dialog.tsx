@@ -16,23 +16,22 @@ import { useToasts } from '@/lib/toast';
 
 const FORM_ID = 'install-server-form';
 
+/** What `InstallDialog` is given. */
 interface InstallDialogProps {
+  /** Name of the registry the entry was found in. */
   registry: string;
+  /** The registry entry; its packages and remotes become the package choices. */
   server: RegistryServer;
+  /** Whether the dialog is shown. */
   open: boolean;
+  /** Called with false on cancel and after a successful install. */
   onOpenChange: (open: boolean) => void;
+  /** Called with the installed server's local name. */
   onInstalled?: (name: string) => void;
 }
 
 /**
  * Dialog that installs one registry entry under a local name.
- *
- * @param props.registry - Name of the registry the entry was found in.
- * @param props.server - The registry entry; its packages and remotes become the package choices.
- * @param props.open - Whether the dialog is shown.
- * @param props.onOpenChange - Called with false on cancel and after a successful install.
- * @param [props.onInstalled] - Called with the installed server's local name.
- * @returns The dialog.
  *
  * @remarks
  * A filled declared env var and every additional row with a value are sent; an additional row wins over a declared

@@ -1,4 +1,7 @@
+import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import type { EmptyResult, SubscribeRequest, UnsubscribeRequest } from '@modelcontextprotocol/sdk/types.js';
 import type { InstanceKey } from './instance-key.ts';
+import type { ProxyDeps } from './track.ts';
 
 /** A downstream subscription some session no longer shares with anyone. */
 export interface FreedSubscription {
@@ -10,14 +13,9 @@ export interface FreedSubscription {
  * Counts which sessions hold a `resources/subscribe` on each downstream URI.
  *
  * @remarks
- * Every session that reaches an instance shares its one downstream connection, and a subscription is per connection:
- * forwarded as-is, the second session to unsubscribe from a URI ends it for the first, which then never hears that the
- * resource changed. So an unsubscribe goes downstream only once the last holder lets go. Holders are sets rather than
- * counts because subscribing is idempotent per session: one that subscribes twice and unsubscribes once has let go.
- *
- * A subscribe is still forwarded every time, held or not. The ledger cannot see the downstream reconnect, and a child
- * respawned since the first subscribe holds none of them; a repeat subscribe is harmless where a skipped one is a
- * session that waits for updates nobody asked for.
+ * Sessions share an instance's one downstream connection and so its subscriptions, so an unsubscribe goes downstream
+ * only once the last holder lets go. Holders are sets because subscribing is idempotent per session. A subscribe is
+ * still forwarded every time, since a child respawned since the first one holds none of them.
  */
 export class SubscriptionLedger {
   private readonly holders = new Map<InstanceKey, Map<string, Set<object>>>();
@@ -55,16 +53,19 @@ export class SubscriptionLedger {
   release(key: InstanceKey, uri: string, session: object): boolean {
     const byUri = this.holders.get(key);
     const sessions = byUri?.get(uri);
-    if (!byUri || !sessions) {
+    const isUnheld = !byUri || !sessions;
+    if (isUnheld) {
       // Nobody holds it: forward, as an unsubscribe always was before the ledger.
       return true;
     }
     sessions.delete(session);
-    if (sessions.size > 0) {
+    const isStillHeld = sessions.size > 0;
+    if (isStillHeld) {
       return false;
     }
     byUri.delete(uri);
-    if (byUri.size === 0) {
+    const isInstanceUnheld = byUri.size === 0;
+    if (isInstanceUnheld) {
       this.holders.delete(key);
     }
     return true;
@@ -80,7 +81,9 @@ export class SubscriptionLedger {
     const freed: FreedSubscription[] = [];
     for (const [key, byUri] of [...this.holders]) {
       for (const [uri, sessions] of [...byUri]) {
-        if (sessions.has(session) && this.release(key, uri, session)) {
+        // release() only for a holder: it forwards an unsubscribe for a URI nobody holds.
+        const wasLastHolder = sessions.has(session) && this.release(key, uri, session);
+        if (wasLastHolder) {
           freed.push({ key, uri });
         }
       }
@@ -96,4 +99,48 @@ export class SubscriptionLedger {
   forget(key: InstanceKey): void {
     this.holders.delete(key);
   }
+}
+
+/** What a proxy's subscribe and unsubscribe need: the ledger, and the session that holds the subscription. */
+export interface HeldSubscription {
+  deps: Pick<ProxyDeps, 'holdSubscription' | 'releaseSubscription'>;
+  /** The server the URI belongs to, by the name the endpoint exposes it under. */
+  name: string;
+  /** The upstream session subscribing. */
+  session: object;
+}
+
+/**
+ * Forwards a subscribe downstream, then notes that the session holds it.
+ *
+ * @param held - The ledger, the server and the session.
+ * @param client - The server's client.
+ * @param params - The request, with the URI as the downstream knows it.
+ * @returns The downstream's answer.
+ */
+export async function subscribeHeld(
+  held: HeldSubscription,
+  client: Client,
+  params: SubscribeRequest['params'],
+): Promise<EmptyResult> {
+  const result = await client.subscribeResource(params);
+  held.deps.holdSubscription(held.name, params.uri, held.session);
+  return result;
+}
+
+/**
+ * Lets go of the session's subscription, forwarding the unsubscribe only when no other session still holds the URI.
+ *
+ * @param held - The ledger, the server and the session.
+ * @param client - The server's client.
+ * @param params - The request, with the URI as the downstream knows it.
+ * @returns The downstream's answer, or an empty result answered here while another session holds the URI.
+ */
+export async function unsubscribeHeld(
+  held: HeldSubscription,
+  client: Client,
+  params: UnsubscribeRequest['params'],
+): Promise<EmptyResult> {
+  const isLastHolder = held.deps.releaseSubscription(held.name, params.uri, held.session);
+  return isLastHolder ? client.unsubscribeResource(params) : {};
 }

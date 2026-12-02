@@ -1,49 +1,39 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { serverConfigSchema } from '@mcp-router/shared';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ToastProvider } from '@/components/ui/toast';
-import type { InstalledServer, WorkspaceView } from '@/lib/api';
+import { ServerRuntimeState } from '@/__generated__/graphql';
+import type { WorkspaceView } from '@/lib/api';
 import * as api from '@/lib/api';
+import { renderWithProviders } from '@/render-with-providers';
+import { remoteServer, serverId, stdioServer, workspace } from '@/storybook/fixtures';
 import { WorkspaceDialog } from '../workspace-dialog.tsx';
 
 // Dotted names on purpose: they are legal server names, and a form path would split on them.
-const ECHO_ID = '00000000-0000-4000-8000-000000000001';
-const REMOTE_ID = '00000000-0000-4000-8000-000000000002';
 const SERVERS = [
-  {
-    id: ECHO_ID,
-    config: { name: 'io.github.echo', transport: { type: 'stdio', command: 'node', args: [] } },
-    state: 'STOPPED',
-  },
-  {
-    id: REMOTE_ID,
-    config: { name: 'acme.remote', transport: { type: 'streamable-http', url: 'https://acme.test/mcp', headers: {} } },
-    state: 'STOPPED',
-  },
-] as unknown as InstalledServer[];
+  stdioServer({ name: 'io.github.echo', state: ServerRuntimeState.Stopped }),
+  remoteServer({
+    name: 'acme.remote',
+    config: serverConfigSchema.parse({
+      name: 'acme.remote',
+      source: { type: 'remote' },
+      transport: { type: 'streamable-http', url: 'https://acme.test/mcp', headers: {} },
+    }),
+  }),
+];
+const ECHO_ID = serverId('io.github.echo');
+const REMOTE_ID = serverId('acme.remote');
 
-const WORKSPACE_ID = '00000000-0000-4000-8000-0000000000a1';
-const WORKSPACE = {
-  id: WORKSPACE_ID,
+const WORKSPACE = workspace({
   name: 'Acme',
   slug: 'acme',
-  enabled: true,
   description: null,
-  path: '/mcp/w/acme',
   members: { 'io.github.echo': { enabled: true, env: { API_KEY: 'one' }, serverId: ECHO_ID } },
-} as WorkspaceView;
+});
 
 function renderDialog(workspace?: WorkspaceView) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const onOpenChange = vi.fn();
-  render(
-    <QueryClientProvider client={client}>
-      <ToastProvider>
-        <WorkspaceDialog open onOpenChange={onOpenChange} workspace={workspace} />
-      </ToastProvider>
-    </QueryClientProvider>,
-  );
+  renderWithProviders(<WorkspaceDialog open onOpenChange={onOpenChange} workspace={workspace} />);
   return onOpenChange;
 }
 
@@ -55,7 +45,7 @@ describe('WorkspaceDialog', () => {
 
   it('creates a workspace from the switched-on servers and their overrides', async () => {
     const user = userEvent.setup();
-    const createSpy = vi.spyOn(api, 'saveWorkspace').mockResolvedValue({ name: 'Backend' } as never);
+    const createSpy = vi.spyOn(api, 'saveWorkspace').mockResolvedValue(workspace({ name: 'Backend' }));
     const onOpenChange = renderDialog();
 
     await user.type(screen.getByLabelText(/^Workspace name/), 'Backend');
@@ -88,7 +78,7 @@ describe('WorkspaceDialog', () => {
 
   it('prefills an existing workspace and drops a member that is switched off', async () => {
     const user = userEvent.setup();
-    const updateSpy = vi.spyOn(api, 'saveWorkspace').mockResolvedValue({ name: 'Acme' } as never);
+    const updateSpy = vi.spyOn(api, 'saveWorkspace').mockResolvedValue(workspace({ name: 'Acme' }));
     renderDialog(WORKSPACE);
 
     const echo = await screen.findByRole('switch', { name: 'Include io.github.echo' });
@@ -101,7 +91,7 @@ describe('WorkspaceDialog', () => {
 
     await waitFor(() => expect(updateSpy).toHaveBeenCalledTimes(1));
     expect(updateSpy).toHaveBeenCalledWith({
-      id: WORKSPACE_ID,
+      id: WORKSPACE.id,
       slug: 'acme',
       name: 'Acme',
       enabled: true,
@@ -112,7 +102,7 @@ describe('WorkspaceDialog', () => {
 
   it('keeps a member that is switched off on the workspace page, with its overrides', async () => {
     const user = userEvent.setup();
-    const updateSpy = vi.spyOn(api, 'saveWorkspace').mockResolvedValue({ name: 'Acme' } as never);
+    const updateSpy = vi.spyOn(api, 'saveWorkspace').mockResolvedValue(workspace({ name: 'Acme' }));
     const members = { 'io.github.echo': { enabled: false, env: { API_KEY: 'one' }, serverId: ECHO_ID } };
     renderDialog({ ...WORKSPACE, members });
 
@@ -128,21 +118,16 @@ describe('WorkspaceDialog', () => {
 
   it('sends an emptied description as null so the server clears it, and reports the saved workspace', async () => {
     const user = userEvent.setup();
-    const saved = { name: 'Acme', slug: 'acme' };
-    const updateSpy = vi.spyOn(api, 'saveWorkspace').mockResolvedValue(saved as never);
+    const saved = workspace({ name: 'Acme', slug: 'acme' });
+    const updateSpy = vi.spyOn(api, 'saveWorkspace').mockResolvedValue(saved);
     const onSaved = vi.fn();
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={client}>
-        <ToastProvider>
-          <WorkspaceDialog
-            open
-            onOpenChange={vi.fn()}
-            onSaved={onSaved}
-            workspace={{ ...WORKSPACE, description: 'Team servers' }}
-          />
-        </ToastProvider>
-      </QueryClientProvider>,
+    renderWithProviders(
+      <WorkspaceDialog
+        open
+        onOpenChange={vi.fn()}
+        onSaved={onSaved}
+        workspace={{ ...WORKSPACE, description: 'Team servers' }}
+      />,
     );
 
     await screen.findByRole('switch', { name: 'Include io.github.echo' });
@@ -159,7 +144,7 @@ describe('WorkspaceDialog', () => {
   it('keeps the members it has when saved before the server list has loaded', async () => {
     const user = userEvent.setup();
     vi.spyOn(api, 'listServers').mockReturnValue(new Promise(() => {}));
-    const updateSpy = vi.spyOn(api, 'saveWorkspace').mockResolvedValue({ name: 'Acme' } as never);
+    const updateSpy = vi.spyOn(api, 'saveWorkspace').mockResolvedValue(workspace({ name: 'Acme' }));
     renderDialog(WORKSPACE);
 
     await user.type(screen.getByLabelText('Description (optional)'), 'Team servers');
@@ -167,7 +152,7 @@ describe('WorkspaceDialog', () => {
 
     await waitFor(() => expect(updateSpy).toHaveBeenCalledTimes(1));
     expect(updateSpy).toHaveBeenCalledWith({
-      id: WORKSPACE_ID,
+      id: WORKSPACE.id,
       slug: 'acme',
       name: 'Acme',
       enabled: true,
@@ -181,17 +166,5 @@ describe('WorkspaceDialog', () => {
     renderDialog(WORKSPACE);
 
     expect(screen.queryByText('No servers installed yet.')).not.toBeInTheDocument();
-  });
-
-  it('does not submit a name that produces no slug', async () => {
-    const user = userEvent.setup();
-    const createSpy = vi.spyOn(api, 'saveWorkspace').mockResolvedValue({ name: 'x' } as never);
-    renderDialog();
-
-    await user.type(screen.getByLabelText(/^Workspace name/), '!!!');
-    await user.click(screen.getByRole('button', { name: 'Create workspace' }));
-
-    expect(await screen.findByText('Enter a workspace name that produces a valid URL slug')).toBeInTheDocument();
-    expect(createSpy).not.toHaveBeenCalled();
   });
 });

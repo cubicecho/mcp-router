@@ -42,9 +42,8 @@ const BarLink = createLink(AppBarItem);
  * The root of every screen: a sign-in page on its own, the app frame while signed in, and otherwise a redirect to
  * sign-in that comes back to the page asked for.
  *
- * @returns The screen, with the tooltip provider and the toaster around it.
- *
  * @remarks
+ * The tooltip provider and the toaster sit around every screen.
  * The session goes when the user signs out or the server answers UNAUTHENTICATED; either sends the browser here.
  */
 function RootComponent() {
@@ -87,8 +86,6 @@ const MANAGER_PATHS: ReadonlySet<string> = new Set(['/browse', '/registries']);
 /**
  * The signed-in app: the layout with its navigation, the running-servers status, who is signed in, the sign-out button
  * and the page.
- *
- * @returns The frame around the matched route.
  */
 function AppFrame() {
   const pathname = useLocation({ select: (location) => location.pathname });
@@ -123,7 +120,7 @@ function AppFrame() {
       account={account}
       actionSlot={
         <Button
-          variant="ghost"
+          variant="outline"
           size="icon-sm"
           aria-label="Sign out"
           hint={account ? `Sign out ${account}` : 'Sign out'}

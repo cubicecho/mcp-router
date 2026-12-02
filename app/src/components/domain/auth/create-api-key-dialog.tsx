@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Code, CodeBlock } from '@/components/ui/code';
 import { CopyButton } from '@/components/ui/copy-button';
 import type { CreatedApiKey } from '@/lib/api';
+import { API_KEY_DEFAULTS } from '@/lib/defaults';
 import { failureMessage } from '@/lib/failure-message';
 import { useCreateApiKey } from '@/lib/queries';
 import { useToasts } from '@/lib/toast';
@@ -16,28 +17,27 @@ const FORM_ID = 'create-api-key-form';
 /** The select's value for a key that never expires. */
 const NEVER = 'never';
 
+/** Days in a year, which reads as "a year" rather than a count of days. */
+const DAYS_PER_YEAR = 365;
+
 /** How long a new key may last, in days; the value is what `expiresInDays` is sent as. */
 const EXPIRY_OPTIONS: readonly SelectOption[] = [
   { value: NEVER, label: 'Never' },
-  { value: '7', label: 'In 7 days' },
-  { value: '30', label: 'In 30 days' },
-  { value: '90', label: 'In 90 days' },
-  { value: '365', label: 'In a year' },
+  ...API_KEY_DEFAULTS.expiryChoicesDays.map((days) => ({
+    value: String(days),
+    label: days === DAYS_PER_YEAR ? 'In a year' : `In ${days} days`,
+  })),
 ];
 
 /** What the create-API-key dialog is given. */
 export interface CreateApiKeyDialogProps {
+  /** Whether the dialog is open. */
   open: boolean;
+  /** Called with false when it closes; closing forgets the secret. */
   onOpenChange: (open: boolean) => void;
 }
 
-/**
- * Makes an API key: asks for its name and when it expires, then shows the secret once, with a copy button and how a client sends it.
- *
- * @param props.open - Whether the dialog is open.
- * @param props.onOpenChange - Called with false when it closes; closing forgets the secret.
- * @returns The dialog.
- */
+/** Makes an API key: asks for its name and when it expires, then shows the secret once, with a copy button and how a client sends it. */
 export function CreateApiKeyDialog({ open, onOpenChange }: CreateApiKeyDialogProps) {
   const toasts = useToasts();
   const create = useCreateApiKey();
@@ -56,7 +56,8 @@ export function CreateApiKeyDialog({ open, onOpenChange }: CreateApiKeyDialogPro
   });
 
   const changeOpen = (next: boolean) => {
-    if (next === false) {
+    const isClosing = next === false;
+    if (isClosing) {
       setCreated(null);
       form.reset();
       create.reset();
@@ -78,9 +79,7 @@ export function CreateApiKeyDialog({ open, onOpenChange }: CreateApiKeyDialogPro
               wrap
               title="API key"
               content={created.key}
-              actionSlot={
-                <CopyButton variant="ghost" value={created.key} label="Copy API key" onError={toasts.copyError} />
-              }
+              actionSlot={<CopyButton value={created.key} label="Copy API key" onError={toasts.copyError} />}
             />
             <Alert
               variant="info"

@@ -9,6 +9,11 @@ import { httpBadInput, httpNotFound, sendError } from '../core/errors.ts';
 import { BoundedEventStore } from './event-store.ts';
 import { type StandaloneStream, watchStream } from './standalone-stream.ts';
 
+/** The header a streamable-HTTP request names its MCP session in (lower-cased, as Node hands headers over). */
+const SESSION_ID_HEADER = 'mcp-session-id';
+/** The HTTP method a client opens a session's standalone SSE stream with. */
+const STREAM_METHOD = 'GET';
+
 /** Wire a session's proxy Server to relay downstream notifications; returns an unsubscribe. */
 export type WireRelay = (server: Server) => () => void;
 
@@ -35,7 +40,7 @@ interface Session {
  * @returns The `mcp-session-id` header (the first, if repeated), or undefined when there is none.
  */
 const sessionId = (req: Request): string | undefined => {
-  const raw = req.headers['mcp-session-id'];
+  const raw = req.headers[SESSION_ID_HEADER];
   return Array.isArray(raw) ? raw[0] : raw;
 };
 
@@ -99,7 +104,8 @@ export class SessionRegistry {
     const ttl = this.settings().sessionIdleTimeoutMs;
     const cutoff = Date.now() - ttl;
     for (const [id, session] of this.sessions) {
-      if (session.stream.open === false && session.lastActivity < cutoff) {
+      const isIdle = session.stream.open === false && session.lastActivity < cutoff;
+      if (isIdle) {
         this.drop(id);
       }
     }
@@ -109,10 +115,11 @@ export class SessionRegistry {
   private enforceCap(): void {
     const max = this.settings().maxSessions;
     const overflow = this.sessions.size - max + 1; // +1 leaves room for the incoming session
-    if (overflow <= 0) {
+    const hasRoom = overflow <= 0;
+    if (hasRoom) {
       return;
     }
-    const oldestFirst = [...this.sessions.entries()].sort((a, b) => a[1].lastActivity - b[1].lastActivity);
+    const oldestFirst = [...this.sessions].sort(([, a], [, b]) => a.lastActivity - b.lastActivity);
     for (const [id] of oldestFirst.slice(0, overflow)) {
       this.drop(id);
     }
@@ -133,11 +140,15 @@ export class SessionRegistry {
     }
     const session = this.sessions.get(id);
     if (!session) {
-      sendError(res, httpNotFound(`Unknown or expired MCP session "${id}"`));
+      sendError(
+        res,
+        httpNotFound(`Unknown or expired MCP session "${id}": start a new one with an initialize request`),
+      );
       return true;
     }
     session.lastActivity = Date.now();
-    if (req.method !== 'GET') {
+    const isPlainRequest = req.method !== STREAM_METHOD;
+    if (isPlainRequest) {
       await session.transport.handleRequest(req, res, req.body);
       return true;
     }
@@ -175,8 +186,9 @@ export class SessionRegistry {
     buildServer: () => Server | Promise<Server>,
     wire: WireRelay,
   ): Promise<void> {
-    if (isInitializeRequest(req.body) === false) {
-      sendError(res, httpBadInput('Missing or expired mcp-session-id'));
+    const isStrayRequest = isInitializeRequest(req.body) === false;
+    if (isStrayRequest) {
+      sendError(res, httpBadInput('Missing mcp-session-id: start a session with an initialize request first'));
       return;
     }
     this.enforceCap();

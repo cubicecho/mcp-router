@@ -54,14 +54,16 @@ function codeHint({ codeIsInLog }: Setup) {
   );
 }
 
-/**
- * Makes a new router's first account, its admin, and signs it in.
- *
- * @param props.setup - How the router is set up.
- * @param props.onSetUp - Called once signed in.
- * @returns The form.
- */
-function SetupForm({ setup, onSetUp }: { setup: Setup; onSetUp: () => void }) {
+/** What `SetupForm` is given. */
+interface SetupFormProps {
+  /** How the router is set up. */
+  setup: Setup;
+  /** Called once signed in. */
+  onSetUp: () => void;
+}
+
+/** Makes a new router's first account, its admin, and signs it in. */
+function SetupForm({ setup, onSetUp }: SetupFormProps) {
   const setUp = useSetUp();
   const form = useAppForm({
     defaultValues: { email: '', confirm: '', code: '' },
@@ -126,11 +128,7 @@ function SetupForm({ setup, onSetUp }: { setup: Setup; onSetUp: () => void }) {
   );
 }
 
-/**
- * The sign-in page: a button per provider, and on a new router the setup form, or pairing a provider instead.
- *
- * @returns The page, a card on its own.
- */
+/** The sign-in page: a button per provider, and on a new router the setup form, or pairing a provider instead. */
 function LoginPage() {
   const navigate = useNavigate();
   const { error, next } = Route.useSearch();

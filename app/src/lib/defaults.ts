@@ -53,31 +53,60 @@ export const DISPLAY_DEFAULTS: Readonly<DisplaySettings> = Object.freeze({
  */
 export interface PageSettings {
   /** Installed servers, and the runtimes read beside them. */
-  servers: number;
+  serversPerPage: number;
   /** Workspaces on the workspaces page. */
-  workspaces: number;
+  workspacesPerPage: number;
   /** Workspace members, across every workspace on the workspaces page, or in one workspace. */
-  workspaceMembers: number;
+  workspaceMembersPerPage: number;
   /** Configured registries. */
-  registries: number;
+  registriesPerPage: number;
   /** One registry search page. */
-  registrySearch: number;
+  registrySearchPerPage: number;
   /** Tools, resources or prompts of one server or workspace. */
-  capabilities: number;
+  capabilitiesPerPage: number;
   /** Recorded calls of one server or workspace. */
-  activity: number;
+  activityPerPage: number;
   /** Servers found on the local network. */
-  lanServers: number;
+  lanServersPerPage: number;
 }
 
 /** The page sizes the API client asks for. */
 export const PAGE_DEFAULTS: Readonly<PageSettings> = Object.freeze({
-  servers: 200,
-  workspaces: 100,
-  workspaceMembers: 300,
-  registries: 100,
-  registrySearch: 20,
-  capabilities: 500,
-  activity: 200,
-  lanServers: 100,
+  serversPerPage: 200,
+  workspacesPerPage: 100,
+  workspaceMembersPerPage: 300,
+  registriesPerPage: 100,
+  registrySearchPerPage: 20,
+  capabilitiesPerPage: 500,
+  activityPerPage: 200,
+  lanServersPerPage: 100,
+});
+
+/** The window a remote server's OAuth sign-in opens in. */
+export interface OAuthPopupSettings {
+  /** Its width, in px: about what a login page is laid out for. */
+  widthPx: number;
+  /** Its height, in px. */
+  heightPx: number;
+  /** How often to look whether the user closed it without finishing, in ms. */
+  closedPollMs: number;
+}
+
+/** The OAuth sign-in window's size and how often it is checked. */
+export const OAUTH_POPUP_DEFAULTS: Readonly<OAuthPopupSettings> = Object.freeze({
+  widthPx: 520,
+  heightPx: 720,
+  closedPollMs: 1000,
+});
+
+/** What a new API key may be given. */
+export interface ApiKeySettings {
+  /** The lifetimes offered besides never expiring, in days. */
+  expiryChoicesDays: readonly number[];
+}
+
+/** The choices the create-API-key dialog offers. */
+export const API_KEY_DEFAULTS: Readonly<ApiKeySettings> = Object.freeze({
+  // biome-ignore lint/style/noMagicNumbers: the values are the tunables this group names.
+  expiryChoicesDays: Object.freeze([7, 30, 90, 365]),
 });

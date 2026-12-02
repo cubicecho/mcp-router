@@ -13,20 +13,11 @@ import { workspaceEndpointScope } from './listings.ts';
 import type { GatewayManager } from './manager.ts';
 import { McpMethod } from './mcp-method.ts';
 import type { ServerLookup } from './members.ts';
-import { splitNamespacedName } from './naming.ts';
+import { NameKind, splitNamespacedName, unknownNamespacedNameMessage } from './naming.ts';
 import { recordedCall } from './recorded-call.ts';
 
 // The test calls the UI makes from its try-it panels: call a tool, read a resource, get a prompt, against one server
 // or a workspace's aggregate. Each is recorded to the activity log under via 'ui'.
-
-/** What a test call asks for, for its refusal messages. */
-export const UiCallKind = {
-  Tool: 'tool',
-  Resource: 'resource',
-  Prompt: 'prompt',
-} as const;
-/** One of the {@link UiCallKind} values. */
-export type UiCallKind = (typeof UiCallKind)[keyof typeof UiCallKind];
 
 /** Where one test call lands: the instance to reach, and the name or URI as that server knows it. */
 export interface UiCallTarget {
@@ -41,9 +32,10 @@ export interface UiCallTarget {
  *
  * @param kind - What is being asked for, for the error message.
  * @param requested - The name or URI exactly as the caller sent it.
- * @returns The instance and the downstream name; throws BAD_USER_INPUT when it cannot place the request.
+ * @returns The instance and the downstream name.
+ * @throws BAD_USER_INPUT when it cannot place the request.
  */
-export type LocateUiCall = (kind: UiCallKind, requested: string) => UiCallTarget;
+export type LocateUiCall = (kind: NameKind, requested: string) => UiCallTarget;
 
 /**
  * Places test calls on one server, under the names it gives them itself.
@@ -65,9 +57,10 @@ export function locateOnServer(name: string): LocateUiCall {
 export function locateInWorkspace(workspace: WorkspaceConfig, servers: ServerLookup): LocateUiCall {
   const scope = workspaceEndpointScope(workspace, servers);
   return (kind, requested) => {
-    const split = splitNamespacedName(requested, scope.names());
+    const names = scope.names();
+    const split = splitNamespacedName(requested, names);
     if (split === undefined) {
-      throw httpBadInput(`Unknown ${kind} "${requested}" (expected <server>__<name>).`);
+      throw httpBadInput(unknownNamespacedNameMessage(kind, requested, names));
     }
     return { key: scope.keyFor(split.serverName), target: split.name };
   };
@@ -92,7 +85,8 @@ interface UiCall {
  * @param manager - Reaches the instance and holds its activity log.
  * @param call - What to record, and the label for a failure.
  * @param run - The call to make against the connected client.
- * @returns What `run` resolved to. Throws UPSTREAM_FAILED when it throws; an HttpError from the manager is rethrown.
+ * @returns What `run` resolved to.
+ * @throws UPSTREAM_FAILED when `run` throws; an HttpError from the manager is rethrown as it is.
  */
 async function runUiCall<T>(
   manager: GatewayManager,
@@ -125,7 +119,7 @@ async function runUiCall<T>(
  * @returns The tool's result as MCP returned it; `isError` marks a tool that reported its own failure.
  */
 export function callUiTool(manager: GatewayManager, locate: LocateUiCall, request: ToolCallRequest) {
-  const at = locate(UiCallKind.Tool, request.name);
+  const at = locate(NameKind.Tool, request.name);
   return runUiCall(
     manager,
     { method: McpMethod.ToolsCall, at, params: request, failLabel: `Tool "${request.name}" failed` },
@@ -142,7 +136,7 @@ export function callUiTool(manager: GatewayManager, locate: LocateUiCall, reques
  * @returns The resource's contents as MCP returned them.
  */
 export function readUiResource(manager: GatewayManager, locate: LocateUiCall, request: ResourceReadRequest) {
-  const at = locate(UiCallKind.Resource, request.uri);
+  const at = locate(NameKind.Resource, request.uri);
   return runUiCall(
     manager,
     { method: McpMethod.ResourcesRead, at, params: request, failLabel: `Resource "${request.uri}" failed to read` },
@@ -159,7 +153,7 @@ export function readUiResource(manager: GatewayManager, locate: LocateUiCall, re
  * @returns The prompt's messages as MCP returned them.
  */
 export function getUiPrompt(manager: GatewayManager, locate: LocateUiCall, request: PromptGetRequest) {
-  const at = locate(UiCallKind.Prompt, request.name);
+  const at = locate(NameKind.Prompt, request.name);
   return runUiCall(
     manager,
     { method: McpMethod.PromptsGet, at, params: request, failLabel: `Prompt "${request.name}" failed` },

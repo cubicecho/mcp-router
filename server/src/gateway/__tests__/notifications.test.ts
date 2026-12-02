@@ -1,17 +1,18 @@
 import { describe, expect, it } from 'vitest';
+import { McpNotification } from '../mcp-method.ts';
 import { namespaceNotification } from '../notifications.ts';
 
 describe('namespaceNotification', () => {
   it('namespaces a resources/updated uri when a prefix is given (aggregate endpoint)', () => {
-    const notification = { method: 'notifications/resources/updated', params: { uri: 'file:///x' } };
+    const notification = { method: McpNotification.ResourcesUpdated, params: { uri: 'file:///x' } };
     expect(namespaceNotification(notification, 'alpha')).toEqual({
-      method: 'notifications/resources/updated',
+      method: McpNotification.ResourcesUpdated,
       params: { uri: 'alpha__file:///x' },
     });
   });
 
   it('leaves a resources/updated notification untouched with no prefix (per-server endpoint)', () => {
-    const notification = { method: 'notifications/resources/updated', params: { uri: 'file:///x' } };
+    const notification = { method: McpNotification.ResourcesUpdated, params: { uri: 'file:///x' } };
     expect(namespaceNotification(notification)).toBe(notification);
   });
 
@@ -21,7 +22,7 @@ describe('namespaceNotification', () => {
   });
 
   it('passes log messages through unchanged', () => {
-    const notification = { method: 'notifications/message', params: { level: 'info', data: 'hi' } };
+    const notification = { method: McpNotification.Message, params: { level: 'info', data: 'hi' } };
     expect(namespaceNotification(notification, 'alpha')).toBe(notification);
   });
 });

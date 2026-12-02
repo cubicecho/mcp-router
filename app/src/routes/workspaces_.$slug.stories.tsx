@@ -16,7 +16,7 @@ import {
 import { apiError, apiRequest, pending } from '@/storybook/mock-api';
 
 /** The members page size every workspace read and save asks for. */
-const MEMBER_LIMIT = PAGE_DEFAULTS.workspaceMembers;
+const MEMBER_LIMIT = PAGE_DEFAULTS.workspaceMembersPerPage;
 
 const meta = {
   title: 'routes/workspaces-slug',
@@ -235,7 +235,7 @@ export const DeletesOnlyAfterConfirming: Story = {
     const dialog = within(await body.findByRole('alertdialog', { name: 'Delete workspace Research?' }));
     await expect(apiRequest).not.toHaveBeenCalledWith('DeleteWorkspace', { slug: 'research' });
 
-    await userEvent.click(dialog.getByRole('button', { name: 'Delete' }));
+    await userEvent.click(dialog.getByRole('button', { name: 'Delete workspace' }));
     await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('DeleteWorkspace', { slug: 'research' }));
     await waitFor(() => expect(body.getByText('Deleted workspace Research')).toBeVisible());
     // A deleted workspace has no page: the app goes back to the list.

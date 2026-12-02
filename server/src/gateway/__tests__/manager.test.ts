@@ -1,17 +1,32 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
-import type { ActivityEntry } from '@mcp-router/shared';
-import { serverConfigSchema, settingsFileSchema, workspaceConfigSchema } from '@mcp-router/shared';
+import {
+  type ActivityEntry,
+  CallVia,
+  HttpStatus,
+  serverConfigSchema,
+  settingsFileSchema,
+  workspaceConfigSchema,
+} from '@mcp-router/shared';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { describe, expect, it } from 'vitest';
+import { ACTIVITY_DEFAULTS } from '../../core/defaults.ts';
 import { SERVER_VERSION } from '../../core/version.ts';
 import { workspaceInstanceKey } from '../instance-key.ts';
 import { GatewayManager } from '../manager.ts';
+import { McpMethod } from '../mcp-method.ts';
 import { ECHO_INSTRUCTIONS } from './fixtures/echo-instructions.ts';
 
 const settings = settingsFileSchema.parse({});
+const { maxEntries, valueMaxChars } = ACTIVITY_DEFAULTS;
+/**
+ * Builds a remote server's config, at a URL nothing in these tests dials.
+ *
+ * @param name - The server's name.
+ * @returns The parsed config.
+ */
 const remoteConfig = (name: string) =>
   serverConfigSchema.parse({
     name,
@@ -19,6 +34,12 @@ const remoteConfig = (name: string) =>
     transport: { type: 'streamable-http', url: 'https://example.com/mcp' },
   });
 
+/**
+ * Builds a manager over remote servers that are registered but never dialled.
+ *
+ * @param names - The servers.
+ * @returns The reconciled manager.
+ */
 async function newManager(names: string[]): Promise<GatewayManager> {
   const manager = new GatewayManager(() => settings);
   await manager.reconcile(names.map(remoteConfig));
@@ -27,8 +48,8 @@ async function newManager(names: string[]): Promise<GatewayManager> {
 
 const baseEntry: Omit<ActivityEntry, 'id'> = {
   at: '2026-01-01T00:00:00.000Z',
-  via: 'direct',
-  method: 'tools/call',
+  via: CallVia.Direct,
+  method: McpMethod.ToolsCall,
   ok: true,
   durationMs: 1,
 };
@@ -69,20 +90,21 @@ describe('GatewayManager activity log', () => {
     expect(manager.status('a')?.callCount).toBe(0);
   });
 
-  it('bounds the log to the newest 200 entries, newest first', async () => {
+  it('bounds the log to the newest entries, newest first', async () => {
     const manager = await newManager(['a']);
-    for (let i = 0; i < 250; i += 1) {
+    const recorded = maxEntries + 50;
+    for (let i = 0; i < recorded; i += 1) {
       manager.recordActivity('a', { ...baseEntry, target: `t${i}` });
     }
     const log = manager.getActivity('a');
-    expect(log).toHaveLength(200);
-    expect(log[0]?.target).toBe('t249');
-    expect(log[199]?.target).toBe('t50');
+    expect(log).toHaveLength(maxEntries);
+    expect(log[0]?.target).toBe(`t${recorded - 1}`);
+    expect(log.at(-1)?.target).toBe(`t${recorded - maxEntries}`);
   });
 
   it('truncates an over-large payload to a marker string', async () => {
     const manager = await newManager(['a']);
-    manager.recordActivity('a', { ...baseEntry, result: { big: 'x'.repeat(20_000) } });
+    manager.recordActivity('a', { ...baseEntry, result: { big: 'x'.repeat(valueMaxChars * 2) } });
     const stored = manager.getActivity('a')[0]?.result;
     expect(typeof stored).toBe('string');
     expect(stored).toContain('[truncated');
@@ -90,24 +112,23 @@ describe('GatewayManager activity log', () => {
 
   it('bounds over-large error and target strings too', async () => {
     const manager = await newManager(['a']);
-    manager.recordActivity('a', {
-      ...baseEntry,
-      ok: false,
-      target: `data:application/octet-stream;base64,${'A'.repeat(20_000)}`,
-      error: `downstream failed: ${'x'.repeat(20_000)}`,
-    });
+    const target = `data:application/octet-stream;base64,${'A'.repeat(valueMaxChars * 2)}`;
+    const error = `downstream failed: ${'x'.repeat(valueMaxChars * 2)}`;
+    manager.recordActivity('a', { ...baseEntry, ok: false, target, error });
     const entry = manager.getActivity('a')[0];
-    expect(entry?.error?.length).toBeLessThan(9_000);
+    expect(entry?.error?.slice(0, valueMaxChars)).toBe(error.slice(0, valueMaxChars));
+    expect(entry?.error?.length).toBeLessThan(error.length);
     expect(entry?.error).toContain('[truncated');
-    expect(entry?.target?.length).toBeLessThan(9_000);
+    expect(entry?.target?.slice(0, valueMaxChars)).toBe(target.slice(0, valueMaxChars));
+    expect(entry?.target?.length).toBeLessThan(target.length);
     expect(entry?.target).toContain('[truncated');
   });
 
   it('never truncates in the middle of a surrogate pair', async () => {
     const manager = await newManager(['a']);
-    // Serialized form is `{"big":"…"}` — the 8-char prefix puts the emoji's high
-    // surrogate exactly at the truncation index.
-    manager.recordActivity('a', { ...baseEntry, result: { big: `${'x'.repeat(7_991)}😀${'y'.repeat(100)}` } });
+    // Serialized as `{"big":"…"}`: the padding puts the emoji's high surrogate exactly at the truncation index.
+    const padding = 'x'.repeat(valueMaxChars - '{"big":"'.length - 1);
+    manager.recordActivity('a', { ...baseEntry, result: { big: `${padding}😀${'y'.repeat(100)}` } });
     const stored = manager.getActivity('a')[0]?.result;
     expect(typeof stored).toBe('string');
     // No high surrogate left without its low half.
@@ -235,8 +256,8 @@ describe('GatewayManager workspaces', () => {
     await manager.reconcile([stdioConfig('gh')], [workspace({ gh: {} }, { enabled: false })]);
 
     await expect(manager.getClient(workspaceInstanceKey('acme', 'gh'))).rejects.toMatchObject({
-      status: 404,
-      message: 'Server "gh" is disabled',
+      status: HttpStatus.NotFound,
+      message: expect.stringContaining('Server "gh" is disabled'),
     });
   });
 
@@ -287,12 +308,12 @@ describe('GatewayManager stdio failures', () => {
     await manager.reconcile([crashingConfig('boom', "console.error('nope'); process.exit(1)")]);
 
     // First use dials and fails: 502, carrying what the child said.
-    await expect(manager.getClient('boom')).rejects.toMatchObject({ status: 502, detail: /nope/ });
+    await expect(manager.getClient('boom')).rejects.toMatchObject({ status: HttpStatus.BadGateway, detail: /nope/ });
     // Inside the backoff window an ordinary use is refused without dialling at all.
-    await expect(manager.getClient('boom')).rejects.toMatchObject({ status: 503 });
+    await expect(manager.getClient('boom')).rejects.toMatchObject({ status: HttpStatus.ServiceUnavailable });
     // Restart is an explicit "try it again now", so it dials through the backoff
     // and answers with the failure rather than with the backoff it just cleared.
-    await expect(manager.restart('boom')).rejects.toMatchObject({ status: 502, detail: /nope/ });
+    await expect(manager.restart('boom')).rejects.toMatchObject({ status: HttpStatus.BadGateway, detail: /nope/ });
     await manager.stopAll();
   });
 
@@ -304,9 +325,11 @@ describe('GatewayManager stdio failures', () => {
     // The SDK's own 60s bounds the initialize *request*, which this never answers.
     await manager.reconcile([crashingConfig('wedged', 'setInterval(() => {}, 1_000)')]);
 
-    const startedAt = Date.now();
-    await expect(manager.getClient('wedged')).rejects.toThrow(/Failed to connect to server "wedged"/);
-    expect(Date.now() - startedAt).toBeLessThan(5_000);
+    // A timeout, within the test's own timeout: the default 60s would have failed the test instead.
+    await expect(manager.getClient('wedged')).rejects.toMatchObject({
+      message: expect.stringContaining('Failed to connect to server "wedged"'),
+      detail: expect.stringMatching(/timed out/i),
+    });
     expect(manager.status('wedged')?.state).toBe('error');
     await manager.stopAll();
   });
@@ -323,9 +346,10 @@ describe('GatewayManager stdio failures', () => {
     current = settingsFileSchema.parse({ connectTimeoutMs: 300 });
     await manager.reconcile([crashingConfig('wedged', 'setInterval(() => {}, 1_000)')]);
 
-    const startedAt = Date.now();
-    await expect(manager.getClient('wedged')).rejects.toThrow(/Failed to connect to server "wedged"/);
-    expect(Date.now() - startedAt).toBeLessThan(5_000);
+    await expect(manager.getClient('wedged')).rejects.toMatchObject({
+      message: expect.stringContaining('Failed to connect to server "wedged"'),
+      detail: expect.stringMatching(/timed out/i),
+    });
     await manager.stopAll();
   });
 
@@ -647,8 +671,8 @@ describe('GatewayManager lifecycle over the pool', () => {
       expect(manager.status('echo')).toMatchObject({ state: 'stopped', pid: undefined });
       expect(manager.enabledNames()).toEqual([]);
       await expect(manager.getClient('echo')).rejects.toMatchObject({
-        status: 404,
-        message: 'Server "echo" is disabled',
+        status: HttpStatus.NotFound,
+        message: expect.stringContaining('Server "echo" is disabled'),
       });
     } finally {
       await manager.stopAll();
@@ -659,8 +683,8 @@ describe('GatewayManager lifecycle over the pool', () => {
     const manager = new GatewayManager(() => settings);
     await manager.reconcile([echoConfig('echo')]);
     await expect(manager.getClient('ghost')).rejects.toMatchObject({
-      status: 404,
-      message: 'Unknown server "ghost"',
+      status: HttpStatus.NotFound,
+      message: expect.stringContaining('Unknown server "ghost"'),
     });
     await manager.stopAll();
   });

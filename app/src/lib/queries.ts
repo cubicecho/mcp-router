@@ -185,7 +185,7 @@ export function useRegistrySearch(registry: string, search: string) {
       api.searchRegistryServers(registry, {
         search: search || undefined,
         cursor: pageParam,
-        limit: PAGE_DEFAULTS.registrySearch,
+        limit: PAGE_DEFAULTS.registrySearchPerPage,
       }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
@@ -554,12 +554,16 @@ export function useCreateSignInLink() {
 /**
  * Spends a link for this device, and keeps the session.
  *
- * @returns The mutation; takes the link's token, and keeps the session token it yields.
+ * @returns The mutation; takes the link's token, keeps the session token it yields, and invalidates who is signed in.
  */
 export function useSpendSignInLink() {
+  const invalidate = useInvalidate();
   return useMutation({
     mutationFn: (token: string) => api.spendSignInLink(token),
-    onSuccess: (session) => keepSession(session),
+    onSuccess: (session) => {
+      keepSession(session);
+      invalidate(queryKeys.auth);
+    },
   });
 }
 
@@ -579,12 +583,16 @@ export function useChangeEmail() {
 /**
  * Spends a provider sign-in's one-time token and keeps the session.
  *
- * @returns The mutation; takes the one-time token, and keeps the session token it yields.
+ * @returns The mutation; takes the one-time token, keeps the session token it yields, and invalidates who is signed in.
  */
 export function useVerifyOidcSignIn() {
+  const invalidate = useInvalidate();
   return useMutation({
     mutationFn: (token: string) => api.verifyOidcSignIn(token),
-    onSuccess: (session) => keepSession(session),
+    onSuccess: (session) => {
+      keepSession(session);
+      invalidate(queryKeys.auth);
+    },
   });
 }
 

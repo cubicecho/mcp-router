@@ -59,3 +59,12 @@ export const OffersNothingOnceAFoundServerIsAdded: Story = {
     await expect(canvas.queryByRole('heading', { name: 'Found on your network' })).not.toBeInTheDocument();
   },
 };
+
+export const FiltersByTheAddress: Story = {
+  parameters: { route: '/?q=docs' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole('link', { name: 'docs' })).toBeVisible();
+    await expect(canvas.queryByRole('link', { name: 'Filesystem' })).not.toBeInTheDocument();
+  },
+};

@@ -3,6 +3,7 @@ import { Collapsible } from '@/components/collapsible';
 import { CodeBlock } from '@/components/ui/code';
 import { SegmentedButton, SegmentedGroup } from '@/components/ui/segmented';
 import { DISPLAY_DEFAULTS } from '@/lib/defaults';
+import { formatCount } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 /**
@@ -30,7 +31,8 @@ function toText(value: unknown): string {
  */
 function parseEmbedded(value: string): unknown {
   const trimmed = value.trim();
-  if (trimmed.length < 2 || (trimmed[0] !== '{' && trimmed[0] !== '[')) {
+  const looksLikeJson = trimmed.startsWith('{') || trimmed.startsWith('[');
+  if (looksLikeJson === false) {
     return undefined;
   }
   try {
@@ -41,25 +43,14 @@ function parseEmbedded(value: string): unknown {
   }
 }
 
-/**
- * Words the size of a collapsed container.
- *
- * @param count - Number of entries.
- * @param isArray - True counts items, false counts keys.
- * @returns e.g. "3 items" for an array, "1 key" for an object.
- */
-function formatSize(count: number, isArray: boolean): string {
-  const noun = isArray ? 'item' : 'key';
-  return `${count} ${count === 1 ? noun : `${noun}s`}`;
+/** What `Key` is given. */
+interface KeyProps {
+  /** Property name; left out for array items and the root. */
+  name?: string;
 }
 
-/**
- * The quoted property name and colon in front of a value.
- *
- * @param [props.name] - Property name; left out for array items and the root.
- * @returns The label, or null without a name.
- */
-function Key({ name }: { name?: string }) {
+/** The quoted property name and colon in front of a value. */
+function Key({ name }: KeyProps) {
   if (name === undefined) {
     return null;
   }
@@ -71,15 +62,18 @@ function Key({ name }: { name?: string }) {
   );
 }
 
-/**
- * One line of the tree for a value with no children, coloured by its type.
- *
- * @param props.value - A primitive; anything else is drawn through `String()`.
- * @param [props.name] - Property name; left out for array items and the root.
- * @param props.comma - Whether a trailing comma follows the value.
- * @returns The line.
- */
-function Leaf({ value, name, comma }: { value: unknown; name?: string; comma: boolean }) {
+/** What `Leaf` is given. */
+interface LeafProps {
+  /** A primitive; anything else is drawn through `String()`. */
+  value: unknown;
+  /** Property name; left out for array items and the root. */
+  name?: string;
+  /** Whether a trailing comma follows the value. */
+  comma: boolean;
+}
+
+/** One line of the tree for a value with no children, coloured by its type. */
+function Leaf({ value, name, comma }: LeafProps) {
   let body: ReactNode;
   if (value === null) {
     body = <span className="text-info">null</span>;
@@ -103,29 +97,22 @@ function Leaf({ value, name, comma }: { value: unknown; name?: string; comma: bo
   );
 }
 
-/**
- * One value of the tree: a leaf line, or a collapsible object or array that recurses into its entries.
- *
- * @param props.value - The value; a string holding a JSON object or array is parsed and drawn as a tree.
- * @param [props.name] - Property name; left out for array items and the root.
- * @param props.depth - Nesting level, 0 at the root; shallow levels start expanded.
- * @param props.comma - Whether a trailing comma follows the value.
- * @param [props.embedded] - True when the value was parsed out of a string, which tags it "json".
- * @returns The line or the disclosure.
- */
-function Node({
-  value,
-  name,
-  depth,
-  comma,
-  embedded,
-}: {
+/** What `Node` is given. */
+interface NodeProps {
+  /** The value; a string holding a JSON object or array is parsed and drawn as a tree. */
   value: unknown;
+  /** Property name; left out for array items and the root. */
   name?: string;
+  /** Nesting level, 0 at the root; shallow levels start expanded. */
   depth: number;
+  /** Whether a trailing comma follows the value. */
   comma: boolean;
+  /** True when the value was parsed out of a string, which tags it "json". */
   embedded?: boolean;
-}) {
+}
+
+/** One value of the tree: a leaf line, or a collapsible object or array that recurses into its entries. */
+function Node({ value, name, depth, comma, embedded }: NodeProps) {
   const [open, setOpen] = useState(depth < DISPLAY_DEFAULTS.jsonOpenDepth);
 
   // A string that is itself JSON renders as a drillable tree, tagged "json".
@@ -137,14 +124,14 @@ function Node({
     return <Leaf value={value} name={name} comma={comma} />;
   }
 
-  if (value === null || typeof value !== 'object') {
+  const hasChildren = value !== null && typeof value === 'object';
+  if (hasChildren === false) {
     return <Leaf value={value} name={name} comma={comma} />;
   }
 
   const isArray = Array.isArray(value);
-  const entries: [string, unknown][] = isArray
-    ? (value as unknown[]).map((v, i) => [String(i), v])
-    : Object.entries(value as Record<string, unknown>);
+  // An array's entries are its indexes, as strings, and its items.
+  const entries: [string, unknown][] = Object.entries(value);
   const openBracket = isArray ? '[' : '{';
   const closeBracket = isArray ? ']' : '}';
 
@@ -178,7 +165,7 @@ function Node({
           {open === false && (
             <span className="text-foreground/60">
               … {closeBracket}
-              <span className="ml-1 text-[0.7rem]">{formatSize(entries.length, isArray)}</span>
+              <span className="ml-1 text-[0.7rem]">{formatCount(entries.length, isArray ? 'item' : 'key')}</span>
             </span>
           )}
         </>
@@ -206,13 +193,14 @@ function Node({
   );
 }
 
-/**
- * Syntax-highlighted, collapsible tree rendering of any JSON value.
- *
- * @param props.value - The root value.
- * @returns The tree.
- */
-function JsonTree({ value }: { value: unknown }) {
+/** What `JsonTree` is given. */
+interface JsonTreeProps {
+  /** The root value. */
+  value: unknown;
+}
+
+/** Syntax-highlighted, collapsible tree rendering of any JSON value. */
+function JsonTree({ value }: JsonTreeProps) {
   return (
     <div className="font-mono text-xs leading-relaxed">
       <Node value={value} depth={0} comma={false} />
@@ -223,15 +211,18 @@ function JsonTree({ value }: { value: unknown }) {
 const VIEW_TEXT = 'text';
 const VIEW_TREE = 'json';
 
-/**
- * Labeled data panel that shows a value as pretty-printed text or, on a toggle, as a collapsible tree.
- *
- * @param props.value - The data to show.
- * @param props.label - Caption above the panel; also names the view toggle.
- * @param [props.isError] - Draws the caption and border in the error colour.
- * @returns The panel.
- */
-export function DataBlock({ value, label, isError }: { value: unknown; label: string; isError?: boolean }) {
+/** What `DataBlock` is given. */
+export interface DataBlockProps {
+  /** The data to show. */
+  value: unknown;
+  /** Caption above the panel; also names the view toggle. */
+  label: string;
+  /** Draws the caption and border in the error colour. */
+  isError?: boolean;
+}
+
+/** Labeled data panel that shows a value as pretty-printed text or, on a toggle, as a collapsible tree. */
+export function DataBlock({ value, label, isError }: DataBlockProps) {
   const [view, setView] = useState<typeof VIEW_TEXT | typeof VIEW_TREE>(VIEW_TEXT);
   const errorBorder = isError ? 'border-negative/40' : undefined;
   return (

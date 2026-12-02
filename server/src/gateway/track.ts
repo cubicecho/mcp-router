@@ -4,9 +4,6 @@ import type { ActivityRecord } from './activity-log.ts';
 import type { WithClient } from './downstream.ts';
 import { type RecordedCallContext, recordedCall } from './recorded-call.ts';
 
-/** Empty completion result used when a downstream server has no completions capability. */
-export const EMPTY_COMPLETION = { completion: { values: [], total: 0, hasMore: false } };
-
 /**
  * Turns a downstream failure into a proper MCP error.
  *
@@ -45,7 +42,8 @@ export interface ProxyDeps {
  * @param name - The server whose log gets the entry.
  * @param ctx - What the entry says about the call.
  * @param run - The call.
- * @returns What `run` resolved to. A failure is recorded, then thrown as an McpError.
+ * @returns What `run` resolved to.
+ * @throws An McpError for any failure, once it is recorded.
  */
 export async function track<T>(
   deps: ProxyDeps,

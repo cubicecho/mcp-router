@@ -124,7 +124,7 @@ export const DeletesOnlyAfterConfirming: Story = {
     const dialog = within(await body.findByRole('alertdialog', { name: 'Delete registry official?' }));
     await expect(apiRequest).not.toHaveBeenCalledWith('DeleteRegistry', { name: 'official' });
 
-    await userEvent.click(dialog.getByRole('button', { name: 'Delete' }));
+    await userEvent.click(dialog.getByRole('button', { name: 'Delete registry' }));
     await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('DeleteRegistry', { name: 'official' }));
     await waitFor(() => expect(body.getByText('Deleted registry official')).toBeVisible());
     await waitFor(() => expect(body.queryByRole('alertdialog')).not.toBeInTheDocument());

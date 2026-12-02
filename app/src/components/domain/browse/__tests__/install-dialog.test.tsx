@@ -1,14 +1,10 @@
 import type { RegistryServer } from '@mcp-router/shared';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent, { PointerEventsCheckLevel } from '@testing-library/user-event';
-import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { InstallDialog } from '@/components/domain/browse/install-dialog';
-import { ToastProvider } from '@/components/ui/toast';
 import * as api from '@/lib/api';
-
-vi.mock('@/lib/api', { spy: true });
+import { renderWithProviders } from '@/render-with-providers';
 
 const SERVER: RegistryServer = {
   name: 'io.github.acme/weather-server',
@@ -28,25 +24,20 @@ const SERVER: RegistryServer = {
 };
 
 function renderDialog(onInstalled = vi.fn()) {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  const wrapper = ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={queryClient}>
-      <ToastProvider>{children}</ToastProvider>
-    </QueryClientProvider>
+  renderWithProviders(
+    <InstallDialog registry="official" server={SERVER} open onOpenChange={vi.fn()} onInstalled={onInstalled} />,
   );
-  render(<InstallDialog registry="official" server={SERVER} open onOpenChange={vi.fn()} onInstalled={onInstalled} />, {
-    wrapper,
-  });
   return { onInstalled };
 }
 
 describe('InstallDialog', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.restoreAllMocks();
   });
 
   it('prefills the local name from the registry name and validates it', async () => {
     const user = userEvent.setup({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+    const installSpy = vi.spyOn(api, 'installServer');
     renderDialog();
 
     const nameInput = screen.getByLabelText('Local name');
@@ -55,11 +46,9 @@ describe('InstallDialog', () => {
     await user.clear(nameInput);
     await user.type(nameInput, 'Invalid Name!');
 
-    expect(
-      screen.getByText('lowercase alphanumerics, dots, dashes, underscores; must start alphanumeric'),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/lowercase alphanumerics/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Install' })).toBeDisabled();
-    expect(api.installServer).not.toHaveBeenCalled();
+    expect(installSpy).not.toHaveBeenCalled();
   });
 
   it('renders env var inputs with secrets masked and defaults prefilled', () => {
@@ -72,7 +61,7 @@ describe('InstallDialog', () => {
 
   it('submits an InstallRequest with source.type registry and calls onInstalled', async () => {
     const user = userEvent.setup({ pointerEventsCheck: PointerEventsCheckLevel.Never });
-    vi.mocked(api.installServer).mockResolvedValue({
+    const installSpy = vi.spyOn(api, 'installServer').mockResolvedValue({
       id: '00000000-0000-4000-8000-000000000001',
       config: {
         name: 'weather-server',
@@ -89,7 +78,7 @@ describe('InstallDialog', () => {
     await user.click(screen.getByRole('button', { name: 'Install' }));
 
     await waitFor(() => expect(onInstalled).toHaveBeenCalledWith('weather-server'));
-    expect(api.installServer).toHaveBeenCalledWith({
+    expect(installSpy).toHaveBeenCalledWith({
       name: 'weather-server',
       source: { type: 'registry', registry: 'official', serverName: SERVER.name, version: '1.2.3' },
       packageSelector: '0',

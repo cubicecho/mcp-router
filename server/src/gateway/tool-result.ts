@@ -2,6 +2,11 @@ import { resultText } from '@cubicecho/agent-mcp-pool';
 import { isRecord } from '../core/is-record.ts';
 import { namespaceName } from './naming.ts';
 
+/** The type of a content block that links to a resource by URI. */
+const RESOURCE_LINK_BLOCK = 'resource_link' as const;
+/** The type of a content block that embeds a resource, URI included. */
+const EMBEDDED_RESOURCE_BLOCK = 'resource' as const;
+
 /**
  * Tells whether a tool call that resolved is in fact a downstream failure.
  *
@@ -53,16 +58,38 @@ export function namespaceResultLinks<T>(serverName: string, result: T): T {
  * @returns A rewritten copy of a `resource_link` or an embedded `resource`, else the block itself.
  */
 function namespaceBlockUri(serverName: string, block: unknown): unknown {
-  if (isRecord(block) && block.type === 'resource_link' && typeof block.uri === 'string') {
+  if (isResourceLinkBlock(block)) {
     return { ...block, uri: namespaceName(serverName, block.uri) };
   }
-  if (
-    isRecord(block) &&
-    block.type === 'resource' &&
-    isRecord(block.resource) &&
-    typeof block.resource.uri === 'string'
-  ) {
+  if (isEmbeddedResourceBlock(block)) {
     return { ...block, resource: { ...block.resource, uri: namespaceName(serverName, block.resource.uri) } };
   }
   return block;
+}
+
+/**
+ * Tells a resource link from other content blocks.
+ *
+ * @param block - A content block.
+ * @returns True for a `resource_link` with a string URI.
+ */
+function isResourceLinkBlock(block: unknown): block is Record<string, unknown> & { uri: string } {
+  return isRecord(block) && block.type === RESOURCE_LINK_BLOCK && typeof block.uri === 'string';
+}
+
+/**
+ * Tells an embedded resource from other content blocks.
+ *
+ * @param block - A content block.
+ * @returns True for a `resource` block whose resource has a string URI.
+ */
+function isEmbeddedResourceBlock(
+  block: unknown,
+): block is Record<string, unknown> & { resource: Record<string, unknown> & { uri: string } } {
+  return (
+    isRecord(block) &&
+    block.type === EMBEDDED_RESOURCE_BLOCK &&
+    isRecord(block.resource) &&
+    typeof block.resource.uri === 'string'
+  );
 }

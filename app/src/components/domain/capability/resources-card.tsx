@@ -3,7 +3,11 @@ import { EmptyState } from '@/components/empty-state';
 import { Badge } from '@/components/ui/badge';
 import { type CapabilityScope, type McpResource, type McpResourceTemplate, SCOPE_WORKSPACE } from '@/lib/api';
 import { useCapabilityResources, useReadResource } from '@/lib/queries';
-import { CapabilityList, CapabilityRow, ResultBlock, RUN_SUBMIT, RunForm, useCapabilityRun } from './list.tsx';
+import { CapabilityList } from './capability-list.tsx';
+import { CapabilityRow } from './capability-row.tsx';
+import { ResultBlock } from './result-block.tsx';
+import { RUN_SUBMIT, RunForm } from './run-form.tsx';
+import { useCapabilityRun } from './use-capability-run.ts';
 
 /** A resource (concrete URI) or a template (an RFC 6570 URI to fill in). */
 interface ResourceRowData {
@@ -16,14 +20,16 @@ interface ResourceRowData {
   mimeType?: string;
 }
 
-/**
- * Collapsible row for one resource or template, with an editable URI and a Read button.
- *
- * @param props.scope - The server or workspace the resource is read through.
- * @param props.data - What the row shows and what its URI field starts with.
- * @returns The row.
- */
-function ResourceRow({ scope, data }: { scope: CapabilityScope; data: ResourceRowData }) {
+/** What `ResourceRow` is given. */
+interface ResourceRowProps {
+  /** The server or workspace the resource is read through. */
+  scope: CapabilityScope;
+  /** What the row shows and what its URI field starts with. */
+  data: ResourceRowData;
+}
+
+/** Collapsible row for one resource or template, with an editable URI and a Read button. */
+function ResourceRow({ scope, data }: ResourceRowProps) {
   const read = useReadResource(scope);
   const { result, run } = useCapabilityRun(read);
   const form = useAppForm({
@@ -109,13 +115,14 @@ function templateToRow(template: McpResourceTemplate): ResourceRowData {
   };
 }
 
-/**
- * Card listing the resources of a server or workspace, concrete ones first and templates after.
- *
- * @param props.scope - The server or workspace whose resources are listed.
- * @returns The card.
- */
-export function ResourcesCard({ scope }: { scope: CapabilityScope }) {
+/** What `ResourcesCard` is given. */
+export interface ResourcesCardProps {
+  /** The server or workspace whose resources are listed. */
+  scope: CapabilityScope;
+}
+
+/** Card listing the resources of a server or workspace, concrete ones first and templates after. */
+export function ResourcesCard({ scope }: ResourcesCardProps) {
   const query = useCapabilityResources(scope);
   const { data } = query;
   const rows = [...(data?.resources ?? []).map(toRow), ...(data?.resourceTemplates ?? []).map(templateToRow)];

@@ -5,11 +5,12 @@ import { useState } from 'react';
 import { ServerRuntimeState } from '@/__generated__/graphql';
 import { CardLayout } from '@/components/card-layout';
 import { ConfirmButton } from '@/components/confirm-button';
-import { CapabilityTabs } from '@/components/domain/capability/tabs';
-import { AddServerDialog } from '@/components/domain/server/add-server-dialog';
+import { CapabilityTabs } from '@/components/domain/capability/capability-tabs';
+import { parseCapabilityView } from '@/components/domain/capability/capability-view';
 import { EnvEditor } from '@/components/domain/server/env-editor';
 import { OAuthSignInButton } from '@/components/domain/server/oauth-sign-in-button';
-import { ServerStateBadge } from '@/components/domain/server/state-badge';
+import { ServerDialog } from '@/components/domain/server/server-dialog';
+import { ServerStateBadge } from '@/components/domain/server/server-state-badge';
 import { LoadState } from '@/components/load-state';
 import { PageLayout } from '@/components/page-layout';
 import { PropertyList, PropertyRow } from '@/components/property-list';
@@ -30,18 +31,16 @@ import { useCanManage } from '@/lib/viewer';
 
 /** The `/servers/$name` route. */
 export const Route = createFileRoute('/servers/$name')({
+  validateSearch: parseCapabilityView,
   component: ServerDetailPage,
 });
 
-/**
- * The page of one server: overview and actions, env editor for a stdio server, and the capability tabs.
- *
- * @returns The page.
- */
+/** The page of one server: overview and actions, env editor for a stdio server, and the capability tabs. */
 function ServerDetailPage() {
   const toasts = useToasts();
   const canManage = useCanManage();
   const { name } = Route.useParams();
+  const view = Route.useSearch();
   const navigate = useNavigate();
   const query = useServer(name);
   const { data: server } = query;
@@ -65,17 +64,11 @@ function ServerDetailPage() {
   };
 
   const handleRestart = () => {
-    restart.mutate(name, {
-      onSuccess: () => toasts.success(`Restarted ${name}`),
-      onError: toasts.apiError,
-    });
+    restart.mutate(name, toasts.outcome(`Restarted ${name}`));
   };
 
   const handleSignOut = () => {
-    signOut.mutate(name, {
-      onSuccess: () => toasts.success(`Signed out of ${name}`),
-      onError: toasts.apiError,
-    });
+    signOut.mutate(name, toasts.outcome(`Signed out of ${name}`));
   };
 
   const handleSaveEnv = async (env: Record<string, string>) => {
@@ -85,9 +78,8 @@ function ServerDetailPage() {
         description: 'Restart the server for changes to take effect.',
         actionSlot: (dismiss) => (
           <Button
-            variant="link"
+            variant="outline"
             size="sm"
-            className="h-auto px-0"
             content="Restart"
             onClick={() => {
               dismiss();
@@ -105,7 +97,7 @@ function ServerDetailPage() {
     <PageLayout
       backSlot={
         <Button
-          variant="ghost"
+          variant="outline"
           size="icon-sm"
           aria-label="Back to servers"
           linkSlot={<Link to="/" />}
@@ -155,6 +147,7 @@ function ServerDetailPage() {
                         aria-label={`Delete ${name}`}
                         loading={remove.isPending}
                         title={`Delete ${name}?`}
+                        confirmLabel="Delete server"
                         description="This stops the server, deletes its config file, and removes its install directory."
                         onConfirm={handleDelete}
                         iconSlot={<Trash2 className="text-negative" />}
@@ -173,12 +166,7 @@ function ServerDetailPage() {
                             value={endpoint}
                             valueClassName="break-all font-mono"
                             actionSlot={
-                              <CopyButton
-                                variant="ghost"
-                                value={endpoint}
-                                label="Copy endpoint URL"
-                                onError={toasts.copyError}
-                              />
+                              <CopyButton value={endpoint} label="Copy endpoint URL" onError={toasts.copyError} />
                             }
                           />
                           <PropertyRow
@@ -253,10 +241,7 @@ function ServerDetailPage() {
                           onCheckedChange={(enabled) =>
                             update.mutate(
                               { name, enabled },
-                              {
-                                onSuccess: () => toasts.success(`${enabled ? 'Enabled' : 'Disabled'} ${name}`),
-                                onError: toasts.apiError,
-                              },
+                              toasts.outcome(`${enabled ? 'Enabled' : 'Disabled'} ${name}`),
                             )
                           }
                         />
@@ -294,9 +279,13 @@ function ServerDetailPage() {
                 />
               )}
 
-              <CapabilityTabs scope={scope} />
+              <CapabilityTabs
+                scope={scope}
+                view={view}
+                onViewChange={(next) => navigate({ to: '/servers/$name', params: { name }, search: next })}
+              />
 
-              {editOpen && <AddServerDialog key={name} open server={server} onOpenChange={setEditOpen} />}
+              {editOpen && <ServerDialog key={name} open server={server} onOpenChange={setEditOpen} />}
             </>
           )}
         </div>

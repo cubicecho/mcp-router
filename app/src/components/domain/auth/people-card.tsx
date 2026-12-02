@@ -7,11 +7,7 @@ import { Switch } from '@/components/ui/switch';
 import { usePeople, useSetUserRole } from '@/lib/queries';
 import { useToasts } from '@/lib/toast';
 
-/**
- * The People card of Settings: everyone who has an account, and whether each is an admin.
- *
- * @returns The card.
- */
+/** The People card of Settings: everyone who has an account, and whether each is an admin. */
 export function PeopleCard() {
   const toasts = useToasts();
   const query = usePeople();
@@ -42,11 +38,7 @@ export function PeopleCard() {
                       onCheckedChange={(isAdmin) =>
                         setRole.mutate(
                           { userId: id, role: isAdmin ? UsersRoleEnum.Admin : UsersRoleEnum.User },
-                          {
-                            onSuccess: () =>
-                              toasts.success(`${name || email} is ${isAdmin ? 'an admin' : 'a user'} now`),
-                            onError: toasts.apiError,
-                          },
+                          toasts.outcome(`${name || email} is ${isAdmin ? 'an admin' : 'a user'} now`),
                         )
                       }
                     />

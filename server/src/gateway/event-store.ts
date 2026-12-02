@@ -58,10 +58,10 @@ export class BoundedEventStore implements EventStore {
   async storeEvent(streamId: StreamId, message: JSONRPCMessage): Promise<EventId> {
     const eventId = this.nextEventId(streamId);
     this.events.set(eventId, { streamId, message });
-    // Map preserves insertion order, so the first key is always the oldest event.
-    while (this.events.size > this.maxEvents) {
-      const oldest = this.events.keys().next().value;
-      if (oldest === undefined) {
+    // Map preserves insertion order, so the keys run oldest first.
+    for (const oldest of this.events.keys()) {
+      const isWithinCap = this.events.size <= this.maxEvents;
+      if (isWithinCap) {
         break;
       }
       this.events.delete(oldest);
@@ -91,8 +91,8 @@ export class BoundedEventStore implements EventStore {
     { send }: { send: (eventId: EventId, message: JSONRPCMessage) => Promise<void> },
   ): Promise<StreamId> {
     // No anchor (or it has aged out of the buffer) → we cannot know what was missed.
-    const isBuffered = Boolean(lastEventId) && this.events.has(lastEventId);
-    if (isBuffered === false) {
+    const isMissing = !lastEventId || this.events.has(lastEventId) === false;
+    if (isMissing) {
       return '';
     }
     const streamId = this.streamIdOf(lastEventId);
@@ -103,10 +103,12 @@ export class BoundedEventStore implements EventStore {
     // replays exactly the same-stream events that follow the anchor.
     let afterAnchor = false;
     for (const [eventId, event] of this.events) {
-      if (event.streamId !== streamId) {
+      const isOtherStream = event.streamId !== streamId;
+      if (isOtherStream) {
         continue;
       }
-      if (eventId === lastEventId) {
+      const isAnchor = eventId === lastEventId;
+      if (isAnchor) {
         afterAnchor = true;
         continue;
       }

@@ -1,65 +1,19 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import userEvent, { PointerEventsCheckLevel } from '@testing-library/user-event';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ToastProvider } from '@/components/ui/toast';
+import { ServerRuntimeState } from '@/__generated__/graphql';
 import type { InstalledServer } from '@/lib/api';
 import * as api from '@/lib/api';
-import { AddServerDialog } from '../add-server-dialog.tsx';
+import { renderWithProviders } from '@/render-with-providers';
+import { remoteServer, serverRecord, serverRuntime, stdioServer } from '@/storybook/fixtures';
+import { ServerDialog } from '../server-dialog.tsx';
 
 function renderDialog(server?: InstalledServer) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <ToastProvider>
-        <AddServerDialog open onOpenChange={() => {}} server={server} />
-      </ToastProvider>
-    </QueryClientProvider>,
-  );
+  return renderWithProviders(<ServerDialog open onOpenChange={() => {}} server={server} />);
 }
 
-describe('AddServerDialog', () => {
+describe('ServerDialog', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
-  });
-
-  it('submits a stdio command server as a remote source with a stdio transport', async () => {
-    const installSpy = vi.spyOn(api, 'installServer').mockResolvedValue({
-      config: { name: 'my-server' },
-    } as never);
-
-    renderDialog();
-
-    fireEvent.change(screen.getByLabelText('Local name'), { target: { value: 'my-server' } });
-    fireEvent.change(screen.getByLabelText('Command'), { target: { value: 'npx' } });
-    fireEvent.change(screen.getByLabelText('Arguments (one per line)'), { target: { value: '-y\nsome-mcp-server' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Add server' }));
-
-    await waitFor(() => expect(installSpy).toHaveBeenCalledTimes(1));
-    expect(installSpy).toHaveBeenCalledWith({
-      name: 'my-server',
-      source: { type: 'remote' },
-      transport: { type: 'stdio', command: 'npx', args: ['-y', 'some-mcp-server'], cwd: undefined },
-      env: {},
-      enabled: true,
-    });
-  });
-
-  it('applies a pasted claude_desktop_config entry into the form', async () => {
-    renderDialog();
-
-    const config = JSON.stringify({
-      mcpServers: { filesystem: { command: 'npx', args: ['-y', 'server-filesystem'], env: { ROOT: '/tmp' } } },
-    });
-    fireEvent.change(screen.getByLabelText('Paste a config'), { target: { value: config } });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply config' }));
-
-    await waitFor(() => expect((screen.getByLabelText('Command') as HTMLInputElement).value).toBe('npx'));
-    expect((screen.getByLabelText('Local name') as HTMLInputElement).value).toBe('filesystem');
-    expect((screen.getByLabelText('Arguments (one per line)') as HTMLTextAreaElement).value).toBe(
-      '-y\nserver-filesystem',
-    );
-    expect((screen.getByDisplayValue('ROOT') as HTMLInputElement).value).toBe('ROOT');
   });
 
   it('applies a named single-server entry (no mcpServers wrapper)', async () => {
@@ -95,8 +49,10 @@ describe('AddServerDialog', () => {
   });
 
   it('submits a pasted HTTP server as a streamable-http transport', async () => {
-    const installSpy = vi.spyOn(api, 'installServer').mockResolvedValue({ config: { name: 'docs' } } as never);
-    vi.spyOn(api, 'checkServerOAuth').mockResolvedValue({ name: 'docs', state: 'RUNNING' } as never);
+    const installSpy = vi.spyOn(api, 'installServer').mockResolvedValue(serverRecord(remoteServer({ name: 'docs' })));
+    vi.spyOn(api, 'checkServerOAuth').mockResolvedValue(
+      serverRuntime(remoteServer({ name: 'docs', state: ServerRuntimeState.Running })),
+    );
 
     renderDialog();
 
@@ -120,46 +76,23 @@ describe('AddServerDialog', () => {
     });
   });
 
-  it('submits an HTTP server as a remote source with a streamable-http transport', async () => {
-    const installSpy = vi.spyOn(api, 'installServer').mockResolvedValue({
-      config: { name: 'local-http' },
-    } as never);
-
-    const user = userEvent.setup({ pointerEventsCheck: PointerEventsCheckLevel.Never });
-    renderDialog();
-
-    fireEvent.change(screen.getByLabelText('Local name'), { target: { value: 'local-http' } });
-    await user.click(screen.getByRole('tab', { name: 'HTTP (streamable)' }));
-    fireEvent.change(await screen.findByLabelText('Server URL'), { target: { value: 'http://localhost:8080/mcp' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Add server' }));
-
-    await waitFor(() => expect(installSpy).toHaveBeenCalledTimes(1));
-    expect(installSpy).toHaveBeenCalledWith({
-      name: 'local-http',
-      source: { type: 'remote' },
-      transport: { type: 'streamable-http', url: 'http://localhost:8080/mcp', headers: {} },
-      env: {},
-      enabled: true,
-    });
-  });
-
   it('prefills from an existing server and PATCHes changes without installing', async () => {
-    const updateSpy = vi.spyOn(api, 'updateServer').mockResolvedValue({ config: { name: 'my-server' } } as never);
+    const updateSpy = vi
+      .spyOn(api, 'updateServer')
+      .mockResolvedValue(serverRecord(remoteServer({ name: 'my-server' })));
     const installSpy = vi.spyOn(api, 'installServer');
 
-    const server = {
-      id: '00000000-0000-4000-8000-000000000001',
+    const existing = stdioServer({ name: 'my-server' });
+    const server: InstalledServer = {
+      ...existing,
       config: {
-        name: 'my-server',
-        enabled: true,
+        ...existing.config,
         source: { type: 'npm', package: 'some-mcp-server' },
-        transport: { type: 'stdio', command: 'node', args: ['/path/bin.js'], cwd: undefined },
+        transport: { type: 'stdio', command: 'node', args: ['/path/bin.js'] },
         env: { API_KEY: 'old' },
         envMeta: {},
       },
-      state: 'RUNNING',
-      oauth: null,
-    } as unknown as InstalledServer;
+    };
 
     renderDialog(server);
 

@@ -1,16 +1,11 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as api from '@/lib/api';
-import { RegistrySearch } from '../browse.tsx';
+import { renderWithProviders } from '@/render-with-providers';
+import { RegistrySearch } from '../registry-search.tsx';
 
 function renderSearch() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <RegistrySearch onInstalled={() => {}} />
-    </QueryClientProvider>,
-  );
+  return renderWithProviders(<RegistrySearch onInstalled={() => {}} />);
 }
 
 describe('RegistrySearch', () => {

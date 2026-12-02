@@ -4,16 +4,25 @@ import type { ServerCapabilities } from '@cubicecho/agent-mcp-pool';
 import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
 
 /**
+ * How the SDK client words its own refusal to send a method the server did not declare.
+ *
+ * @remarks
+ * The client throws a plain `Error` there, with no code, so the message is all there is to recognise it by.
+ */
+const CLIENT_CAPABILITY_REFUSAL = /does not support/i;
+
+/**
  * Tells whether a failure means the downstream lacks the capability entirely.
  *
  * @param err - The thrown value.
  * @returns True when it answered "method not found", or our client-side capability assertion refused to send.
  */
 function lacksCapability(err: unknown): boolean {
-  if (err instanceof McpError && err.code === ErrorCode.MethodNotFound) {
+  const isMethodNotFound = err instanceof McpError && err.code === ErrorCode.MethodNotFound;
+  if (isMethodNotFound) {
     return true;
   }
-  return err instanceof Error && /does not support/i.test(err.message);
+  return err instanceof Error && CLIENT_CAPABILITY_REFUSAL.test(err.message);
 }
 
 /**
@@ -36,6 +45,9 @@ export async function emptyOnMissing<T>(run: () => Promise<T>): Promise<T | null
     throw cause;
   }
 }
+
+/** The completion result answered for a downstream without the completions capability. */
+export const EMPTY_COMPLETION = { completion: { values: [], total: 0, hasMore: false } };
 
 /**
  * What an endpoint advertises when it cannot know what is behind it: everything this proxy is able to relay.
