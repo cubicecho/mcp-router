@@ -120,7 +120,7 @@ envelope `{ error, code, detail? }` (`ApiError`), with the status the code maps 
 
 The router's whole management API, over the same database the `ConfigStore` reads: `createApp`
 requires the Drizzle `db`, and index.ts passes the one it opened. Both sit behind the same
-`express.json` cap (`HTTP_DEFAULTS.bodyLimit`); `/admin/mcp` also behind the Origin guard and a guard that answers a
+`express.json` cap (`CONNECTION_DEFAULTS.bodyLimit`, 4 MB, over the kit's 1 MB); `/admin/mcp` also behind the Origin guard and a guard that answers a
 request with neither a session nor a key with 401. `/graphql` takes anonymous requests, for signing in, and
 permissions refuse every other field to them as UNAUTHENTICATED. GraphiQL is served at `/graphql` outside production.
 They serve one permissioned schema (`server/src/graphql/build-schema.ts`) through one context factory

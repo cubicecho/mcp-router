@@ -10,7 +10,7 @@ import { createApiKeyMiddleware, createCallerMiddleware, createOriginMiddleware 
 import { isMcpOpen, trustProxy } from '../config/env.ts';
 import type { ConfigStore } from '../config/store.ts';
 import { createContextFactory } from '../core/context.ts';
-import { HTTP_DEFAULTS } from '../core/defaults.ts';
+import { CONNECTION_DEFAULTS } from '../core/defaults.ts';
 import { SERVER_VERSION } from '../core/version.ts';
 import type { DB } from '../db/client.ts';
 import { discoveryEndpoints } from '../discovery/endpoints.ts';
@@ -100,7 +100,7 @@ export function createApp(deps: AppDeps): BuiltApp {
   app.disable('x-powered-by');
   // The sign-in throttle keys on req.ip, which is the real client only when this matches the proxy in front.
   app.set('trust proxy', trustProxy());
-  app.use(express.json({ limit: HTTP_DEFAULTS.bodyLimit }));
+  app.use(express.json({ limit: CONNECTION_DEFAULTS.bodyLimit }));
 
   // Origin check first, so a DNS-rebound browser request is rejected whatever credential it carries.
   const originGuard = createOriginMiddleware(() => store.getSettings().allowedOrigins);
