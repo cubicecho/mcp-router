@@ -5,8 +5,8 @@ import { createServerCard } from '@cubicecho/mcp-discovery';
 import { type ServerWatchHandlers, toMcpHost } from '@cubicecho/mcp-discovery/mdns';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createTestAuthHost, mintTestKey, signInTestOperator } from '../../auth/__tests__/test-auth.ts';
-import type { AuthHost } from '../../auth/auth-host.ts';
+import { createTestAuth, mintTestKey, signInTestOperator } from '../../auth/__tests__/test-auth.ts';
+import type { Auth } from '../../auth/better-auth.ts';
 import type { ConfigStore } from '../../config/store.ts';
 import { createTestDb, createTestStore, resetTestDb } from '../../db/__tests__/test-db.ts';
 import type { Database } from '../../db/client.ts';
@@ -23,7 +23,7 @@ describe('LAN discovery over /graphql', () => {
   let database: Database;
   let manager: GatewayManager;
   let token: string;
-  let authHost: AuthHost;
+  let auth: Auth;
   let app: BuiltApp['app'];
 
   beforeAll(async () => {
@@ -38,8 +38,8 @@ describe('LAN discovery over /graphql', () => {
     dataDir = await mkdtemp(path.join(tmpdir(), 'mcp-router-lan-'));
     await resetTestDb(database);
     store = await createTestStore(database, dataDir);
-    authHost = createTestAuthHost(database.db);
-    token = await mintTestKey(database.db, authHost);
+    auth = createTestAuth(database.db);
+    token = await mintTestKey(database.db, auth);
     manager = new GatewayManager(() => store.getSettings());
     let handlers: ServerWatchHandlers | undefined;
     const lanServers = createLanServers({
@@ -71,7 +71,7 @@ describe('LAN discovery over /graphql', () => {
     });
     ({ app } = createApp({
       db: database.db,
-      authHost,
+      auth,
       store,
       manager,
       lanServers,
@@ -148,7 +148,7 @@ describe('LAN discovery over /graphql', () => {
       'mutation { updateSetting(set: { lanAdvertise: true }, where: { id: { eq: 1 } }) { lanAdvertise lanDiscovery } }';
     const { errors } = (await request(app).post('/graphql').set('x-api-key', token).send({ query: edit })).body;
     expect(errors[0].extensions.code).toBe('FORBIDDEN');
-    const { token: session } = await signInTestOperator(database.db, authHost);
+    const { token: session } = await signInTestOperator(database.db, auth);
     const asOperator = await request(app)
       .post('/graphql')
       .set('Authorization', `Bearer ${session}`)

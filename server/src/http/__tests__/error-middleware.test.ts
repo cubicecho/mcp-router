@@ -2,7 +2,7 @@ import { ErrorCode } from '@mcp-router/shared';
 import express from 'express';
 import request from 'supertest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { conflict } from '../../core/errors.ts';
+import { httpConflict } from '../../core/errors.ts';
 import { errorMiddleware } from '../error-middleware.ts';
 
 function appThrowing(err: unknown) {
@@ -32,7 +32,7 @@ describe('errorMiddleware', () => {
   });
 
   it('sends the status, message, code and detail of an HttpError', async () => {
-    const res = await request(appThrowing(conflict('Server "a" already exists', 'pick another name')))
+    const res = await request(appThrowing(httpConflict('Server "a" already exists', 'pick another name')))
       .post('/')
       .send({});
 

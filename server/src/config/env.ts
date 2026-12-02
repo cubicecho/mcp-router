@@ -4,7 +4,7 @@
 import path from 'node:path';
 import { DATABASE_DEFAULTS, isPrivateHost } from '@cubicecho/server-kit/db';
 import type { SettingsFile } from '@mcp-router/shared';
-import { AUTH_DEFAULTS, type AuthSettings, HTTP_DEFAULTS } from '../core/defaults.ts';
+import { CONNECTION_DEFAULTS, OIDC_DEFAULTS, type OidcSettings, SECRET_DEFAULTS } from '../core/defaults.ts';
 
 /** The token `.env.example` used to ship with, which protects nothing once it is public. */
 const PLACEHOLDER_TOKEN = 'change-me';
@@ -160,10 +160,10 @@ export function setupCode(env: NodeJS.ProcessEnv = process.env): string {
  * wins.
  *
  * @param [env] - The process environment.
- * @returns `OPEN_SETUP` as a switch, or `AUTH_DEFAULTS.openSetup`.
+ * @returns `OPEN_SETUP` as a switch, or `SECRET_DEFAULTS.openSetup`.
  */
 export function openSetup(env: NodeJS.ProcessEnv = process.env): boolean {
-  return env.OPEN_SETUP === undefined ? AUTH_DEFAULTS.openSetup : envFlag(env.OPEN_SETUP);
+  return env.OPEN_SETUP === undefined ? SECRET_DEFAULTS.openSetup : envFlag(env.OPEN_SETUP);
 }
 
 /** Variables that did something before 4.0 and do nothing now, with what to do instead. */
@@ -265,8 +265,8 @@ export function describeWeakSecret(secret: string | undefined): string | undefin
   if (secret === DEV_SECRET || secret === PLACEHOLDER_SECRET) {
     return 'is a published default';
   }
-  if (secret.length < AUTH_DEFAULTS.minSecretLength) {
-    return `is shorter than ${AUTH_DEFAULTS.minSecretLength} characters`;
+  if (secret.length < SECRET_DEFAULTS.minSecretLength) {
+    return `is shorter than ${SECRET_DEFAULTS.minSecretLength} characters`;
   }
   return undefined;
 }
@@ -299,7 +299,7 @@ export interface OidcConfig {
   /** `@better-auth/sso` has no public clients. */
   clientSecret: string;
   /** How the secret is sent. The provider must expect the same. */
-  clientAuth: AuthSettings['oidcClientAuth'];
+  clientAuth: OidcSettings['clientAuth'];
   /** What the login page's button calls the provider. */
   name: string;
 }
@@ -325,8 +325,8 @@ export function oidcConfig(env: NodeJS.ProcessEnv = process.env): OidcConfig | n
     issuer,
     clientId,
     clientSecret,
-    clientAuth: clientAuth === 'client_secret_post' ? clientAuth : AUTH_DEFAULTS.oidcClientAuth,
-    name: env.OIDC_NAME?.trim() || AUTH_DEFAULTS.oidcName,
+    clientAuth: clientAuth === 'client_secret_post' ? clientAuth : OIDC_DEFAULTS.clientAuth,
+    name: env.OIDC_NAME?.trim() || OIDC_DEFAULTS.providerName,
   };
 }
 
@@ -337,7 +337,7 @@ export function oidcConfig(env: NodeJS.ProcessEnv = process.env): OidcConfig | n
  * @returns The timeout in ms.
  */
 export function keepAliveTimeoutMs(env: NodeJS.ProcessEnv = process.env): number {
-  return envMs(env.HTTP_KEEP_ALIVE_TIMEOUT_MS, HTTP_DEFAULTS.keepAliveTimeoutMs, 0);
+  return envMs(env.HTTP_KEEP_ALIVE_TIMEOUT_MS, CONNECTION_DEFAULTS.keepAliveTimeoutMs, 0);
 }
 
 /**
@@ -347,7 +347,7 @@ export function keepAliveTimeoutMs(env: NodeJS.ProcessEnv = process.env): number
  * @returns The timeout in ms.
  */
 export function outboundKeepAliveTimeoutMs(env: NodeJS.ProcessEnv = process.env): number {
-  return envMs(env.HTTP_OUTBOUND_KEEP_ALIVE_TIMEOUT_MS, HTTP_DEFAULTS.outboundKeepAliveTimeoutMs, 1);
+  return envMs(env.HTTP_OUTBOUND_KEEP_ALIVE_TIMEOUT_MS, CONNECTION_DEFAULTS.outboundKeepAliveTimeoutMs, 1);
 }
 
 /**

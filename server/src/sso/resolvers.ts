@@ -121,7 +121,7 @@ interface UnpairArgs {
  */
 async function ssoSetup(ctx: Context) {
   const { canPair, providers } = await ctx.auth.api.listOidcProviders({ headers: ctx.headers });
-  const baseUrl = ctx.authHost.baseUrl();
+  const baseUrl = ctx.auth.options.baseURL;
   return {
     providers: providers.map(({ providerId, name, source, issuer }) => ({
       providerId,

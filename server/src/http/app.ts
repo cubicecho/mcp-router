@@ -2,15 +2,15 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { discoveryMiddleware } from '@cubicecho/mcp-discovery';
 import { createRateLimiter, type RateLimiter } from '@cubicecho/server-kit/auth';
-import { checkHealth, mountAuthRedirects } from '@cubicecho/server-kit/http';
+import { checkHealth, createStaticHandler, mountAuthRedirects } from '@cubicecho/server-kit/http';
 import { HttpStatus } from '@mcp-router/shared';
 import express, { type Express } from 'express';
-import type { AuthHost } from '../auth/auth-host.ts';
+import type { Auth } from '../auth/better-auth.ts';
 import { createApiKeyMiddleware, createCallerMiddleware, createOriginMiddleware } from '../auth/middleware.ts';
 import { isMcpOpen, trustProxy } from '../config/env.ts';
 import type { ConfigStore } from '../config/store.ts';
 import { createContextFactory } from '../core/context.ts';
-import { HTTP_DEFAULTS } from '../core/defaults.ts';
+import { CONNECTION_DEFAULTS } from '../core/defaults.ts';
 import { SERVER_VERSION } from '../core/version.ts';
 import type { DB } from '../db/client.ts';
 import { discoveryEndpoints } from '../discovery/endpoints.ts';
@@ -40,8 +40,8 @@ export interface AppDeps {
   lanServers?: LanServers;
   /** The router's tables, the ones `store` reads: /graphql and /admin/mcp query and write them directly. */
   db: DB;
-  /** Where the current better-auth instance is: sessions, API keys and the OIDC sign-in. */
-  authHost: AuthHost;
+  /** The better-auth instance: sessions, API keys and the OIDC sign-in. */
+  auth: Auth;
   /**
    * Sign-in throttle.
    * @defaultValue `createRateLimiter()`
@@ -64,7 +64,7 @@ export interface BuiltApp {
 /** The path the router's own management schema is served at as MCP tools. Beside /mcp, which proxies servers. */
 export const ADMIN_MCP_PATH = '/admin/mcp';
 
-/** The paths the backend answers under, which the SPA fallback never serves the UI's page for. */
+/** The paths the backend answers under, which the UI's page never answers for. */
 const BACKEND_PATH_PREFIXES: readonly string[] = Object.freeze([
   GRAPHQL_PATH,
   ADMIN_MCP_PATH,
@@ -87,12 +87,12 @@ function isUnder(requestPath: string, prefix: string): boolean {
 /**
  * Build the Express app (separate from listen() so tests can drive it with supertest).
  *
- * @param deps - The store, the gateway and the auth host, plus the test overrides.
+ * @param deps - The store, the gateway and the auth instance, plus the test overrides.
  * @returns The app: /healthz, the discovery documents, /oauth, the OIDC sign-in's two legs, /mcp, /graphql,
  * /admin/mcp, and the built web UI when its directory exists. Beside it, what ends its MCP sessions.
  */
 export function createApp(deps: AppDeps): BuiltApp {
-  const { store, manager, authHost } = deps;
+  const { store, manager, auth } = deps;
   const limiter = deps.limiter ?? createRateLimiter();
   const registryClient = deps.registryClient ?? new RegistryClient();
   const oauth = deps.oauth ?? new OAuthService(store, { onChange: (name) => manager.resetServer(name) });
@@ -100,7 +100,7 @@ export function createApp(deps: AppDeps): BuiltApp {
   app.disable('x-powered-by');
   // The sign-in throttle keys on req.ip, which is the real client only when this matches the proxy in front.
   app.set('trust proxy', trustProxy());
-  app.use(express.json({ limit: HTTP_DEFAULTS.bodyLimit }));
+  app.use(express.json({ limit: CONNECTION_DEFAULTS.bodyLimit }));
 
   // Origin check first, so a DNS-rebound browser request is rejected whatever credential it carries.
   const originGuard = createOriginMiddleware(() => store.getSettings().allowedOrigins);
@@ -122,18 +122,7 @@ export function createApp(deps: AppDeps): BuiltApp {
 
   // The two legs of the operator's OIDC sign-in a browser is redirected through. Mounted always: a provider can be
   // paired while the router runs.
-  // Getters, read on each request, so a test's host can hand them another instance.
-  mountAuthRedirects(app, {
-    get auth() {
-      return authHost.current();
-    },
-    get serverUrl() {
-      return authHost.baseUrl();
-    },
-    get appUrl() {
-      return authHost.baseUrl();
-    },
-  });
+  mountAuthRedirects(app, { auth, serverUrl: auth.options.baseURL, appUrl: auth.options.baseURL });
 
   const lanServers = deps.lanServers ?? idleLanServers();
   const sessions = new SessionRegistry(() => store.getSettings());
@@ -141,7 +130,7 @@ export function createApp(deps: AppDeps): BuiltApp {
   app.use(
     '/mcp',
     originGuard,
-    createApiKeyMiddleware(authHost, { isOpen: () => isMcpOpen(store.getSettings()) }),
+    createApiKeyMiddleware(auth, { isOpen: () => isMcpOpen(store.getSettings()) }),
     createMcpRouter({ store, manager, sessions }),
   );
 
@@ -154,26 +143,26 @@ export function createApp(deps: AppDeps): BuiltApp {
     ...contextDeps,
     db: deps.db,
     startedAt: Date.now(),
-    authHost,
+    auth,
     limiter,
   });
   const yoga = createGraphQLHandler(schema, contextFor);
   app.all(GRAPHQL_PATH, (req, res) => yoga(req, res));
   const adminMcp = createAdminMcpHandler(schema, contextFor);
-  app.all(ADMIN_MCP_PATH, originGuard, createCallerMiddleware(authHost), adminMcp);
+  app.all(ADMIN_MCP_PATH, originGuard, createCallerMiddleware(auth), adminMcp);
 
-  // Production: serve the built web UI, with an SPA fallback for every GET the backend does not answer.
+  // Production: serve the built web UI, whose page answers every GET the backend does not, except under a backend
+  // path, where a miss stays a miss.
   const appDist = deps.appDistDir ?? path.resolve(import.meta.dirname, '../../../app/dist');
   if (existsSync(appDist)) {
-    app.use(express.static(appDist));
+    const serveApp = createStaticHandler(appDist);
     app.use((req, res, next) => {
       const isBackendPath = BACKEND_PATH_PREFIXES.some((prefix) => isUnder(req.path, prefix));
-      if (req.method === 'GET' && isBackendPath === false) {
-        // From `root`, so a dot-folder above the build (a checkout under .claude/, say) is not refused as a dotfile.
-        res.sendFile('index.html', { root: appDist });
+      if (isBackendPath) {
+        next();
         return;
       }
-      next();
+      serveApp(req, res);
     });
   }
 

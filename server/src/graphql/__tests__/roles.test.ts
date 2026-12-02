@@ -5,8 +5,8 @@ import { ErrorCode } from '@mcp-router/shared';
 import type { Express } from 'express';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createTestAuthHost, TEST_ROUTER_URL } from '../../auth/__tests__/test-auth.ts';
-import type { AuthHost } from '../../auth/auth-host.ts';
+import { createTestAuth, TEST_ROUTER_URL } from '../../auth/__tests__/test-auth.ts';
+import type { Auth } from '../../auth/better-auth.ts';
 import { createTestDb, createTestStore, resetTestDb } from '../../db/__tests__/test-db.ts';
 import type { Database } from '../../db/client.ts';
 import { GatewayManager } from '../../gateway/manager.ts';
@@ -47,7 +47,7 @@ describe('roles', () => {
   let database: Database;
   let dataDir: string;
   let manager: GatewayManager;
-  let authHost: AuthHost;
+  let auth: Auth;
   let app: Express;
   let unfollow: () => void;
   let admin: string;
@@ -60,7 +60,7 @@ describe('roles', () => {
 
   /** Signs a person in, as a provider would have. The first is the admin. */
   const signIn = async (email: string) => {
-    const { internalAdapter } = await authHost.current().$context;
+    const { internalAdapter } = await auth.$context;
     const made = await internalAdapter.createUser({ email, name: email, emailVerified: true }, { method: 'test' });
     const { token } = await internalAdapter.createSession(made.id);
     return token;
@@ -90,10 +90,10 @@ describe('roles', () => {
     const store = await createTestStore(database, dataDir);
     manager = new GatewayManager(() => store.getSettings());
     unfollow = reconcileOnChange({ store, manager });
-    authHost = createTestAuthHost(database.db, TEST_ROUTER_URL);
+    auth = createTestAuth(database.db, TEST_ROUTER_URL);
     ({ app } = createApp({
       db: database.db,
-      authHost,
+      auth,
       store,
       manager,
       appDistDir: path.join(dataDir, 'no-such-dist'),

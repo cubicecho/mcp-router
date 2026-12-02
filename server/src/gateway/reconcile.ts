@@ -1,5 +1,5 @@
+import { errorMessage } from '@cubicecho/server-kit/graphql';
 import type { ConfigState, ConfigStore } from '../config/store.ts';
-import { errorMessage } from '../core/errors.ts';
 import type { GatewayManager } from './manager.ts';
 
 /** What a reconcile reads the desired state from, and the gateway it reconciles. */

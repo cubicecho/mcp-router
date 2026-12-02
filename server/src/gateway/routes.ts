@@ -1,7 +1,7 @@
 import type { Request, Response } from 'express';
 import { Router } from 'express';
 import type { ConfigStore } from '../config/store.ts';
-import { notFound, sendError } from '../core/errors.ts';
+import { httpNotFound, sendError } from '../core/errors.ts';
 import { createAggregateServer } from './aggregate-proxy.ts';
 import { createProxyServer } from './direct-proxy.ts';
 import {
@@ -93,7 +93,7 @@ export function createMcpRouter(deps: McpRouterDeps): Router {
     const slug = req.params.slug;
     const workspace = store.getWorkspace(slug);
     if (!workspace || workspace.enabled === false) {
-      sendError(res, notFound(`Unknown workspace "${slug}"`));
+      sendError(res, httpNotFound(`Unknown workspace "${slug}"`));
       return;
     }
     // Read on every call: a session outlives config edits, and a workspace
@@ -112,7 +112,7 @@ export function createMcpRouter(deps: McpRouterDeps): Router {
     const name = req.params.name;
     const config = store.getServer(name);
     if (!config || config.enabled === false) {
-      sendError(res, notFound(`Unknown server "${name}"`));
+      sendError(res, httpNotFound(`Unknown server "${name}"`));
       return;
     }
     await start(

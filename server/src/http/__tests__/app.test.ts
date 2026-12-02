@@ -14,10 +14,10 @@ import {
 } from '@modelcontextprotocol/sdk/types.js';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createTestAuthHost, mintTestKey } from '../../auth/__tests__/test-auth.ts';
-import type { AuthHost } from '../../auth/auth-host.ts';
+import { createTestAuth, mintTestKey } from '../../auth/__tests__/test-auth.ts';
+import type { Auth } from '../../auth/better-auth.ts';
 import type { ConfigStore } from '../../config/store.ts';
-import { upstreamFailed } from '../../core/errors.ts';
+import { httpUpstreamFailed } from '../../core/errors.ts';
 import { SERVER_VERSION } from '../../core/version.ts';
 import { createTestDb, createTestStore, resetTestDb } from '../../db/__tests__/test-db.ts';
 import type { Database } from '../../db/client.ts';
@@ -44,7 +44,7 @@ describe('the management API over /graphql', () => {
   let database: Database;
   let manager: GatewayManager;
   let token: string;
-  let authHost: AuthHost;
+  let auth: Auth;
   let app: BuiltApp['app'];
 
   beforeAll(async () => {
@@ -59,13 +59,13 @@ describe('the management API over /graphql', () => {
     dataDir = await mkdtemp(path.join(tmpdir(), 'mcp-router-app-'));
     await resetTestDb(database);
     store = await createTestStore(database, dataDir);
-    authHost = createTestAuthHost(database.db);
-    token = await mintTestKey(database.db, authHost);
+    auth = createTestAuth(database.db);
+    token = await mintTestKey(database.db, auth);
     manager = new GatewayManager(() => store.getSettings());
     await manager.reconcile(store.getServers());
     ({ app } = createApp({
       db: database.db,
-      authHost,
+      auth,
       store,
       manager,
       appDistDir: path.join(dataDir, 'no-such-dist'),
@@ -225,7 +225,7 @@ describe('the management API over /graphql', () => {
 
     // A server that would not connect answers with the manager's own code.
     vi.spyOn(manager, 'withClient').mockRejectedValueOnce(
-      upstreamFailed('Failed to connect to server "hosted"', 'stderr tail'),
+      httpUpstreamFailed('Failed to connect to server "hosted"', 'stderr tail'),
     );
     const refused = await gql('mutation { callServerTool(name: "hosted", tool: "echo") { isError } }');
     expect(refused.errors[0].extensions.code).toBe(ErrorCode.UpstreamFailed);
@@ -334,8 +334,8 @@ describe('the built web UI', () => {
     await writeFile(path.join(appDist, 'index.html'), '<!doctype html><title>MCP Router</title>');
     const store = await createTestStore(database, dataDir);
     manager = new GatewayManager(() => store.getSettings());
-    const authHost = createTestAuthHost(database.db);
-    ({ app } = createApp({ db: database.db, authHost, store, manager, appDistDir: appDist }));
+    const auth = createTestAuth(database.db);
+    ({ app } = createApp({ db: database.db, auth, store, manager, appDistDir: appDist }));
   });
 
   afterAll(async () => {
@@ -363,7 +363,7 @@ describe('MCP session lifecycle', () => {
   let database: Database;
   let manager: GatewayManager;
   let token: string;
-  let authHost: AuthHost;
+  let auth: Auth;
   let app: BuiltApp['app'];
   let closeSessions: BuiltApp['closeSessions'];
 
@@ -379,13 +379,13 @@ describe('MCP session lifecycle', () => {
     dataDir = await mkdtemp(path.join(tmpdir(), 'mcp-router-session-'));
     await resetTestDb(database);
     store = await createTestStore(database, dataDir);
-    authHost = createTestAuthHost(database.db);
-    token = await mintTestKey(database.db, authHost);
+    auth = createTestAuth(database.db);
+    token = await mintTestKey(database.db, auth);
     manager = new GatewayManager(() => store.getSettings());
     await manager.reconcile(store.getServers());
     ({ app, closeSessions } = createApp({
       db: database.db,
-      authHost,
+      auth,
       store,
       manager,
       appDistDir: path.join(dataDir, 'no-such-dist'),
