@@ -28,6 +28,22 @@ interface PgErrorFields {
 }
 
 /**
+ * Reads the error one wrapper holds.
+ *
+ * @param wrapper - Drizzle's error, which holds the driver's on `cause`, or GraphQL's, which holds it on `originalError`.
+ * @returns The error inside, or null when it wraps none.
+ */
+function wrappedError(wrapper: object): unknown {
+  if ('cause' in wrapper) {
+    return wrapper.cause;
+  }
+  if ('originalError' in wrapper) {
+    return wrapper.originalError;
+  }
+  return null;
+}
+
+/**
  * Finds the Postgres error under whatever wrapped it.
  *
  * @param error - What a query threw. Drizzle puts the driver's error on `cause`, and GraphQL on `originalError`.
@@ -39,7 +55,7 @@ function pgErrorOf(error: unknown): PgErrorFields | null {
     if ('constraint_name' in current || 'constraint' in current) {
       return current;
     }
-    current = 'cause' in current ? current.cause : 'originalError' in current ? current.originalError : null;
+    current = wrappedError(current);
   }
   return null;
 }

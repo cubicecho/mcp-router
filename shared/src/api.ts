@@ -5,7 +5,9 @@ import {
   serverNameSchema,
   serverSourceSchema,
   serverTransportSchema,
+  stringMapSchema,
 } from './config.ts';
+import { API_KEY_DEFAULTS } from './defaults.ts';
 import { ErrorCode } from './wire.ts';
 
 /**
@@ -45,7 +47,7 @@ export type ServerOAuthStatus = z.infer<typeof serverOAuthStatusSchema>;
 /** A server as the gateway reports it: its stored config plus its runtime state. */
 const serverStatusSchema = z.object({
   /** The stored config, without `oauth`: tokens never leave the router. See `oauth` below. */
-  config: serverConfigSchema,
+  config: serverConfigSchema.omit({ oauth: true }),
   /** A remote server's sign-in; absent for a stdio server. */
   oauth: serverOAuthStatusSchema.optional(),
   state: z.enum(ServerRuntimeState),
@@ -79,9 +81,12 @@ export const oauthStartRequestSchema = z.object({
   origin: z.url(),
 });
 
+/** What a remote server's sign-in window goes by: its window name, and the type of the message it posts back. */
+export const OAUTH_SIGN_IN = 'mcp-router-oauth' as const;
+
 /** The message the sign-in window posts to the window that opened it, then closes. */
 export const oauthResultMessageSchema = z.object({
-  type: z.literal('mcp-router-oauth'),
+  type: z.literal(OAUTH_SIGN_IN),
   server: z.string(),
   ok: z.boolean(),
   error: z.string().optional(),
@@ -99,7 +104,7 @@ export const installRequestSchema = z.object({
   packageSelector: z.string().optional(),
   /** For source.type === 'remote': the URL to proxy to. */
   transport: serverTransportSchema.optional(),
-  env: z.record(z.string(), z.string()).default({}),
+  env: stringMapSchema.default({}),
   enabled: z.boolean().default(true),
   /** For a remote server whose login only accepts a client registered with it in advance. */
   oauthClient: oauthClientRequestSchema.optional(),
@@ -114,7 +119,7 @@ export const updateServerRequestSchema = z.object({
   displayName: z.string().optional(),
   description: z.string().optional(),
   enabled: z.boolean().optional(),
-  env: z.record(z.string(), z.string()).optional(),
+  env: stringMapSchema.optional(),
   idleTimeoutMs: z.number().int().positive().nullable().optional(),
   transport: serverTransportSchema.optional(),
   /** Sets, or with `null` removes, the pre-registered OAuth client. Changing it signs the server out. */
@@ -179,7 +184,7 @@ export type ResourceReadRequest = z.infer<typeof resourceReadRequestSchema>;
 /** One prompt get the UI makes. MCP prompt argument values are strings. */
 export const promptGetRequestSchema = z.object({
   name: z.string().min(1),
-  arguments: z.record(z.string(), z.string()).default({}),
+  arguments: stringMapSchema.default({}),
 });
 /** One prompt get the UI makes. */
 export type PromptGetRequest = z.infer<typeof promptGetRequestSchema>;
@@ -274,17 +279,12 @@ export const apiErrorSchema = z.object({
 /** The JSON error envelope of a refused HTTP request. */
 export type ApiError = z.infer<typeof apiErrorSchema>;
 
-/** The longest name an API key may have. The server's api-key plugin is held to the same. */
-export const API_KEY_NAME_MAX_LENGTH = 64;
-/** The longest lifetime an API key may be given, in days. A key may also never expire. */
-export const API_KEY_MAX_EXPIRES_IN_DAYS = 365;
-
 /** What `createApiKey` takes. */
 export const createApiKeyRequestSchema = z.object({
   /** What the operator calls it: the agent or client that will hold it. */
-  name: z.string().trim().min(1, 'Name the key.').max(API_KEY_NAME_MAX_LENGTH),
+  name: z.string().trim().min(1, 'Name the key.').max(API_KEY_DEFAULTS.nameMaxChars),
   /** Days until it stops working; null or absent for never. */
-  expiresInDays: z.number().int().min(1).max(API_KEY_MAX_EXPIRES_IN_DAYS).nullable().default(null),
+  expiresInDays: z.number().int().min(1).max(API_KEY_DEFAULTS.maxExpiresInDays).nullable().default(null),
   /** Whether it may manage servers, workspaces and registries. Only an admin may ask for it. */
   canManage: z.boolean().default(false),
 });

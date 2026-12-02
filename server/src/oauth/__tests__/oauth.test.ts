@@ -4,7 +4,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { ErrorCode } from '@mcp-router/shared';
+import { ErrorCode, HttpStatus, MS_PER_MINUTE } from '@mcp-router/shared';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import request from 'supertest';
@@ -12,6 +12,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { createTestAuth, mintTestKey } from '../../auth/__tests__/test-auth.ts';
 import type { Auth } from '../../auth/better-auth.ts';
 import type { ConfigStore } from '../../config/store.ts';
+import { OAUTH_DEFAULTS } from '../../core/defaults.ts';
 import { createTestDb, createTestStore, resetTestDb } from '../../db/__tests__/test-db.ts';
 import type { Database } from '../../db/client.ts';
 import { GatewayManager } from '../../gateway/manager.ts';
@@ -148,6 +149,8 @@ describe('remote OAuth sign-in', () => {
   let token: string;
   let auth: Auth;
   let app: BuiltApp['app'];
+  /** The service's clock, in ms since the epoch. A test moves it on. */
+  let clock: number;
 
   beforeAll(async () => {
     database = await createTestDb();
@@ -165,7 +168,8 @@ describe('remote OAuth sign-in', () => {
     auth = createTestAuth(database.db);
     token = await mintTestKey(database.db, auth);
     upstream = await startUpstream();
-    oauth = new OAuthService(store);
+    clock = Date.now();
+    oauth = new OAuthService(store, { now: () => clock });
     manager = new GatewayManager(() => store.getSettings(), oauth);
     oauth.setOnChange((name) => manager.resetServer(name));
     await manager.reconcile(store.getServers());
@@ -301,6 +305,17 @@ describe('remote OAuth sign-in', () => {
     expect((await request(app).get('/oauth/callback').query({ code, state: 'forged' })).status).toBe(400);
     expect((await request(app).get('/oauth/callback').query({ code, state })).status).toBe(200);
     expect((await request(app).get('/oauth/callback').query({ code, state })).status).toBe(400);
+  });
+
+  it('refuses a callback once the sign-in has outlived its time', async () => {
+    await addRemote();
+    const started = await startSignIn('ha', 'http://router.test');
+    const { code, state } = login(upstream, started.data.startServerOAuth.authorizationUrl);
+
+    clock += OAUTH_DEFAULTS.flowTtlMinutes * MS_PER_MINUTE + 1;
+
+    expect((await request(app).get('/oauth/callback').query({ code, state })).status).toBe(HttpStatus.BadRequest);
+    expect(store.getServer('ha')?.oauth?.tokens).toBeUndefined();
   });
 
   it('reports a login the user cancelled to the window that opened it', async () => {

@@ -2,8 +2,10 @@ import { randomBytes } from 'node:crypto';
 import { errorMessage } from '@cubicecho/server-kit/graphql';
 import {
   HttpStatus,
+  MS_PER_MINUTE,
   MS_PER_SECOND,
   type OAuthClientRequest,
+  ROUTER_NAME,
   type ServerConfig,
   type ServerOAuth,
   type ServerOAuthStatus,
@@ -23,6 +25,9 @@ import { OAUTH_DEFAULTS } from '../core/defaults.ts';
 import { httpBadInput, httpUpstreamFailed } from '../core/errors.ts';
 import { SERVER_VERSION } from '../core/version.ts';
 import { type OAuthBackend, type PendingFlow, StoredOAuthProvider } from './provider.ts';
+
+/** How long a started sign-in lasts, in ms. */
+const FLOW_TTL_MS = OAUTH_DEFAULTS.flowTtlMinutes * MS_PER_MINUTE;
 
 /** What the gateway asks about a remote server's sign-in. */
 export interface RemoteAuth {
@@ -47,6 +52,11 @@ export interface OAuthServiceOptions {
   onChange?: (serverName: string) => Promise<void>;
   /** What the sign-in's own requests (discovery, registration, token exchange) are made with. */
   fetch?: FetchLike;
+  /**
+   * The clock a started sign-in's age is read from, in ms since the epoch. Tests pass their own.
+   * @defaultValue `Date.now`
+   */
+  now?: () => number;
 }
 
 /**
@@ -114,6 +124,7 @@ export function dropSignInOnMove(previous: ServerConfig, next: ServerConfig): Se
 export class OAuthService implements OAuthBackend, RemoteAuth {
   private readonly store: ConfigStore;
   private readonly fetchFn: FetchLike;
+  private readonly now: () => number;
   private onChange: (serverName: string) => Promise<void>;
   private readonly pending = new Map<string, PendingFlow>();
   private readonly discoveryByServer = new Map<string, OAuthDiscoveryState>();
@@ -124,6 +135,7 @@ export class OAuthService implements OAuthBackend, RemoteAuth {
   constructor(store: ConfigStore, options: OAuthServiceOptions = {}) {
     this.store = store;
     this.fetchFn = options.fetch ?? fetch;
+    this.now = options.now ?? Date.now;
     this.onChange = options.onChange ?? (async () => {});
   }
 
@@ -217,7 +229,7 @@ export class OAuthService implements OAuthBackend, RemoteAuth {
       serverName,
       base: publicUrl() ?? uiOrigin,
       uiOrigin,
-      createdAt: Date.now(),
+      createdAt: this.now(),
     };
     this.pending.set(flow.state, flow);
     let result: Awaited<ReturnType<typeof auth>>;
@@ -343,12 +355,12 @@ export class OAuthService implements OAuthBackend, RemoteAuth {
    * The flow a callback names, removed so a `state` works once.
    *
    * @param state - From the callback.
-   * @returns The flow. Throws a 400 when there is none, or it is older than `OAUTH_DEFAULTS.flowTtlMs`.
+   * @returns The flow. Throws a 400 when there is none, or it is older than `OAUTH_DEFAULTS.flowTtlMinutes`.
    */
   private take(state: string): PendingFlow {
     const flow = this.pending.get(state);
     this.pending.delete(state);
-    if (!flow || Date.now() - flow.createdAt > OAUTH_DEFAULTS.flowTtlMs) {
+    if (!flow || this.now() - flow.createdAt > FLOW_TTL_MS) {
       throw httpBadInput('This sign-in has expired or was already used. Start it again from MCP Router.');
     }
     return flow;
@@ -356,7 +368,7 @@ export class OAuthService implements OAuthBackend, RemoteAuth {
 
   /** Drops the flows nobody finished. */
   private prune(): void {
-    const cutoff = Date.now() - OAUTH_DEFAULTS.flowTtlMs;
+    const cutoff = this.now() - FLOW_TTL_MS;
     for (const [state, flow] of this.pending) {
       if (flow.createdAt < cutoff) {
         this.pending.delete(state);
@@ -429,7 +441,7 @@ export class OAuthService implements OAuthBackend, RemoteAuth {
         params: {
           protocolVersion: LATEST_PROTOCOL_VERSION,
           capabilities: {},
-          clientInfo: { name: 'mcp-router', version: SERVER_VERSION },
+          clientInfo: { name: ROUTER_NAME, version: SERVER_VERSION },
         },
       }),
     });

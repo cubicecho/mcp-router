@@ -1,5 +1,5 @@
 import { type AdvertisedEndpoint, airIdentifier, createServerCard, type KeyValueInput } from '@cubicecho/mcp-discovery';
-import { type ServerConfig, SourceType, type WorkspaceConfig } from '@mcp-router/shared';
+import { ROUTER_TITLE, type ServerConfig, SourceType, type WorkspaceConfig } from '@mcp-router/shared';
 import type { ConfigStore } from '../config/store.ts';
 import { SERVER_VERSION } from '../core/version.ts';
 
@@ -110,7 +110,7 @@ export function discoveryEndpoints(store: ConfigStore): AdvertisedEndpoint[] {
   const aggregate: EndpointCard = {
     path: AGGREGATE_PATH,
     name: 'aggregate',
-    title: cardText(`MCP Router on ${instance}`),
+    title: cardText(`${ROUTER_TITLE} on ${instance}`),
     description: 'Every enabled server behind this mcp-router, with tools named <server>__<tool>.',
     meta: { [ROUTER_ROLE_META_KEY]: RouterRole.Aggregate },
   };

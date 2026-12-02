@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { NAME_DEFAULTS, SETTINGS_DEFAULTS } from './defaults.ts';
+import { NAME_DEFAULTS, ROUTER_DEFAULTS } from './defaults.ts';
+import { keyValueHintShape } from './registry.ts';
 
 /**
  * Schemas for the router's stored config: every settings, registry, server and workspace row is validated against
@@ -12,7 +13,7 @@ import { NAME_DEFAULTS, SETTINGS_DEFAULTS } from './defaults.ts';
 export const serverNameSchema = z
   .string()
   .min(1)
-  .max(NAME_DEFAULTS.serverNameMaxLength)
+  .max(NAME_DEFAULTS.idNameMaxChars)
   .regex(/^[a-z0-9][a-z0-9._-]*$/, 'lowercase alphanumerics, dots, dashes, underscores; must start alphanumeric');
 
 /** One registry the router can browse and install from. */
@@ -47,7 +48,7 @@ export const DEFAULT_REGISTRY: Registry = {
 export const instanceIdSchema = z
   .string()
   .min(1)
-  .max(NAME_DEFAULTS.serverNameMaxLength)
+  .max(NAME_DEFAULTS.idNameMaxChars)
   .regex(/^[a-z0-9][a-z0-9-]*$/, 'lowercase alphanumerics and dashes; must start alphanumeric');
 
 /**
@@ -57,7 +58,7 @@ export const instanceIdSchema = z
 export const settingsFileSchema = z
   .object({
     /** HTTP port. Env PORT wins over this. */
-    port: z.number().int().positive().default(SETTINGS_DEFAULTS.port),
+    port: z.number().int().positive().default(ROUTER_DEFAULTS.port),
     /** Bearer token for the management API and MCP endpoints. Env MCP_ROUTER_TOKEN wins.
      *  Generated on first run when auth is enabled and no token exists. */
     authToken: z.string().nullable().default(null),
@@ -70,16 +71,16 @@ export const settingsFileSchema = z
      *  are always allowed and native MCP clients send no Origin; add browser-based clients here. */
     allowedOrigins: z.array(z.string()).default([]),
     /** Default idle shutdown for stdio child processes (per-server override wins). */
-    idleTimeoutMs: z.number().int().positive().default(SETTINGS_DEFAULTS.idleTimeoutMs),
+    idleTimeoutMs: z.number().int().positive().default(ROUTER_DEFAULTS.idleTimeoutMs),
     /** Idle lifetime of an MCP streamable-HTTP session before the router reclaims it.
      *  Sessions normally end on a client DELETE; this bounds ones abandoned without one
      *  (a client that drops its stream and never returns), counted from its last request or
      *  from when its GET SSE stream closed; a session holding that stream open is never
      *  reclaimed. Reclaimed sessions 404 on the next request — which the MCP SDK's client does
      *  not recover from on its own, hence the exemption. */
-    sessionIdleTimeoutMs: z.number().int().positive().default(SETTINGS_DEFAULTS.sessionIdleTimeoutMs),
+    sessionIdleTimeoutMs: z.number().int().positive().default(ROUTER_DEFAULTS.sessionIdleTimeoutMs),
     /** Hard cap on concurrent live MCP sessions; the least-recently-active are evicted past it. */
-    maxSessions: z.number().int().positive().default(SETTINGS_DEFAULTS.maxSessions),
+    maxSessions: z.number().int().positive().default(ROUTER_DEFAULTS.maxSessions),
     /** How long a downstream connect — spawn plus the MCP initialize handshake — may take before
      *  the router gives up and reports the server as failed. Bounds a child that starts and then
      *  never speaks; the MCP SDK's own 60s applies to the initialize *request*, which such a child
@@ -87,12 +88,12 @@ export const settingsFileSchema = z
      *  resolve and download the package before it says anything. Like `idleTimeoutMs` it is
      *  re-read on every reconcile, and applies at the next connect — an edited timeout is no
      *  reason to bounce a running child. */
-    connectTimeoutMs: z.number().int().positive().default(SETTINGS_DEFAULTS.connectTimeoutMs),
+    connectTimeoutMs: z.number().int().positive().default(ROUTER_DEFAULTS.connectTimeoutMs),
     /** How long one proxied `tools/call` may run before the router gives up on it (per-server override wins).
      *  Without it every call gets the MCP SDK's own 60s, so a tool that takes longer fails through the router
      *  and succeeds when called directly. Long by default because the router is not the one waiting: the
      *  client's own timeout and its cancellation both reach the downstream now. Read at call time. */
-    callTimeoutMs: z.number().int().positive().default(SETTINGS_DEFAULTS.callTimeoutMs),
+    callTimeoutMs: z.number().int().positive().default(ROUTER_DEFAULTS.callTimeoutMs),
     /** This router's name on the network, in its Server Cards and mDNS announcement. Written on first run from the
      *  hostname and then kept, so renaming the machine does not change the router's identity. */
     instanceId: instanceIdSchema.optional(),
@@ -131,6 +132,12 @@ export const TRANSPORT_STDIO = 'stdio' as const;
 /** A server reached over streamable HTTP. */
 export const TRANSPORT_STREAMABLE_HTTP = 'streamable-http' as const;
 
+/** Names to string values: env vars, headers, prompt arguments. */
+export const stringMapSchema = z.record(z.string(), z.string());
+
+/** A package installed from a package index, at a version or the latest. */
+const packageShape = { package: z.string(), version: z.string().optional() };
+
 /** Where a server came from, discriminated on `type`. */
 export const serverSourceSchema = z.discriminatedUnion('type', [
   /** Installed from a configured registry. */
@@ -143,17 +150,9 @@ export const serverSourceSchema = z.discriminatedUnion('type', [
     version: z.string().optional(),
   }),
   /** Installed directly from npm, no registry involved. */
-  z.object({
-    type: z.literal(SourceType.Npm),
-    package: z.string(),
-    version: z.string().optional(),
-  }),
+  z.object({ type: z.literal(SourceType.Npm), ...packageShape }),
   /** A PyPI package run via `uvx`, no registry involved. */
-  z.object({
-    type: z.literal(SourceType.Pypi),
-    package: z.string(),
-    version: z.string().optional(),
-  }),
+  z.object({ type: z.literal(SourceType.Pypi), ...packageShape }),
   /** A remote streamable-http/sse server we merely proxy to. Nothing installed. */
   z.object({
     type: z.literal(SourceType.Remote),
@@ -172,18 +171,14 @@ export const serverTransportSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal(TRANSPORT_STREAMABLE_HTTP),
     url: z.url(),
-    headers: z.record(z.string(), z.string()).default({}),
+    headers: stringMapSchema.default({}),
   }),
 ]);
 
 /** UI metadata for one env var, sourced from the registry's environmentVariables. */
 export const envVarMetaSchema = z
   .object({
-    description: z.string().optional(),
-    isRequired: z.boolean().optional(),
-    isSecret: z.boolean().optional(),
-    default: z.string().optional(),
-    placeholder: z.string().optional(),
+    ...keyValueHintShape,
     choices: z.array(z.string()).optional(),
   })
   .loose();
@@ -242,7 +237,7 @@ export const serverConfigSchema = z
     transport: serverTransportSchema,
     /** Env vars passed to the child process (stdio) or sent as headers is NOT done here —
      *  headers for remote servers live on the transport. Values are plaintext. */
-    env: z.record(z.string(), z.string()).default({}),
+    env: stringMapSchema.default({}),
     /** Describes known env vars for UI rendering; keys are env var names. */
     envMeta: z.record(z.string(), envVarMetaSchema).default({}),
     /** Override the global stdio idle shutdown. */
@@ -278,11 +273,11 @@ export const workspaceMemberSchema = z
     /** Include this server in the workspace aggregate. Absent members are not in the workspace. */
     enabled: z.boolean().default(true),
     /** Env vars merged over the base server's env (stdio children). */
-    env: z.record(z.string(), z.string()).optional(),
+    env: stringMapSchema.optional(),
     /** Replaces the base server's stdio args entirely when set. */
     args: z.array(z.string()).optional(),
     /** Headers merged over the base server's headers (remote streamable-http). */
-    headers: z.record(z.string(), z.string()).optional(),
+    headers: stringMapSchema.optional(),
     /** Replaces the base server's streamable-http URL entirely when set (remote members) —
      *  e.g. to scope a shared upstream to a workspace-specific path. */
     url: z.url().optional(),
@@ -293,7 +288,7 @@ export const workspaceMemberSchema = z
 export const workspaceConfigSchema = z
   .object({
     /** Human-facing display name. */
-    name: z.string().min(1).max(NAME_DEFAULTS.workspaceNameMaxLength),
+    name: z.string().min(1).max(NAME_DEFAULTS.workspaceNameMaxChars),
     /** URL slug — the route segment at /mcp/w/<slug>. */
     slug: serverNameSchema,
     /** Disable to 404 the workspace's endpoint without deleting it. */
@@ -332,7 +327,7 @@ function toNameChars(text: string): string {
 export function slugify(name: string): string {
   return toNameChars(name)
     .replace(/[-.]+$/, '') // no trailing dash/dot
-    .slice(0, NAME_DEFAULTS.serverNameMaxLength);
+    .slice(0, NAME_DEFAULTS.idNameMaxChars);
 }
 
 /**
@@ -344,5 +339,5 @@ export function slugify(name: string): string {
  */
 export function suggestServerName(raw: string): string {
   const lastSegment = raw.split('/').pop() ?? raw;
-  return toNameChars(lastSegment).slice(0, NAME_DEFAULTS.serverNameMaxLength);
+  return toNameChars(lastSegment).slice(0, NAME_DEFAULTS.idNameMaxChars);
 }

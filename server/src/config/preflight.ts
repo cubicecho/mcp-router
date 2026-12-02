@@ -1,6 +1,6 @@
 // The first import of index.ts: refuses a misconfigured router before anything opens, with a sentence and no stack.
 import { errorMessage } from '@cubicecho/server-kit/graphql';
-import { SETTINGS_DEFAULTS } from '@mcp-router/shared';
+import { ROUTER_DEFAULTS } from '@mcp-router/shared';
 import { databaseUrl, listenPort, publicUrl, refuseBadAuthConfig } from './env.ts';
 
 /**
@@ -31,4 +31,4 @@ preflight(databaseUrl);
 preflight(refuseBadAuthConfig);
 preflight(publicUrl);
 // Only PORT is read here: the stored port it falls back to is checked when it is saved.
-preflight(() => listenPort(SETTINGS_DEFAULTS.port));
+preflight(() => listenPort(ROUTER_DEFAULTS.port));

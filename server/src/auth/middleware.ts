@@ -1,6 +1,7 @@
 import { errorMessage } from '@cubicecho/server-kit/graphql';
 import { toHeaders } from '@cubicecho/server-kit/http';
 import type { RequestHandler } from 'express';
+import { isLoopbackHost } from '../config/env.ts';
 import type { Identity } from '../core/context.ts';
 import { httpBadInput, httpForbidden, httpUnauthenticated, sendError } from '../core/errors.ts';
 import type { Auth } from './better-auth.ts';
@@ -17,8 +18,7 @@ const NEEDS_KEY = 'Send an API key as Authorization: Bearer <key>, or x-api-key.
  */
 export function isLoopbackOrigin(origin: string): boolean {
   try {
-    const { hostname } = new URL(origin);
-    return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]' || hostname === '::1';
+    return isLoopbackHost(new URL(origin).hostname);
   } catch {
     return false;
   }

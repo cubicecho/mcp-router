@@ -1,4 +1,4 @@
-import type { ServerOAuth } from '@mcp-router/shared';
+import { ROUTER_TITLE, type ServerOAuth } from '@mcp-router/shared';
 import type { OAuthClientProvider, OAuthDiscoveryState } from '@modelcontextprotocol/sdk/client/auth.js';
 import { isHttpsUrl } from '@modelcontextprotocol/sdk/client/auth.js';
 import {
@@ -8,7 +8,11 @@ import {
   type OAuthTokens,
   OAuthTokensSchema,
 } from '@modelcontextprotocol/sdk/shared/auth.js';
-import { OAUTH_DEFAULTS } from '../core/defaults.ts';
+
+/** Where the login sends the browser back to, under the router's address. */
+export const OAUTH_CALLBACK_PATH = '/oauth/callback';
+/** Where the router's client metadata document is served, under its address. Doubles as its client id. */
+export const CLIENT_METADATA_PATH = '/oauth/client-metadata.json';
 
 /** A sign-in started from the UI and waiting for the login to send the browser back. */
 export interface PendingFlow {
@@ -19,7 +23,7 @@ export interface PendingFlow {
   base: string;
   /** The UI's origin; the sign-in window posts its result there. */
   uiOrigin: string;
-  /** `Date.now()` at start; the flow expires `OAUTH_DEFAULTS.flowTtlMs` after it. */
+  /** `Date.now()` at start; the flow expires `OAUTH_DEFAULTS.flowTtlMinutes` after it. */
   createdAt: number;
   /** The PKCE verifier, set when the SDK builds the authorization URL. */
   verifier?: string;
@@ -55,7 +59,7 @@ export class NeedsSignInError extends Error {
  * @returns `<base>/oauth/callback`.
  */
 export function callbackUrl(base: string): string {
-  return new URL(OAUTH_DEFAULTS.callbackPath, base).toString();
+  return new URL(OAUTH_CALLBACK_PATH, base).toString();
 }
 
 /**
@@ -65,7 +69,7 @@ export function callbackUrl(base: string): string {
  * @returns `<base>/oauth/client-metadata.json`.
  */
 export function clientMetadataUrl(base: string): string {
-  return new URL(OAUTH_DEFAULTS.clientMetadataPath, base).toString();
+  return new URL(CLIENT_METADATA_PATH, base).toString();
 }
 
 /**
@@ -81,7 +85,7 @@ export function routerClientMetadata(
   options: { scope?: string; confidential?: boolean } = {},
 ): OAuthClientMetadata {
   return {
-    client_name: OAUTH_DEFAULTS.clientName,
+    client_name: ROUTER_TITLE,
     redirect_uris: [redirectUri],
     grant_types: ['authorization_code', 'refresh_token'],
     response_types: ['code'],

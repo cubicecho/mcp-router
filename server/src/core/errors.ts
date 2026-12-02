@@ -86,8 +86,8 @@ export const httpUpstreamTimeout = factoryFor(ErrorCode.UpstreamTimeout);
  * @returns An HttpError whose code is the one sent with `status`; a status no code is sent with is a 500.
  */
 export function errorForStatus(status: number, message: string, detail?: string, options?: ErrorOptions): HttpError {
-  const entry = Object.entries(STATUS_BY_CODE).find(([, candidate]) => candidate === status);
-  return new HttpError((entry?.[0] as ErrorCode | undefined) ?? ErrorCode.Internal, message, detail, options);
+  const code = Object.values(ErrorCode).find((candidate) => STATUS_BY_CODE[candidate] === status) ?? ErrorCode.Internal;
+  return new HttpError(code, message, detail, options);
 }
 
 /**

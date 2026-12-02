@@ -6,10 +6,13 @@ import { errorMessage } from '@cubicecho/server-kit/graphql';
 import {
   type EnvVarMeta,
   type InstallRequest,
+  MS_PER_SECOND,
   type Registry,
   type RegistryArgument,
+  RegistryArgumentType,
   type RegistryKeyValueInput,
   type RegistryPackage,
+  RegistryPackageType,
   type RegistryRemote,
   type RegistryServerEntry,
   type ServerConfig,
@@ -136,7 +139,7 @@ export function fixedArgsFrom(args: RegistryArgument[] | undefined): string[] {
   const result: string[] = [];
   for (const arg of args ?? []) {
     const value = arg.value ?? arg.default;
-    if (arg.type === 'named') {
+    if (arg.type === RegistryArgumentType.Named) {
       if (arg.name) {
         result.push(arg.name);
         if (value) {
@@ -214,7 +217,8 @@ export function selectFromEntry(
     return { package: pkg };
   }
   const supportedPackage =
-    packages.find((p) => p.registryType === 'npm') ?? packages.find((p) => p.registryType === 'pypi');
+    packages.find((p) => p.registryType === RegistryPackageType.Npm) ??
+    packages.find((p) => p.registryType === RegistryPackageType.Pypi);
   if (supportedPackage) {
     return { package: supportedPackage };
   }
@@ -249,14 +253,14 @@ async function installNpmPackage(
   const spec = `${packageName}@${version ?? 'latest'}`;
   try {
     await exec('npm', ['install', '--prefix', dir, spec, '--no-audit', '--no-fund'], {
-      timeout: INSTALL_DEFAULTS.npmTimeoutMs,
+      timeout: INSTALL_DEFAULTS.npmTimeoutSeconds * MS_PER_SECOND,
     });
   } catch (cause) {
     // execFile kills the child when its timeout passes, and says so with `killed`.
     const timedOut = isRecord(cause) && cause.killed === true;
     if (timedOut) {
       throw httpUpstreamTimeout(
-        `npm install of "${spec}" did not finish within ${INSTALL_DEFAULTS.npmTimeoutMs} ms`,
+        `npm install of "${spec}" did not finish within ${INSTALL_DEFAULTS.npmTimeoutSeconds} s`,
         undefined,
         {
           cause,
@@ -368,9 +372,9 @@ async function registryParts(
   const version = source.version ?? pkg.version;
   const args = fixedArgsFrom(pkg.packageArguments);
   let transport: ServerTransport;
-  if (pkg.registryType === 'npm') {
+  if (pkg.registryType === RegistryPackageType.Npm) {
     transport = await installNpmPackage(deps, name, pkg.identifier, version, args);
-  } else if (pkg.registryType === 'pypi') {
+  } else if (pkg.registryType === RegistryPackageType.Pypi) {
     transport = buildPypiTransport(pkg.identifier, version, args);
   } else {
     throw httpBadInput(`Only npm and pypi packages are supported; "${source.serverName}" offers ${pkg.registryType}`);

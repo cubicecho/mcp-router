@@ -15,6 +15,7 @@ import {
 import { errorMessage } from '@cubicecho/server-kit/graphql';
 import {
   type ActivityEntry,
+  ROUTER_NAME,
   type ServerConfig,
   ServerRuntimeState,
   type ServerStatus,
@@ -266,7 +267,7 @@ export class GatewayManager {
     this.getSettings = getSettings;
     this.remoteAuth = remoteAuth;
     this.pool = new McpPool({
-      clientName: 'mcp-router',
+      clientName: ROUTER_NAME,
       // With `clientName`, all a dialled server learns about its caller.
       clientVersion: SERVER_VERSION,
       // Spawn on the first request that needs a server rather than at boot: the

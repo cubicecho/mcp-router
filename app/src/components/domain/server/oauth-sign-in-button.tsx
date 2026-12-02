@@ -1,12 +1,10 @@
-import { oauthResultMessageSchema } from '@mcp-router/shared';
+import { OAUTH_SIGN_IN, oauthResultMessageSchema } from '@mcp-router/shared';
 import { type ComponentProps, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { KeyRound } from '@/components/ui/icons';
 import { useInvalidateServers, useStartServerOAuth } from '@/lib/queries';
 import { useToasts } from '@/lib/toast';
 
-/** The name the sign-in window is opened under, so a second click reuses it rather than stacking windows. */
-const SIGN_IN_WINDOW = 'mcp-router-oauth';
 /** Its size: about what a login page is laid out for. */
 const SIGN_IN_FEATURES = 'popup,width=520,height=720';
 /** How often to look whether the user closed the window without finishing, in ms. */
@@ -87,7 +85,8 @@ export function OAuthSignInButton({ name, onSignedIn, variant = 'info', size = '
 
   const handleClick = () => {
     setBlockedUrl(undefined);
-    const opened = window.open('', SIGN_IN_WINDOW, SIGN_IN_FEATURES);
+    // Under one name, so a second click reuses the window rather than stacking them.
+    const opened = window.open('', OAUTH_SIGN_IN, SIGN_IN_FEATURES);
     popup.current = opened;
     start.mutate(
       { name, origin: window.location.origin },

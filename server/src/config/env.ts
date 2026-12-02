@@ -27,6 +27,9 @@ const FALSY_ENV = new Set(['0', 'false', 'no', 'off']);
 /** The URL schemes a browser can reach the router at, as `URL.protocol` writes them. */
 const HTTP_PROTOCOLS: ReadonlySet<string> = new Set(['http:', 'https:']);
 
+/** The names and addresses only this machine can reach. A URL's hostname brackets IPv6, a bind address doesn't. */
+const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
+
 /** A hop count: digits only. */
 const HOP_COUNT = /^\d+$/;
 
@@ -97,6 +100,16 @@ export function listenPort(settingsPort: number, env: NodeJS.ProcessEnv = proces
     throw new Error(`PORT is "${raw}", which is not a port number. Set it to a whole number from 0 to ${MAX_PORT}.`);
   }
   return port;
+}
+
+/**
+ * Tells whether a host is one only this machine can reach.
+ *
+ * @param host - A bind address (`HOST`), or a URL's hostname.
+ * @returns True for localhost, 127.0.0.1 and ::1, bracketed or not.
+ */
+export function isLoopbackHost(host: string): boolean {
+  return LOOPBACK_HOSTS.has(host);
 }
 
 /**

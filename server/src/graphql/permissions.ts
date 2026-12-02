@@ -1,6 +1,6 @@
 import { forbidden, unauthenticated } from '@cubicecho/server-kit/graphql';
 import { accept, CacheMode, chain, deny, type PermissionsMap, type Rule, rule } from '@vantreeseba/graphql-casl';
-import { CALLER_AGENT, CALLER_OPERATOR, type Context } from '../core/context.ts';
+import { CALLER_AGENT, CALLER_OPERATOR, type Context, PEOPLE_ONLY } from '../core/context.ts';
 import { Role } from '../db/tables/users.ts';
 import { readsNoSecrets } from './secrets.ts';
 
@@ -13,9 +13,6 @@ import { readsNoSecrets } from './secrets.ts';
 // an admin edits the settings, the people and how people sign in, and only a person manages keys (so a leaked key can't
 // mint its successor). Mutations are a whitelist: a generated write a new table adds arrives shut, and so does every bulk
 // form (`deleteServers` with no `where` empties the table).
-
-/** What an API key reaching for something only a person may do is told. */
-const PEOPLE_ONLY = 'Only a person signed in to the router can do this. An API key cannot.';
 
 /** What someone who is no admin is told. */
 const ADMIN_ONLY = 'Only an admin can do this.';
