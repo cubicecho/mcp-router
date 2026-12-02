@@ -132,6 +132,12 @@ export class OAuthService implements OAuthBackend, RemoteAuth {
   /** One write at a time per server, so a refresh racing a sign-out cannot interleave read-modify-writes. */
   private readonly writes = new Map<string, Promise<void>>();
 
+  /**
+   * Builds the service over the config store, where sign-ins are kept.
+   *
+   * @param store - The config store.
+   * @param [options] - What runs after a sign-in, and the fetch and clock tests replace.
+   */
   constructor(store: ConfigStore, options: OAuthServiceOptions = {}) {
     this.store = store;
     this.fetchFn = options.fetch ?? fetch;
@@ -139,15 +145,32 @@ export class OAuthService implements OAuthBackend, RemoteAuth {
     this.onChange = options.onChange ?? (async () => {});
   }
 
-  /** Sets what runs after a sign-in or sign-out; the gateway is built after this service. */
+  /**
+   * Sets what runs after a sign-in or sign-out; the gateway is built after this service.
+   *
+   * @param onChange - Dials the server's connections again.
+   */
   setOnChange(onChange: (serverName: string) => Promise<void>): void {
     this.onChange = onChange;
   }
 
+  /**
+   * Reads a server's stored sign-in.
+   *
+   * @param serverName - The server.
+   * @returns Its sign-in, or undefined when it has none or no such server exists.
+   */
   read(serverName: string): ServerOAuth | undefined {
     return this.store.getServer(serverName)?.oauth;
   }
 
+  /**
+   * Replaces a server's stored sign-in with what `mutate` makes of it, one write per server at a time.
+   *
+   * @param serverName - The server; a write for one deleted meanwhile does nothing.
+   * @param mutate - Makes the new sign-in from the stored one.
+   * @returns When the write is stored.
+   */
   write(serverName: string, mutate: (current: ServerOAuth) => ServerOAuth): Promise<void> {
     const previous = this.writes.get(serverName) ?? Promise.resolve();
     const next = previous
@@ -167,10 +190,22 @@ export class OAuthService implements OAuthBackend, RemoteAuth {
     return next;
   }
 
+  /**
+   * What discovery found last for a server.
+   *
+   * @param serverName - The server.
+   * @returns The kept results, or undefined.
+   */
   discovery(serverName: string): OAuthDiscoveryState | undefined {
     return this.discoveryByServer.get(serverName);
   }
 
+  /**
+   * Keeps a server's discovery results in memory, or forgets them.
+   *
+   * @param serverName - The server.
+   * @param state - The results, or undefined to forget them.
+   */
   saveDiscovery(serverName: string, state: OAuthDiscoveryState | undefined): void {
     if (state) {
       this.discoveryByServer.set(serverName, state);
@@ -179,18 +214,41 @@ export class OAuthService implements OAuthBackend, RemoteAuth {
     }
   }
 
+  /**
+   * Notes that a server asked for a login nobody can do from here, until tokens are stored for it.
+   *
+   * @param serverName - The server.
+   */
   markNeedsSignIn(serverName: string): void {
     this.needsSignIn.add(serverName);
   }
 
+  /**
+   * The provider a remote server's transport signs its requests with.
+   *
+   * @param serverName - The base server; a workspace instance signs in as its server.
+   * @returns A provider with no flow, over the stored sign-in.
+   */
   providerFor(serverName: string): OAuthClientProvider {
     return new StoredOAuthProvider(this, serverName);
   }
 
+  /**
+   * Whether a server is waiting on a sign-in.
+   *
+   * @param serverName - The server.
+   * @returns True once it asked for a login, until tokens are stored for it.
+   */
   requiresSignIn(serverName: string): boolean {
     return this.needsSignIn.has(serverName);
   }
 
+  /**
+   * Where a server's sign-in stands, without any secret.
+   *
+   * @param config - The server's config.
+   * @returns The status, or undefined for a stdio server.
+   */
   status(config: ServerConfig): ServerOAuthStatus | undefined {
     if (config.transport.type !== TRANSPORT_STREAMABLE_HTTP) {
       return undefined;
@@ -340,7 +398,11 @@ export class OAuthService implements OAuthBackend, RemoteAuth {
     await this.onChange(serverName);
   }
 
-  /** Forgets everything held in memory for a deleted server. */
+  /**
+   * Forgets everything held in memory for a deleted server.
+   *
+   * @param serverName - The deleted server.
+   */
   forget(serverName: string): void {
     this.needsSignIn.delete(serverName);
     this.discoveryByServer.delete(serverName);

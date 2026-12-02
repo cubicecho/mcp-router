@@ -20,6 +20,7 @@ const STATUS_BY_CODE = {
 
 /** An error carrying an error code; rendered as the envelope { error, code, detail? } with the code's HTTP status. */
 export class HttpError extends Error {
+  /** What went wrong, as the code the envelope and GraphQL `extensions.code` carry. */
   readonly code: ErrorCode;
   /** The HTTP status `code` maps to. */
   readonly status: HttpStatus;
