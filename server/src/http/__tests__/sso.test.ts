@@ -183,7 +183,7 @@ beforeEach(async () => {
   vi.stubEnv('OIDC_CLIENT_ID', CLIENT_ID);
   vi.stubEnv('OIDC_CLIENT_SECRET', CLIENT_SECRET);
   vi.stubEnv('OIDC_NAME', 'heautou');
-  authHost = createAuthHost(database.db, { baseUrl: () => appUrl, secret: TEST_SECRET, pinned: oidcConfig() });
+  authHost = createAuthHost(database.db, { baseUrl: appUrl, secret: TEST_SECRET, pinned: oidcConfig() });
   dataDir = await mkdtemp(path.join(tmpdir(), 'mcp-router-sso-'));
   const store = await createTestStore(database, dataDir);
   manager = new GatewayManager(() => store.getSettings());

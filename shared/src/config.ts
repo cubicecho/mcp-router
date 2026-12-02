@@ -93,12 +93,6 @@ export const settingsFileSchema = z
      *  and succeeds when called directly. Long by default because the router is not the one waiting: the
      *  client's own timeout and its cancellation both reach the downstream now. Read at call time. */
     callTimeoutMs: z.number().int().positive().default(SETTINGS_DEFAULTS.callTimeoutMs),
-    /** The router's own address as a browser reaches it, e.g. https://router.example.com. The
-     *  OAuth sign-in for a remote server sends the browser back to `<publicUrl>/oauth/callback`
-     *  and names the router by `<publicUrl>/oauth/client-metadata.json`, and the server's login
-     *  must be able to reach both. Unset, the address the UI was opened at is used — which is
-     *  wrong behind a proxy that rewrites the host. */
-    publicUrl: z.url().optional(),
     /** This router's name on the network, in its Server Cards and mDNS announcement. Written on first run from the
      *  hostname and then kept, so renaming the machine does not change the router's identity. */
     instanceId: instanceIdSchema.optional(),

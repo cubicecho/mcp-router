@@ -84,7 +84,7 @@ describe('signing in and API keys', () => {
   const needingCode = async (code = CODE) => {
     const store = await createTestStore(database, dataDir);
     authHost = createAuthHost(database.db, {
-      baseUrl: () => 'http://localhost:3000',
+      baseUrl: 'http://localhost:3000',
       setupGate: createSetupGate({ code, open: false, startedAt: new Date() }),
     });
     app = createApp({ db: database.db, authHost, store, manager, limiter: createRateLimiter({ maxAttempts: 2 }) });

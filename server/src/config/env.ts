@@ -108,19 +108,38 @@ export function listenHost(settingsHost: string | undefined, env: NodeJS.Process
 }
 
 /**
+ * The router's address as a browser reaches it, from `PUBLIC_URL`, e.g. `https://router.example.com`.
+ *
+ * @param [env] - The process environment.
+ * @returns The address without a trailing slash, or undefined when unset. Throws when it is not an http(s) URL.
+ */
+export function publicUrl(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const configured = env.PUBLIC_URL?.trim().replace(/\/+$/, '') ?? '';
+  if (configured === '') {
+    return undefined;
+  }
+  let protocol: string;
+  try {
+    protocol = new URL(configured).protocol;
+  } catch (cause) {
+    throw new Error(`PUBLIC_URL is not a URL: "${configured}"`, { cause });
+  }
+  if (protocol !== 'http:' && protocol !== 'https:') {
+    throw new Error(`PUBLIC_URL must be an http(s) URL, not "${configured}"`);
+  }
+  return configured;
+}
+
+/**
  * Where a browser reaches the router: the OIDC sign-in starts, returns and lands here, and a remote server's OAuth
  * sign-in comes back here.
  *
- * @param settings - The stored settings, for `publicUrl` and `port`.
- * @param [env] - The process environment, for `PORT`.
- * @returns `publicUrl` without a trailing slash, or this router's own localhost address.
+ * @param settings - The stored settings, for `port`.
+ * @param [env] - The process environment, for `PUBLIC_URL` and `PORT`.
+ * @returns `PUBLIC_URL` without a trailing slash, or this router's own localhost address.
  */
-export function routerUrl(
-  settings: Pick<SettingsFile, 'publicUrl' | 'port'>,
-  env: NodeJS.ProcessEnv = process.env,
-): string {
-  const configured = settings.publicUrl?.trim().replace(/\/+$/, '') ?? '';
-  return configured === '' ? `http://localhost:${listenPort(settings.port, env)}` : configured;
+export function routerUrl(settings: Pick<SettingsFile, 'port'>, env: NodeJS.ProcessEnv = process.env): string {
+  return publicUrl(env) ?? `http://localhost:${listenPort(settings.port, env)}`;
 }
 
 /**
@@ -169,7 +188,7 @@ export function retiredVariableWarnings(env: NodeJS.ProcessEnv = process.env): s
  * a private one, so that a router that is moved somewhere public closes them by itself.
  *
  * @param settings - The stored settings.
- * @param [env] - The process environment, for `PORT`.
+ * @param [env] - The process environment, for `PUBLIC_URL` and `PORT`.
  * @returns True when they are open.
  */
 export function isMcpOpen(settings: SettingsFile, env: NodeJS.ProcessEnv = process.env): boolean {

@@ -1,0 +1,25 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "763735ef-ef72-4483-ae25-5e71ae73c80b",
+  "prevIds": ["128e0653-fe3c-47d2-8258-2361480dffdb"],
+  "footprints": [
+    {
+      "statementType": "drop_column",
+      "statementTarget": ["column", "public", "settings", "public_url"],
+      "writes": [
+        "s|col|public.settings.public_url",
+        "n|col|public.settings.public_url",
+        "e|col|public.settings.public_url"
+      ],
+      "reads": ["n|tbl|public.settings", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"settings\",\"public_url\"]"
+    }
+  ]
+}

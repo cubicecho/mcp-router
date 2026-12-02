@@ -9,6 +9,7 @@ import {
   listenHost,
   listenPort,
   oidcConfig,
+  publicUrl,
   refuseBadAuthConfig,
   retiredVariableWarnings,
   routerUrl,
@@ -110,8 +111,8 @@ describe('isMcpOpen', () => {
   it('opens /mcp only with the setting on, at a private address', () => {
     expect(isMcpOpen(settings({ openMcp: false }), {})).toBe(false);
     expect(isMcpOpen(settings({ openMcp: true }), {})).toBe(true);
-    expect(isMcpOpen(settings({ openMcp: true, publicUrl: 'http://router.lan:3000' }), {})).toBe(true);
-    expect(isMcpOpen(settings({ openMcp: true, publicUrl: 'https://router.example.com' }), {})).toBe(false);
+    expect(isMcpOpen(settings({ openMcp: true }), { PUBLIC_URL: 'http://router.lan:3000' })).toBe(true);
+    expect(isMcpOpen(settings({ openMcp: true }), { PUBLIC_URL: 'https://router.example.com' })).toBe(false);
   });
 });
 
@@ -122,9 +123,21 @@ describe('retiredVariableWarnings', () => {
   });
 });
 
+describe('publicUrl', () => {
+  it('is PUBLIC_URL trimmed and without a trailing slash, or undefined when unset', () => {
+    expect(publicUrl({ PUBLIC_URL: ' https://router.example.com/ ' })).toBe('https://router.example.com');
+    expect(publicUrl({ PUBLIC_URL: '' })).toBeUndefined();
+    expect(publicUrl({})).toBeUndefined();
+  });
+
+  it.each(['router.example.com', 'ftp://router.example.com'])('refuses a PUBLIC_URL that is not http(s): %s', (url) => {
+    expect(() => publicUrl({ PUBLIC_URL: url })).toThrow('PUBLIC_URL');
+  });
+});
+
 describe('routerUrl', () => {
-  it('is publicUrl without a trailing slash, or localhost on the port', () => {
-    expect(routerUrl({ publicUrl: 'https://router.example.com/', port: 3000 }, {})).toBe('https://router.example.com');
+  it('is PUBLIC_URL, or localhost on the port', () => {
+    expect(routerUrl({ port: 3000 }, { PUBLIC_URL: 'https://router.example.com/' })).toBe('https://router.example.com');
     expect(routerUrl({ port: 3000 }, {})).toBe('http://localhost:3000');
     expect(routerUrl({ port: 3000 }, { PORT: '8080' })).toBe('http://localhost:8080');
   });

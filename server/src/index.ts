@@ -67,7 +67,9 @@ async function main(): Promise<void> {
   const store = new ConfigStore({ db: database.db, dataDir });
   await store.init();
 
-  const problem = setupProblem({ code: setupCode(), open: openSetup(), appUrl: routerUrl(store.getSettings()) });
+  // Reads PUBLIC_URL, so a bad one stops the boot.
+  const appUrl = routerUrl(store.getSettings());
+  const problem = setupProblem({ code: setupCode(), open: openSetup(), appUrl });
   if (problem !== undefined) {
     throw new Error(`[auth] ${problem}`);
   }
@@ -96,16 +98,14 @@ async function main(): Promise<void> {
     );
   }
   const pinned = oidcConfig();
-  await moveOldPairing(database.db, routerUrl(store.getSettings()), pinned !== null);
+  await moveOldPairing(database.db, appUrl, pinned !== null);
   const authHost = createAuthHost(database.db, {
-    baseUrl: () => routerUrl(store.getSettings()),
+    baseUrl: appUrl,
     pinned,
     setupGate: createSetupGate({ code: setupCode(), open: openSetup(), startedAt }),
   });
   // Writes the environment's provider's row, so a bad table stops the boot and not the first sign-in.
   const { providers } = await authHost.current().api.listOidcProviders({ headers: new Headers() });
-  // better-auth is built for one address: a new publicUrl needs a new instance. Sessions are rows, so nobody is signed out.
-  store.on('change', () => authHost.refresh());
 
   const oauth = new OAuthService(store);
   const manager = new GatewayManager(() => store.getSettings(), oauth);

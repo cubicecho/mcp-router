@@ -184,6 +184,7 @@ describe('remote OAuth sign-in', () => {
     await upstream.close();
     await rm(dataDir, { recursive: true, force: true });
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
   });
 
   const authed = (req: request.Test) => req.set('Authorization', `Bearer ${token}`);
@@ -325,8 +326,8 @@ describe('remote OAuth sign-in', () => {
     expect(store.getServer('ha')?.oauth?.tokens).toBeUndefined();
   });
 
-  it('serves its client metadata at its client id, under publicUrl when set', async () => {
-    await store.updateSettings({ publicUrl: 'https://router.example.com' });
+  it('serves its client metadata at its client id, under PUBLIC_URL when set', async () => {
+    vi.stubEnv('PUBLIC_URL', 'https://router.example.com');
 
     const res = await request(app).get('/oauth/client-metadata.json');
 
@@ -338,8 +339,8 @@ describe('remote OAuth sign-in', () => {
     });
   });
 
-  it('signs in at publicUrl rather than the UI origin when it is set', async () => {
-    await store.updateSettings({ publicUrl: 'https://router.example.com' });
+  it('signs in at PUBLIC_URL rather than the UI origin when it is set', async () => {
+    vi.stubEnv('PUBLIC_URL', 'https://router.example.com');
     await addRemote();
 
     const started = await startSignIn('ha', 'http://localhost:3000');

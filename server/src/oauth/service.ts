@@ -16,6 +16,7 @@ import {
 } from '@modelcontextprotocol/sdk/client/auth.js';
 import type { FetchLike } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { LATEST_PROTOCOL_VERSION } from '@modelcontextprotocol/sdk/types.js';
+import { publicUrl } from '../config/env.ts';
 import type { ConfigStore } from '../config/store.ts';
 import { OAUTH_DEFAULTS } from '../core/defaults.ts';
 import { badInput, errorMessage, upstreamFailed } from '../core/errors.ts';
@@ -202,7 +203,7 @@ export class OAuthService implements OAuthBackend, RemoteAuth {
    * Starts a sign-in: asks the server what login it wants, and builds the URL of that login's page.
    *
    * @param serverName - A streamable-http server.
-   * @param uiOrigin - The UI's origin; the router's address too, when the settings have no `publicUrl`.
+   * @param uiOrigin - The UI's origin; the router's address too, when `PUBLIC_URL` is unset.
    * @returns The login page to open, or `signedIn` when the stored sign-in turned out to still work.
    * Throws a 400 for a stdio server or one that does not ask for a login, and a 502 when its login cannot be reached.
    */
@@ -213,7 +214,7 @@ export class OAuthService implements OAuthBackend, RemoteAuth {
     const flow: PendingFlow = {
       state: randomBytes(OAUTH_DEFAULTS.stateBytes).toString('base64url'),
       serverName,
-      base: this.store.getSettings().publicUrl ?? uiOrigin,
+      base: publicUrl() ?? uiOrigin,
       uiOrigin,
       createdAt: Date.now(),
     };

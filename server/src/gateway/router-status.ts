@@ -31,7 +31,6 @@ export function routerStatus(
     serverCount: store.getServers().length,
     runningCount: manager.runningCount(),
     idleTimeoutMs: settings.idleTimeoutMs,
-    ...(settings.publicUrl ? { publicUrl: settings.publicUrl } : {}),
     instanceId: settings.instanceId ?? '',
     mcpOpen: isMcpOpen(settings),
     openMcp: settings.openMcp,

@@ -76,7 +76,6 @@ export function settingsToRow(value: SettingsFile): SettingsValues {
     maxSessions: value.maxSessions,
     connectTimeoutMs: value.connectTimeoutMs,
     callTimeoutMs: value.callTimeoutMs,
-    publicUrl: value.publicUrl ?? null,
     instanceId: value.instanceId ?? null,
     openMcp: value.openMcp,
     lanAdvertise: value.lanAdvertise,

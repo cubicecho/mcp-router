@@ -27,7 +27,6 @@ const routerStatus = {
   serverCount: 0,
   runningCount: 0,
   idleTimeoutMs: 300_000,
-  publicUrl: null,
   instanceId: 'nas',
   lanAdvertise: false,
   lanDiscovery: true,

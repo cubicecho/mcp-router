@@ -53,7 +53,7 @@ export interface ContextDeps {
   db: DB;
   /** When the router started, in ms since the epoch; `routerStatus` counts uptime from it. */
   startedAt: number;
-  /** Where the current better-auth instance is. Changing `publicUrl` rebuilds it. */
+  /** Where the better-auth instance is. */
   authHost: AuthHost;
   /** Sign-in throttle. The sign-in mutations call it. */
   limiter: RateLimiter;
@@ -88,7 +88,6 @@ export type ContextFactory = (headers: Headers, ip?: string) => Promise<Context>
  */
 export function createContextFactory(deps: ContextDeps): ContextFactory {
   return async (headers, ip = UNKNOWN_IP) => {
-    // Asked per request: a new `publicUrl` swaps the instance.
     const auth = deps.authHost.current();
     const identity = await readCaller(auth, headers);
     return { ...deps, ...identity, auth, headers, ip };

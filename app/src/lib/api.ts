@@ -232,7 +232,6 @@ graphql(`
     serverCount
     runningCount
     idleTimeoutMs
-    publicUrl
     instanceId
     mcpOpen
     openMcp
@@ -1175,16 +1174,12 @@ export async function deleteWorkspace(slug: string): Promise<void> {
 }
 
 /** The settings the UI edits. */
-export type SettingsChanges = Pick<
-  UpdateSettingInput,
-  'idleTimeoutMs' | 'publicUrl' | 'openMcp' | 'lanAdvertise' | 'lanDiscovery'
->;
+export type SettingsChanges = Pick<UpdateSettingInput, 'idleTimeoutMs' | 'openMcp' | 'lanAdvertise' | 'lanDiscovery'>;
 
 const UpdateSettingMutationDocument = graphql(`
   mutation UpdateSetting($set: UpdateSettingInput!) {
     updateSetting(set: $set, where: { id: { eq: 1 } }) {
       idleTimeoutMs
-      publicUrl
       openMcp
       lanAdvertise
       lanDiscovery
@@ -1195,7 +1190,6 @@ const UpdateSettingMutationDocument = graphql(`
 /** The editable settings as they stand after a change. */
 export interface SavedSettings {
   idleTimeoutMs: number;
-  publicUrl: string | null;
   openMcp: boolean;
   lanAdvertise: boolean;
   lanDiscovery: boolean;
@@ -1204,7 +1198,7 @@ export interface SavedSettings {
 /**
  * Changes router settings.
  *
- * @param set - Only the settings to change; a null `publicUrl` clears it.
+ * @param set - Only the settings to change.
  * @returns The settings after the change.
  */
 export async function updateSettings(set: SettingsChanges): Promise<SavedSettings> {

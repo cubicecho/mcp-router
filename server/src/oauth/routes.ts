@@ -1,6 +1,6 @@
 import { HttpStatus, type OAuthResultMessage } from '@mcp-router/shared';
 import { type Request, type Response, Router } from 'express';
-import type { ConfigStore } from '../config/store.ts';
+import { publicUrl } from '../config/env.ts';
 import { OAUTH_DEFAULTS } from '../core/defaults.ts';
 import { errorDetailMessage, HttpError } from '../core/errors.ts';
 import { callbackUrl, clientMetadataUrl, routerClientMetadata } from './provider.ts';
@@ -52,19 +52,17 @@ function resultPage(message: OAuthResultMessage, uiOrigin: string | undefined): 
 /**
  * The router's address as the server's login reaches it.
  *
- * @param store - For `publicUrl`.
- * @param req - Read for its protocol and host when `publicUrl` is unset.
+ * @param req - Read for its protocol and host when `PUBLIC_URL` is unset.
  * @returns The base URL.
  */
-function routerBase(store: ConfigStore, req: Request): string {
-  return store.getSettings().publicUrl ?? `${req.protocol}://${req.get('host')}`;
+function routerBase(req: Request): string {
+  return publicUrl() ?? `${req.protocol}://${req.get('host')}`;
 }
 
 /**
  * Builds the OAuth endpoints a server's login calls without the router's bearer token: the client metadata document
  * and the redirect back. Mounted at the root, before the auth middleware.
  *
- * @param deps.store - For `publicUrl`.
  * @param deps.oauth - Finishes the sign-ins.
  * @returns The router.
  *
@@ -72,12 +70,12 @@ function routerBase(store: ConfigStore, req: Request): string {
  * The callback needs no bearer token because the `state` it carries is the credential: unguessable, matched to a
  * flow this process started from an authenticated request, and good once.
  */
-export function createOAuthRoutes({ store, oauth }: { store: ConfigStore; oauth: OAuthService }): Router {
+export function createOAuthRoutes({ oauth }: { oauth: OAuthService }): Router {
   const router = Router();
 
   // The router's client id, for a login that takes a URL as one (Client ID Metadata Documents; Home Assistant).
   router.get(OAUTH_DEFAULTS.clientMetadataPath, (req, res) => {
-    const base = routerBase(store, req);
+    const base = routerBase(req);
     res.json({
       client_id: clientMetadataUrl(base),
       client_uri: new URL('/', base).toString(),

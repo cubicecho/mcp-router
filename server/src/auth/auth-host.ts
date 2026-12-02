@@ -1,9 +1,9 @@
 import type { DB } from '../db/client.ts';
 import { type Auth, type AuthOptions, createAuth } from './better-auth.ts';
 
-// better-auth fixes its address when it is created, and the router's is a setting (`publicUrl`), so changing it while the
-// router runs means a new instance and every request asks this host. Sessions, keys and OIDC providers are rows in
-// Postgres, so a rebuild signs nobody out, and pairing a provider needs none.
+// better-auth fixes its address when it is created; the router's comes from the environment (`PUBLIC_URL`), so it is
+// built once. Requests ask this host for it, so tests can hand them another. Sessions, keys and OIDC providers are rows
+// in Postgres, and pairing a provider needs no rebuild.
 
 /** Where the current auth instance is. */
 export interface AuthHost {
@@ -11,14 +11,12 @@ export interface AuthHost {
   current(): Auth;
   /** The router's address `current()` was built with. */
   baseUrl(): string;
-  /** Builds a new instance when the router's address is another one than `current()` was built with. */
-  refresh(): void;
 }
 
 /** What a host builds each instance with. */
 export interface AuthHostOptions extends Omit<AuthOptions, 'baseUrl'> {
-  /** Reads the router's address (`routerUrl`) at each build. */
-  baseUrl: () => string;
+  /** The router's address (`routerUrl`). */
+  baseUrl: string;
 }
 
 /**
@@ -29,16 +27,9 @@ export interface AuthHostOptions extends Omit<AuthOptions, 'baseUrl'> {
  * @returns The host.
  */
 export function createAuthHost(db: DB, { baseUrl, ...rest }: AuthHostOptions): AuthHost {
-  const build = (url: string) => ({ url, auth: createAuth(db, { ...rest, baseUrl: url }) });
-  let built = build(baseUrl());
+  const auth = createAuth(db, { ...rest, baseUrl });
   return {
-    current: () => built.auth,
-    baseUrl: () => built.url,
-    refresh() {
-      const url = baseUrl();
-      if (url !== built.url) {
-        built = build(url);
-      }
-    },
+    current: () => auth,
+    baseUrl: () => baseUrl,
   };
 }
