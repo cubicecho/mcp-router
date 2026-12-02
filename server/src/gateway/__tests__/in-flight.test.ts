@@ -1,12 +1,21 @@
-import type { Server } from '@modelcontextprotocol/sdk/server/index.js';
+import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import type { ClientCapabilities } from '@modelcontextprotocol/sdk/types.js';
 import { describe, expect, it, vi } from 'vitest';
 import { forwardElicitation, InFlightLedger } from '../in-flight.ts';
 import { watchStream } from '../standalone-stream.ts';
 
-/** A session's server as far as a forwarded question touches it: what its client declared, and the ask itself. */
-function session(capabilities: ClientCapabilities, elicitInput: Server['elicitInput'] = vi.fn()) {
-  return { getClientCapabilities: () => capabilities, elicitInput } as unknown as Server;
+/**
+ * Builds a session's server whose client declared the given capabilities, with its ask replaced.
+ *
+ * @param capabilities - What the session's client declared.
+ * @param [elicitInput] - Stands in for the server's question to its client.
+ * @returns A real, unconnected server.
+ */
+function session(capabilities: ClientCapabilities, elicitInput: Server['elicitInput'] = vi.fn()): Server {
+  const server = new Server({ name: 'session', version: '1.0.0' }, { capabilities: {} });
+  vi.spyOn(server, 'getClientCapabilities').mockReturnValue(capabilities);
+  vi.spyOn(server, 'elicitInput').mockImplementation(elicitInput);
+  return server;
 }
 
 const QUESTION = {
@@ -96,7 +105,7 @@ describe('forwardElicitation', () => {
         }),
     );
     const request = {
-      session: session({ elicitation: { form: {} } }, elicitInput as Server['elicitInput']),
+      session: session({ elicitation: { form: {} } }, elicitInput),
       settled: settled.signal,
     };
 
