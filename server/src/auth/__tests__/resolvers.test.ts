@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createRateLimiter, createSetupGate } from '@cubicecho/server-kit/auth';
-import { ErrorCode } from '@mcp-router/shared';
+import { ErrorCode, HttpStatus } from '@mcp-router/shared';
 import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,12 +10,11 @@ import { createTestDb, createTestStore, resetTestDb } from '../../db/__tests__/t
 import type { Database } from '../../db/client.ts';
 import { users } from '../../db/tables/users.ts';
 import { GatewayManager } from '../../gateway/manager.ts';
-import { createApp } from '../../http/app.ts';
+import { type BuiltApp, createApp } from '../../http/app.ts';
 import { LOCAL_ADMIN_EMAIL, retireLocalAdmin } from '../admin.ts';
-import type { AuthHost } from '../auth-host.ts';
-import { createAuthHost } from '../auth-host.ts';
-import { KEY_PREFIX } from '../better-auth.ts';
-import { createTestAuthHost, mintTestKey, signInTestOperator } from './test-auth.ts';
+import type { Auth } from '../better-auth.ts';
+import { createAuth, KEY_PREFIX } from '../better-auth.ts';
+import { createTestAuth, mintTestKey, signInTestOperator } from './test-auth.ts';
 
 // Signing in to the UI and the API keys machine callers use, over the real HTTP doors.
 
@@ -35,8 +34,8 @@ describe('signing in and API keys', () => {
   let database: Database;
   let dataDir: string;
   let manager: GatewayManager;
-  let authHost: AuthHost;
-  let app: ReturnType<typeof createApp>;
+  let auth: Auth;
+  let app: BuiltApp['app'];
 
   beforeAll(async () => {
     database = await createTestDb();
@@ -51,15 +50,15 @@ describe('signing in and API keys', () => {
     await resetTestDb(database);
     const store = await createTestStore(database, dataDir);
     manager = new GatewayManager(() => store.getSettings());
-    authHost = createTestAuthHost(database.db);
-    app = createApp({
+    auth = createTestAuth(database.db);
+    ({ app } = createApp({
       db: database.db,
-      authHost,
+      auth,
       store,
       manager,
       limiter: createRateLimiter({ maxAttempts: 2 }),
       appDistDir: path.join(dataDir, 'no-such-dist'),
-    });
+    }));
   });
 
   afterEach(async () => {
@@ -83,11 +82,17 @@ describe('signing in and API keys', () => {
   /** Rebuilds the app over a router whose setup needs `CODE`. */
   const needingCode = async (code = CODE) => {
     const store = await createTestStore(database, dataDir);
-    authHost = createAuthHost(database.db, {
+    auth = createAuth(database.db, {
       baseUrl: 'http://localhost:3000',
       setupGate: createSetupGate({ code, open: false, startedAt: new Date() }),
     });
-    app = createApp({ db: database.db, authHost, store, manager, limiter: createRateLimiter({ maxAttempts: 2 }) });
+    ({ app } = createApp({
+      db: database.db,
+      auth,
+      store,
+      manager,
+      limiter: createRateLimiter({ maxAttempts: 2 }),
+    }));
   };
 
   it('tells a new router’s sign-in page how it is set up, and nothing once it is', async () => {
@@ -104,7 +109,7 @@ describe('signing in and API keys', () => {
     await needingCode('');
     const answer = await gql(AUTH_CONFIG);
     expect(answer.data.authConfig.setup).toMatchObject({ needsCode: true, codeIsInLog: true });
-    const { generatedCode } = authHost.current().setupGate;
+    const { generatedCode } = auth.setupGate;
     expect(JSON.stringify(answer)).not.toContain(generatedCode);
   });
 
@@ -130,8 +135,8 @@ describe('signing in and API keys', () => {
   });
 
   it('signs another device in once with a link a session made', async () => {
-    const { token } = await signInTestOperator(database.db, authHost);
-    const key = await mintTestKey(database.db, authHost);
+    const { token } = await signInTestOperator(database.db, auth);
+    const key = await mintTestKey(database.db, auth);
     expect((await gql(MAKE_LINK, bearer(key))).errors[0].extensions.code).toBe(ErrorCode.Forbidden);
     const { data } = await gql(MAKE_LINK, bearer(token));
     const spent = await gql(SPEND_LINK, {}, { token: data.createSignInLink.token });
@@ -149,20 +154,28 @@ describe('signing in and API keys', () => {
     expect(third.errors[0].extensions.retryAfter).toBeGreaterThan(0);
   });
 
+  it('throttles spending a sign-in link', async () => {
+    const spend = () => gql(SPEND_LINK, {}, { token: 'guess' });
+    expect((await spend()).errors[0].extensions.code).toBe(ErrorCode.BadUserInput);
+    await spend();
+    const third = await spend();
+    expect(third.errors[0].extensions.code).toBe(ErrorCode.TooManyRequests);
+  });
+
   /** Makes the account SECURE_LOCAL_NET signed everyone in as, and a session on it. */
   const keepLocalAdmin = async () => {
     const [local] = await database.db
       .insert(users)
       .values({ email: LOCAL_ADMIN_EMAIL, name: 'Local admin', role: 'admin' })
       .returning({ id: users.id });
-    const { internalAdapter } = await authHost.current().$context;
+    const { internalAdapter } = await auth.$context;
     const { token } = await internalAdapter.createSession(local?.id ?? '');
     return token;
   };
 
   /** Signs a person in, as a provider would have. */
   const signInPerson = async (email: string) => {
-    const { internalAdapter } = await authHost.current().$context;
+    const { internalAdapter } = await auth.$context;
     const user = await internalAdapter.createUser({ email, name: 'Ada', emailVerified: true }, { method: 'test' });
     await internalAdapter.createAccount({ userId: user.id, providerId: 'oidc', accountId: email });
     const { token } = await internalAdapter.createSession(user.id);
@@ -196,7 +209,7 @@ describe('signing in and API keys', () => {
   });
 
   it('lets a person fix an address nothing has verified', async () => {
-    const { token } = await signInTestOperator(database.db, authHost);
+    const { token } = await signInTestOperator(database.db, auth);
     const changed = await gql('mutation { changeEmail(newEmail: " New@Example.com ") { status } }', bearer(token));
     expect(changed.errors).toBeUndefined();
     expect((await gql(ME, bearer(token))).data.me.email).toBe('new@example.com');
@@ -208,7 +221,7 @@ describe('signing in and API keys', () => {
   });
 
   it('makes a key from a session, shows it once, and lists it without it', async () => {
-    const { token } = await signInTestOperator(database.db, authHost);
+    const { token } = await signInTestOperator(database.db, auth);
     const { data } = await gql(CREATE_KEY, bearer(token), { name: 'claude' });
     const { key, apiKey } = data.createApiKey;
     expect(key.startsWith(KEY_PREFIX)).toBe(true);
@@ -220,19 +233,19 @@ describe('signing in and API keys', () => {
   });
 
   it('takes the key on /graphql as an agent and on /mcp, in either header', async () => {
-    const key = await mintTestKey(database.db, authHost);
+    const key = await mintTestKey(database.db, auth);
     expect((await gql(STATUS, bearer(key))).data.routerStatus).toEqual({ serverCount: 0 });
     expect((await gql(STATUS, { 'x-api-key': key })).data.routerStatus).toEqual({ serverCount: 0 });
-    expect((await request(app).post('/mcp').set(bearer(key)).send({})).status).not.toBe(401);
-    expect((await request(app).post('/mcp').set('x-api-key', key).send({})).status).not.toBe(401);
+    expect((await request(app).post('/mcp').set(bearer(key)).send({})).status).not.toBe(HttpStatus.Unauthorized);
+    expect((await request(app).post('/mcp').set('x-api-key', key).send({})).status).not.toBe(HttpStatus.Unauthorized);
     // The key records its use.
-    const { token } = await signInTestOperator(database.db, authHost);
+    const { token } = await signInTestOperator(database.db, auth);
     const [listed] = (await gql(KEYS, bearer(token))).data.apiKeys;
     expect(listed.lastUsedAt).toEqual(expect.any(String));
   });
 
   it('refuses a key what only a person may do: keys, sessions, settings, the signed-in person', async () => {
-    const key = await mintTestKey(database.db, authHost);
+    const key = await mintTestKey(database.db, auth);
     for (const query of [KEYS, ME, '{ listSessions { id } }']) {
       expect((await gql(query, bearer(key))).errors[0].extensions.code).toBe(ErrorCode.Forbidden);
     }
@@ -246,29 +259,29 @@ describe('signing in and API keys', () => {
   });
 
   it('refuses /mcp to a session: MCP clients carry keys', async () => {
-    const { token } = await signInTestOperator(database.db, authHost);
-    expect((await request(app).post('/mcp').set(bearer(token)).send({})).status).toBe(401);
+    const { token } = await signInTestOperator(database.db, auth);
+    expect((await request(app).post('/mcp').set(bearer(token)).send({})).status).toBe(HttpStatus.Unauthorized);
   });
 
   it('revokes a key, which stops working on its next request', async () => {
-    const key = await mintTestKey(database.db, authHost);
-    const { token } = await signInTestOperator(database.db, authHost);
+    const key = await mintTestKey(database.db, auth);
+    const { token } = await signInTestOperator(database.db, auth);
     const [listed] = (await gql(KEYS, bearer(token))).data.apiKeys;
     expect((await gql(REVOKE_KEY, bearer(token), { id: listed.id })).data.revokeApiKey).toBe(true);
-    expect((await request(app).post('/mcp').set(bearer(key)).send({})).status).toBe(401);
+    expect((await request(app).post('/mcp').set(bearer(key)).send({})).status).toBe(HttpStatus.Unauthorized);
     expect((await gql(STATUS, bearer(key))).errors[0].extensions.code).toBe(ErrorCode.Unauthenticated);
     const again = await gql(REVOKE_KEY, bearer(token), { id: listed.id });
     expect(again.errors[0].extensions.code).toBe(ErrorCode.NotFound);
   });
 
   it('refuses a request that sends two different keys', async () => {
-    const key = await mintTestKey(database.db, authHost);
+    const key = await mintTestKey(database.db, auth);
     const both = await gql(STATUS, { ...bearer(key), 'x-api-key': `${KEY_PREFIX}other` });
     expect(both.errors[0].extensions.code).toBe(ErrorCode.BadUserInput);
   });
 
   it('signs out, which ends the session', async () => {
-    const { token } = await signInTestOperator(database.db, authHost);
+    const { token } = await signInTestOperator(database.db, auth);
     expect((await gql('mutation { signOut { success } }', bearer(token))).data.signOut.success).toBe(true);
     expect((await gql(ME, bearer(token))).errors[0].extensions.code).toBe(ErrorCode.Unauthenticated);
   });

@@ -20,6 +20,7 @@ const STATUS_BY_CODE = {
 
 /** An error carrying an error code; rendered as the envelope { error, code, detail? } with the code's HTTP status. */
 export class HttpError extends Error {
+  /** What went wrong, as the code the envelope and GraphQL `extensions.code` carry. */
   readonly code: ErrorCode;
   /** The HTTP status `code` maps to. */
   readonly status: HttpStatus;
@@ -58,23 +59,23 @@ const factoryFor =
     new HttpError(code, message, detail, options);
 
 /** Builds a 400 for input the caller got wrong. */
-export const badInput = factoryFor(ErrorCode.BadUserInput);
+export const httpBadInput = factoryFor(ErrorCode.BadUserInput);
 /** Builds a 401 for a missing or wrong credential. */
-export const unauthenticated = factoryFor(ErrorCode.Unauthenticated);
+export const httpUnauthenticated = factoryFor(ErrorCode.Unauthenticated);
 /** Builds a 403 for a request that is not allowed. */
-export const forbidden = factoryFor(ErrorCode.Forbidden);
+export const httpForbidden = factoryFor(ErrorCode.Forbidden);
 /** Builds a 404 for something that does not exist. */
-export const notFound = factoryFor(ErrorCode.NotFound);
+export const httpNotFound = factoryFor(ErrorCode.NotFound);
 /** Builds a 409 for a clash with what already exists. */
-export const conflict = factoryFor(ErrorCode.Conflict);
+export const httpConflict = factoryFor(ErrorCode.Conflict);
 /** Builds a 500 for a failure of the router's own. */
-export const internal = factoryFor(ErrorCode.Internal);
+export const httpInternal = factoryFor(ErrorCode.Internal);
 /** Builds a 502 for a downstream server or registry that failed. */
-export const upstreamFailed = factoryFor(ErrorCode.UpstreamFailed);
+export const httpUpstreamFailed = factoryFor(ErrorCode.UpstreamFailed);
 /** Builds a 503 for something that cannot be reached right now. */
-export const unavailable = factoryFor(ErrorCode.Unavailable);
+export const httpUnavailable = factoryFor(ErrorCode.Unavailable);
 /** Builds a 504 for a downstream server or registry that did not answer in time. */
-export const upstreamTimeout = factoryFor(ErrorCode.UpstreamTimeout);
+export const httpUpstreamTimeout = factoryFor(ErrorCode.UpstreamTimeout);
 
 /**
  * Builds the error a status is answered with, for a status decided elsewhere.
@@ -86,8 +87,8 @@ export const upstreamTimeout = factoryFor(ErrorCode.UpstreamTimeout);
  * @returns An HttpError whose code is the one sent with `status`; a status no code is sent with is a 500.
  */
 export function errorForStatus(status: number, message: string, detail?: string, options?: ErrorOptions): HttpError {
-  const entry = Object.entries(STATUS_BY_CODE).find(([, candidate]) => candidate === status);
-  return new HttpError((entry?.[0] as ErrorCode | undefined) ?? ErrorCode.Internal, message, detail, options);
+  const code = Object.values(ErrorCode).find((candidate) => STATUS_BY_CODE[candidate] === status) ?? ErrorCode.Internal;
+  return new HttpError(code, message, detail, options);
 }
 
 /**
@@ -101,9 +102,6 @@ export function sendError(res: Response, error: HttpError): void {
   res.status(error.status).json(body);
 }
 
-/** Reads the message of any caught value: the kit's, so every server reads one the same way. */
-export { errorMessage };
-
 /**
  * Extract a message like errorMessage does, with an HttpError's detail appended.
  *
@@ -115,7 +113,8 @@ export { errorMessage };
  * one-liner like `Failed to connect to server "x"`.
  */
 export function errorDetailMessage(err: unknown): string {
-  if (err instanceof HttpError && err.detail) {
+  const hasDetail = err instanceof HttpError && err.detail;
+  if (hasDetail) {
     return `${err.message}: ${err.detail}`;
   }
   return errorMessage(err);
@@ -124,7 +123,7 @@ export function errorDetailMessage(err: unknown): string {
 // The router's own codes and `extensions.detail` are not server-kit's yet: cubicecho/server-kit#23.
 /**
  * Builds a GraphQL error with diagnostics in `extensions.detail`, or with one of the router's own codes. For the kit's
- * codes and no detail, use the kit's factories (`badInput`, `notFound`, ...).
+ * codes and no detail, use the kit's factories (`badInput`, `notFound`, ...), not the `http*` ones here.
  *
  * @param code - What clients branch on.
  * @param message - A sentence the UI may show.

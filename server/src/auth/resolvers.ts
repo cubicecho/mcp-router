@@ -16,7 +16,7 @@ import {
   GraphQLString,
 } from 'graphql';
 import { z } from 'zod';
-import type { Context } from '../core/context.ts';
+import { type Context, PEOPLE_ONLY } from '../core/context.ts';
 import { parseOrThrow } from '../core/validation.ts';
 import { Role, users } from '../db/tables/users.ts';
 import { handField } from '../graphql/hand-field.ts';
@@ -198,7 +198,7 @@ function requireOperator(ctx: Context): string {
     throw unauthenticated('Sign in first.');
   }
   if (ctx.userId === null || ctx.keyId !== null) {
-    throw forbidden('Only a person signed in to the router can do this. An API key cannot.');
+    throw forbidden(PEOPLE_ONLY);
   }
   return ctx.userId;
 }
@@ -233,7 +233,7 @@ export function authQueries(): GraphQLFieldConfigMap<unknown, Context> {
         const { providers } = await ctx.auth.api.listOidcProviders({ headers: ctx.headers });
         const ssoProviders = providers.map(({ providerId, name }) => ({
           name,
-          signInUrl: oidcSignInUrl(ctx.authHost.baseUrl(), providerId),
+          signInUrl: oidcSignInUrl(ctx.auth.options.baseURL, providerId),
         }));
         const isNew = (await isSetUp(ctx.auth)) === false;
         const { needsCode, generatedCode, endsAt } = ctx.auth.setupGate;
@@ -326,7 +326,8 @@ export function authMutations(): GraphQLFieldConfigMap<unknown, Context> {
           { ...args, canManage: args.canManage ?? false },
           'API key',
         );
-        if (input.canManage && ctx.role !== Role.Admin) {
+        const grantsBeyondRole = input.canManage && ctx.role !== Role.Admin;
+        if (grantsBeyondRole) {
           throw forbidden('Only an admin can make a key that manages servers.');
         }
         return createKey(ctx.db, ctx.auth, { userId, ...input });

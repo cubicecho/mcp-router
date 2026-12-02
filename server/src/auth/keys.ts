@@ -1,6 +1,6 @@
 import { defaultKeyHasher } from '@better-auth/api-key';
 import { notFound } from '@cubicecho/server-kit/graphql';
-import { SECONDS_PER_DAY } from '@mcp-router/shared';
+import { API_KEY_DEFAULTS, SECONDS_PER_DAY } from '@mcp-router/shared';
 import { and, desc, eq, type SQL, sql } from 'drizzle-orm';
 import { CALLER_AGENT } from '../core/context.ts';
 import { isRecord } from '../core/is-record.ts';
@@ -31,9 +31,6 @@ const IMPORTED_NAMES: Readonly<Record<ImportedFrom, string>> = {
   [ImportedFrom.Settings]: 'Imported router token',
   [ImportedFrom.Env]: 'MCP_ROUTER_TOKEN',
 };
-
-/** How many characters of an imported token are kept in the clear, as the plugin keeps of a minted key. */
-const VISIBLE_CHARS = 6;
 
 /** An API key as the operator sees it. Never the key itself, which exists only in the answer to `createApiKey`. */
 export interface ApiKeySummary {
@@ -221,7 +218,8 @@ export async function revokeKey(db: DB, id: string, { userId, isAdmin }: KeyAcce
     .delete(apikeys)
     .where(and(eq(apikeys.id, id), isTheirs))
     .returning({ id: apikeys.id });
-  if (deleted.length === 0) {
+  const isUnknown = deleted.length === 0;
+  if (isUnknown) {
     throw notFound(`No API key with id "${id}".`);
   }
 }
@@ -246,7 +244,7 @@ export async function importToken(db: DB, token: string, from: ImportedFrom): Pr
     .insert(apikeys)
     .values({
       name: IMPORTED_NAMES[from],
-      start: token.slice(0, VISIBLE_CHARS),
+      start: token.slice(0, API_KEY_DEFAULTS.visibleChars),
       prefix: null,
       key: hash,
       referenceId: IMPORTED_KEY_OWNER,

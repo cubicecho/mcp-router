@@ -10,15 +10,15 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { createTestAuthHost, mintTestKey } from '../../auth/__tests__/test-auth.ts';
-import type { AuthHost } from '../../auth/auth-host.ts';
+import { createTestAuth, mintTestKey } from '../../auth/__tests__/test-auth.ts';
+import type { Auth } from '../../auth/better-auth.ts';
 import type { ConfigStore } from '../../config/store.ts';
 import { createTestDb, createTestStore } from '../../db/__tests__/test-db.ts';
 import type { Database } from '../../db/client.ts';
 import { GatewayManager } from '../../gateway/manager.ts';
 import { reconcileOnChange } from '../../gateway/reconcile.ts';
 import { ADMIN_TOOLS } from '../../graphql/admin-mcp.ts';
-import { ADMIN_MCP_PATH, createApp } from '../app.ts';
+import { ADMIN_MCP_PATH, type BuiltApp, createApp } from '../app.ts';
 
 const { maxDepth, maxAliases, maxPageSize } = OPERATION_LIMIT_DEFAULTS;
 
@@ -28,8 +28,8 @@ describe('/graphql and /admin/mcp', () => {
   let store: ConfigStore;
   let manager: GatewayManager;
   let token: string;
-  let authHost: AuthHost;
-  let app: ReturnType<typeof createApp>;
+  let auth: Auth;
+  let app: BuiltApp['app'];
 
   beforeAll(async () => {
     delete process.env.MCP_ROUTER_TOKEN;
@@ -37,11 +37,17 @@ describe('/graphql and /admin/mcp', () => {
     database = await createTestDb();
     dataDir = await mkdtemp(path.join(tmpdir(), 'mcp-router-graphql-http-'));
     store = await createTestStore(database, dataDir);
-    authHost = createTestAuthHost(database.db);
-    token = await mintTestKey(database.db, authHost);
+    auth = createTestAuth(database.db);
+    token = await mintTestKey(database.db, auth);
     manager = new GatewayManager(() => store.getSettings());
     reconcileOnChange({ store, manager });
-    app = createApp({ db: database.db, authHost, store, manager, appDistDir: path.join(dataDir, 'no-such-dist') });
+    ({ app } = createApp({
+      db: database.db,
+      auth,
+      store,
+      manager,
+      appDistDir: path.join(dataDir, 'no-such-dist'),
+    }));
   });
 
   afterAll(async () => {

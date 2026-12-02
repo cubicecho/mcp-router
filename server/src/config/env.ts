@@ -4,7 +4,7 @@
 import path from 'node:path';
 import { DATABASE_DEFAULTS, isPrivateHost } from '@cubicecho/server-kit/db';
 import type { SettingsFile } from '@mcp-router/shared';
-import { AUTH_DEFAULTS, type AuthSettings, HTTP_DEFAULTS } from '../core/defaults.ts';
+import { CONNECTION_DEFAULTS, OIDC_DEFAULTS, type OidcSettings, SECRET_DEFAULTS } from '../core/defaults.ts';
 
 /** The token `.env.example` used to ship with, which protects nothing once it is public. */
 const PLACEHOLDER_TOKEN = 'change-me';
@@ -26,6 +26,9 @@ const FALSY_ENV = new Set(['0', 'false', 'no', 'off']);
 
 /** The URL schemes a browser can reach the router at, as `URL.protocol` writes them. */
 const HTTP_PROTOCOLS: ReadonlySet<string> = new Set(['http:', 'https:']);
+
+/** The names and addresses only this machine can reach. A URL's hostname brackets IPv6, a bind address doesn't. */
+const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
 
 /** A hop count: digits only. */
 const HOP_COUNT = /^\d+$/;
@@ -55,7 +58,8 @@ export const OIDC_CLIENT_AUTH_METHODS = ['client_secret_basic', 'client_secret_p
  */
 function envMs(value: string | undefined, fallback: number, min: number): number {
   const parsed = Number(value?.trim() || Number.NaN);
-  return Number.isInteger(parsed) && parsed >= min ? parsed : fallback;
+  const isUsable = Number.isInteger(parsed) && parsed >= min;
+  return isUsable ? parsed : fallback;
 }
 
 /**
@@ -88,15 +92,26 @@ export function dataDir(env: NodeJS.ProcessEnv = process.env): string {
  */
 export function listenPort(settingsPort: number, env: NodeJS.ProcessEnv = process.env): number {
   const raw = env.PORT;
-  if (raw === undefined || raw === '') {
+  const isUnset = raw === undefined || raw === '';
+  if (isUnset) {
     return settingsPort;
   }
   const port = Number(raw);
-  const isPort = Number.isInteger(port) && port >= 0 && port <= MAX_PORT;
-  if (isPort === false) {
+  const isOutOfRange = Number.isInteger(port) === false || port < 0 || port > MAX_PORT;
+  if (isOutOfRange) {
     throw new Error(`PORT is "${raw}", which is not a port number. Set it to a whole number from 0 to ${MAX_PORT}.`);
   }
   return port;
+}
+
+/**
+ * Tells whether a host is one only this machine can reach.
+ *
+ * @param host - A bind address (`HOST`), or a URL's hostname.
+ * @returns True for localhost, 127.0.0.1 and ::1, bracketed or not.
+ */
+export function isLoopbackHost(host: string): boolean {
+  return LOOPBACK_HOSTS.has(host);
 }
 
 /**
@@ -122,12 +137,12 @@ export function publicUrl(env: NodeJS.ProcessEnv = process.env): string | undefi
   if (configured === '') {
     return undefined;
   }
-  const isUrl = URL.canParse(configured);
-  if (isUrl === false) {
+  const isMalformed = URL.canParse(configured) === false;
+  if (isMalformed) {
     throw new Error(`PUBLIC_URL is not a URL: "${configured}"`);
   }
-  const isHttp = HTTP_PROTOCOLS.has(new URL(configured).protocol);
-  if (isHttp === false) {
+  const isOtherScheme = HTTP_PROTOCOLS.has(new URL(configured).protocol) === false;
+  if (isOtherScheme) {
     throw new Error(`PUBLIC_URL must be an http(s) URL, not "${configured}"`);
   }
   return configured;
@@ -160,10 +175,10 @@ export function setupCode(env: NodeJS.ProcessEnv = process.env): string {
  * wins.
  *
  * @param [env] - The process environment.
- * @returns `OPEN_SETUP` as a switch, or `AUTH_DEFAULTS.openSetup`.
+ * @returns `OPEN_SETUP` as a switch, or `SECRET_DEFAULTS.openSetup`.
  */
 export function openSetup(env: NodeJS.ProcessEnv = process.env): boolean {
-  return env.OPEN_SETUP === undefined ? AUTH_DEFAULTS.openSetup : envFlag(env.OPEN_SETUP);
+  return env.OPEN_SETUP === undefined ? SECRET_DEFAULTS.openSetup : envFlag(env.OPEN_SETUP);
 }
 
 /** Variables that did something before 4.0 and do nothing now, with what to do instead. */
@@ -218,11 +233,14 @@ export function isPrivateAddress(url: string): boolean {
  * @remarks
  * The sign-in throttle keys on `req.ip`: behind an untrusted proxy every client shares one budget, and trusting a hop
  * that isn't a proxy lets a client pick its own address.
+ *
+ * `true` believes every hop, so any client can name its own address; prefer a hop count or a subnet.
  */
 export function trustProxy(env: NodeJS.ProcessEnv = process.env): boolean | number | string {
   const value = (env.TRUST_PROXY ?? '').trim();
   const normalised = value.toLowerCase();
-  if (value === '' || FALSY_ENV.has(normalised)) {
+  const isOff = value === '' || FALSY_ENV.has(normalised);
+  if (isOff) {
     return false;
   }
   if (HOP_COUNT.test(value)) {
@@ -259,14 +277,17 @@ export function envToken(env: NodeJS.ProcessEnv = process.env): string | undefin
  * @returns The reason, as the end of a sentence ("is not set"), or undefined when it may.
  */
 export function describeWeakSecret(secret: string | undefined): string | undefined {
-  if (secret === undefined || secret === '') {
+  const isUnset = secret === undefined || secret === '';
+  if (isUnset) {
     return 'is not set';
   }
-  if (secret === DEV_SECRET || secret === PLACEHOLDER_SECRET) {
+  const isKnownSecret = secret === DEV_SECRET || secret === PLACEHOLDER_SECRET;
+  if (isKnownSecret) {
     return 'is a published default';
   }
-  if (secret.length < AUTH_DEFAULTS.minSecretLength) {
-    return `is shorter than ${AUTH_DEFAULTS.minSecretLength} characters`;
+  const isTooShort = secret.length < SECRET_DEFAULTS.minSecretLength;
+  if (isTooShort) {
+    return `is shorter than ${SECRET_DEFAULTS.minSecretLength} characters`;
   }
   return undefined;
 }
@@ -299,7 +320,7 @@ export interface OidcConfig {
   /** `@better-auth/sso` has no public clients. */
   clientSecret: string;
   /** How the secret is sent. The provider must expect the same. */
-  clientAuth: AuthSettings['oidcClientAuth'];
+  clientAuth: OidcSettings['clientAuth'];
   /** What the login page's button calls the provider. */
   name: string;
 }
@@ -317,7 +338,8 @@ export function oidcConfig(env: NodeJS.ProcessEnv = process.env): OidcConfig | n
   const issuer = env.OIDC_ISSUER?.trim() ?? '';
   const clientId = env.OIDC_CLIENT_ID?.trim() ?? '';
   const clientSecret = env.OIDC_CLIENT_SECRET?.trim() ?? '';
-  if (issuer === '' || clientId === '' || clientSecret === '') {
+  const isIncomplete = issuer === '' || clientId === '' || clientSecret === '';
+  if (isIncomplete) {
     return null;
   }
   const clientAuth = env.OIDC_CLIENT_AUTH?.trim();
@@ -325,8 +347,8 @@ export function oidcConfig(env: NodeJS.ProcessEnv = process.env): OidcConfig | n
     issuer,
     clientId,
     clientSecret,
-    clientAuth: clientAuth === 'client_secret_post' ? clientAuth : AUTH_DEFAULTS.oidcClientAuth,
-    name: env.OIDC_NAME?.trim() || AUTH_DEFAULTS.oidcName,
+    clientAuth: clientAuth === 'client_secret_post' ? clientAuth : OIDC_DEFAULTS.clientAuth,
+    name: env.OIDC_NAME?.trim() || OIDC_DEFAULTS.providerName,
   };
 }
 
@@ -337,7 +359,7 @@ export function oidcConfig(env: NodeJS.ProcessEnv = process.env): OidcConfig | n
  * @returns The timeout in ms.
  */
 export function keepAliveTimeoutMs(env: NodeJS.ProcessEnv = process.env): number {
-  return envMs(env.HTTP_KEEP_ALIVE_TIMEOUT_MS, HTTP_DEFAULTS.keepAliveTimeoutMs, 0);
+  return envMs(env.HTTP_KEEP_ALIVE_TIMEOUT_MS, CONNECTION_DEFAULTS.keepAliveTimeoutMs, 0);
 }
 
 /**
@@ -347,7 +369,7 @@ export function keepAliveTimeoutMs(env: NodeJS.ProcessEnv = process.env): number
  * @returns The timeout in ms.
  */
 export function outboundKeepAliveTimeoutMs(env: NodeJS.ProcessEnv = process.env): number {
-  return envMs(env.HTTP_OUTBOUND_KEEP_ALIVE_TIMEOUT_MS, HTTP_DEFAULTS.outboundKeepAliveTimeoutMs, 1);
+  return envMs(env.HTTP_OUTBOUND_KEEP_ALIVE_TIMEOUT_MS, CONNECTION_DEFAULTS.outboundKeepAliveTimeoutMs, 1);
 }
 
 /**
@@ -362,15 +384,16 @@ export function databaseUrl(env: NodeJS.ProcessEnv = process.env): string {
   const url = env.DATABASE_URL?.trim() ?? '';
   if (url === '') {
     throw new Error(
-      '[db] DATABASE_URL is not set. The router stores its config in Postgres: set it to a postgres:// URL, such as ' +
+      'DATABASE_URL is not set. The router stores its config in Postgres: set it to a postgres:// URL, such as ' +
         'postgres://mcp_router:secret@postgres:5432/mcp_router (docker-compose.yml runs one beside the router).',
     );
   }
-  if (POSTGRES_URL.test(url) === false) {
+  const isOtherScheme = POSTGRES_URL.test(url) === false;
+  if (isOtherScheme) {
     // The scheme only: the rest may hold a password.
     const scheme = url.includes('://') ? `${url.split('://')[0]}://` : 'a path';
     throw new Error(
-      `[db] DATABASE_URL must be a postgres:// or postgresql:// URL, not ${scheme}. The router runs on Postgres only.`,
+      `DATABASE_URL must be a postgres:// or postgresql:// URL, not ${scheme}. The router runs on Postgres only.`,
     );
   }
   return url;
@@ -421,12 +444,14 @@ export function refuseBadAuthConfig(env: NodeJS.ProcessEnv = process.env): void 
         'or none. A public client, with no secret, is not supported: make it a confidential one at the provider.',
     );
   }
-  if (issuer !== '' && URL.canParse(issuer) === false) {
+  const isBadIssuer = issuer !== '' && URL.canParse(issuer) === false;
+  if (isBadIssuer) {
     throw new Error(`OIDC_ISSUER is not a URL: ${issuer}`);
   }
   const clientAuth = env.OIDC_CLIENT_AUTH?.trim() ?? '';
   const isKnownClientAuth = OIDC_CLIENT_AUTH_METHODS.some((method) => method === clientAuth);
-  if (clientAuth !== '' && isKnownClientAuth === false) {
+  const isUnknownClientAuth = clientAuth !== '' && isKnownClientAuth === false;
+  if (isUnknownClientAuth) {
     throw new Error(`OIDC_CLIENT_AUTH must be one of ${OIDC_CLIENT_AUTH_METHODS.join(', ')}.`);
   }
 }

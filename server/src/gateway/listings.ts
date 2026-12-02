@@ -8,8 +8,8 @@ import {
   listAllResourceTemplates,
   listAllTools,
 } from '@cubicecho/agent-mcp-pool';
+import { errorMessage } from '@cubicecho/server-kit/graphql';
 import type { ActivityEntry, WorkspaceConfig } from '@mcp-router/shared';
-import { errorMessage } from '../core/errors.ts';
 import { emptyOnMissing } from './capability.ts';
 import type { DownstreamClient } from './downstream.ts';
 import { type EndpointScope, scopedDeps, workspaceScope } from './endpoint-scope.ts';
