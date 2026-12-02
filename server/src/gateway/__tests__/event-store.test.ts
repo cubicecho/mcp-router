@@ -1,8 +1,9 @@
 import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js';
 import { describe, expect, it } from 'vitest';
 import { BoundedEventStore } from '../event-store.ts';
+import { McpNotification } from '../mcp-method.ts';
 
-const msg = (id: number): JSONRPCMessage => ({ jsonrpc: '2.0', method: 'notifications/message', params: { id } });
+const msg = (id: number): JSONRPCMessage => ({ jsonrpc: '2.0', method: McpNotification.Message, params: { id } });
 
 /** Collect the (eventId, message) pairs replayed after `anchor` on `store`. */
 async function replay(store: BoundedEventStore, anchor: string) {

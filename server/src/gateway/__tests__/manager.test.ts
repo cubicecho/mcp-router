@@ -1,8 +1,14 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
-import type { ActivityEntry } from '@mcp-router/shared';
-import { serverConfigSchema, settingsFileSchema, workspaceConfigSchema } from '@mcp-router/shared';
+import {
+  type ActivityEntry,
+  CallVia,
+  HttpStatus,
+  serverConfigSchema,
+  settingsFileSchema,
+  workspaceConfigSchema,
+} from '@mcp-router/shared';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { describe, expect, it } from 'vitest';
@@ -10,6 +16,7 @@ import { ACTIVITY_DEFAULTS } from '../../core/defaults.ts';
 import { SERVER_VERSION } from '../../core/version.ts';
 import { workspaceInstanceKey } from '../instance-key.ts';
 import { GatewayManager } from '../manager.ts';
+import { McpMethod } from '../mcp-method.ts';
 import { ECHO_INSTRUCTIONS } from './fixtures/echo-instructions.ts';
 
 const settings = settingsFileSchema.parse({});
@@ -29,8 +36,8 @@ async function newManager(names: string[]): Promise<GatewayManager> {
 
 const baseEntry: Omit<ActivityEntry, 'id'> = {
   at: '2026-01-01T00:00:00.000Z',
-  via: 'direct',
-  method: 'tools/call',
+  via: CallVia.Direct,
+  method: McpMethod.ToolsCall,
   ok: true,
   durationMs: 1,
 };
@@ -237,7 +244,7 @@ describe('GatewayManager workspaces', () => {
     await manager.reconcile([stdioConfig('gh')], [workspace({ gh: {} }, { enabled: false })]);
 
     await expect(manager.getClient(workspaceInstanceKey('acme', 'gh'))).rejects.toMatchObject({
-      status: 404,
+      status: HttpStatus.NotFound,
       message: expect.stringContaining('Server "gh" is disabled'),
     });
   });
@@ -289,12 +296,12 @@ describe('GatewayManager stdio failures', () => {
     await manager.reconcile([crashingConfig('boom', "console.error('nope'); process.exit(1)")]);
 
     // First use dials and fails: 502, carrying what the child said.
-    await expect(manager.getClient('boom')).rejects.toMatchObject({ status: 502, detail: /nope/ });
+    await expect(manager.getClient('boom')).rejects.toMatchObject({ status: HttpStatus.BadGateway, detail: /nope/ });
     // Inside the backoff window an ordinary use is refused without dialling at all.
-    await expect(manager.getClient('boom')).rejects.toMatchObject({ status: 503 });
+    await expect(manager.getClient('boom')).rejects.toMatchObject({ status: HttpStatus.ServiceUnavailable });
     // Restart is an explicit "try it again now", so it dials through the backoff
     // and answers with the failure rather than with the backoff it just cleared.
-    await expect(manager.restart('boom')).rejects.toMatchObject({ status: 502, detail: /nope/ });
+    await expect(manager.restart('boom')).rejects.toMatchObject({ status: HttpStatus.BadGateway, detail: /nope/ });
     await manager.stopAll();
   });
 
@@ -652,7 +659,7 @@ describe('GatewayManager lifecycle over the pool', () => {
       expect(manager.status('echo')).toMatchObject({ state: 'stopped', pid: undefined });
       expect(manager.enabledNames()).toEqual([]);
       await expect(manager.getClient('echo')).rejects.toMatchObject({
-        status: 404,
+        status: HttpStatus.NotFound,
         message: expect.stringContaining('Server "echo" is disabled'),
       });
     } finally {
@@ -664,7 +671,7 @@ describe('GatewayManager lifecycle over the pool', () => {
     const manager = new GatewayManager(() => settings);
     await manager.reconcile([echoConfig('echo')]);
     await expect(manager.getClient('ghost')).rejects.toMatchObject({
-      status: 404,
+      status: HttpStatus.NotFound,
       message: expect.stringContaining('Unknown server "ghost"'),
     });
     await manager.stopAll();

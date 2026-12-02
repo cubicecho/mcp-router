@@ -1,4 +1,4 @@
-import type { ActivityEntry } from '@mcp-router/shared';
+import { type ActivityEntry, CallVia } from '@mcp-router/shared';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { Server } from '@modelcontextprotocol/sdk/server/index.js';
@@ -10,6 +10,7 @@ import { type AggregateDeps, createAggregateServer } from '../aggregate-proxy.ts
 import { proxyCapabilities } from '../capability.ts';
 import { createProxyServer } from '../direct-proxy.ts';
 import { mergeInstructions } from '../instructions.ts';
+import { McpMethod } from '../mcp-method.ts';
 import { SubscriptionLedger } from '../subscriptions.ts';
 import type { ProxyDeps } from '../track.ts';
 
@@ -71,9 +72,9 @@ describe('proxy activity recording', () => {
     expect(activity).toHaveLength(1);
     expect(activity[0]).toMatchObject({
       name: 'demo',
-      method: 'tools/call',
+      method: McpMethod.ToolsCall,
       target: 'echo',
-      via: 'direct',
+      via: CallVia.Direct,
       ok: true,
     });
     expect(activity[0]?.result).toMatchObject({ content: [{ type: 'text', text: 'echo:hi' }] });
@@ -110,7 +111,7 @@ describe('proxy activity recording', () => {
     await close();
 
     expect(activity).toHaveLength(1);
-    expect(activity[0]).toMatchObject({ method: 'tools/list', ok: false });
+    expect(activity[0]).toMatchObject({ method: McpMethod.ToolsList, ok: false });
     expect(activity[0]?.error).toContain('connection reset');
   });
 
@@ -127,7 +128,7 @@ describe('proxy activity recording', () => {
     await close();
 
     expect(activity).toHaveLength(1);
-    expect(activity[0]).toMatchObject({ method: 'tools/call', target: 'broken', ok: false });
+    expect(activity[0]).toMatchObject({ method: McpMethod.ToolsCall, target: 'broken', ok: false });
     expect(activity[0]?.error).toContain('downstream boom');
   });
 
@@ -144,7 +145,7 @@ describe('proxy activity recording', () => {
     // The isError result must still reach the client unmodified.
     expect(result).toMatchObject({ isError: true, content: [{ type: 'text', text: 'boom' }] });
     expect(activity).toHaveLength(1);
-    expect(activity[0]).toMatchObject({ method: 'tools/call', target: 'echo', ok: false });
+    expect(activity[0]).toMatchObject({ method: McpMethod.ToolsCall, target: 'echo', ok: false });
     expect(activity[0]?.error).toContain('boom');
   });
 
@@ -158,7 +159,7 @@ describe('proxy activity recording', () => {
     await client.callTool({ name: 'echo', arguments: {} });
     await close();
 
-    expect(activity[0]).toMatchObject({ method: 'tools/call', ok: false });
+    expect(activity[0]).toMatchObject({ method: McpMethod.ToolsCall, ok: false });
     expect(activity[0]?.error).toContain('quota exceeded');
   });
 
@@ -202,9 +203,9 @@ describe('aggregate activity recording', () => {
     expect(activity).toHaveLength(1);
     expect(activity[0]).toMatchObject({
       name: 'alpha',
-      method: 'tools/call',
+      method: McpMethod.ToolsCall,
       target: 'echo',
-      via: 'aggregate',
+      via: CallVia.Aggregate,
       ok: false,
     });
     expect(activity[0]?.error).toContain('nope');
@@ -293,7 +294,12 @@ describe('aggregate activity recording', () => {
 
     expect(result.tools).toEqual([]);
     expect(activity).toHaveLength(1);
-    expect(activity[0]).toMatchObject({ name: 'alpha', method: 'tools/list', via: 'aggregate', ok: false });
+    expect(activity[0]).toMatchObject({
+      name: 'alpha',
+      method: McpMethod.ToolsList,
+      via: CallVia.Aggregate,
+      ok: false,
+    });
     expect(activity[0]?.error).toContain('repeated the tools/list cursor');
   });
 
@@ -313,7 +319,12 @@ describe('aggregate activity recording', () => {
 
     expect(result.resources).toEqual([]);
     expect(activity).toHaveLength(1);
-    expect(activity[0]).toMatchObject({ name: 'alpha', method: 'resources/list', via: 'aggregate', ok: false });
+    expect(activity[0]).toMatchObject({
+      name: 'alpha',
+      method: McpMethod.ResourcesList,
+      via: CallVia.Aggregate,
+      ok: false,
+    });
     expect(activity[0]?.error).toContain('repeated the resources/list cursor');
   });
 
@@ -341,7 +352,7 @@ describe('aggregate activity recording', () => {
 
     expect(result.tools.map((t) => t.name)).toEqual(['good__echo']);
     expect(activity).toHaveLength(1);
-    expect(activity[0]).toMatchObject({ name: 'bad', method: 'tools/list', via: 'aggregate', ok: false });
+    expect(activity[0]).toMatchObject({ name: 'bad', method: McpMethod.ToolsList, via: CallVia.Aggregate, ok: false });
     expect(activity[0]?.error).toContain('ECONNREFUSED');
   });
 });
