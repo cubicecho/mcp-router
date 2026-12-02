@@ -1,4 +1,4 @@
-import type { RegistryKeyValueInput, RegistryServer } from '@mcp-router/shared';
+import { type RegistryKeyValueInput, RegistryPackageType, type RegistryServer } from '@mcp-router/shared';
 
 /** One way a registry entry can be installed: a package or a remote. */
 export interface PackageOption {
@@ -38,7 +38,7 @@ export function buildOptions(server: RegistryServer): PackageOption[] {
  */
 export function defaultSelector(server: RegistryServer): string {
   const packages = server.packages ?? [];
-  const npmIndex = packages.findIndex((pkg) => pkg.registryType === 'npm');
+  const npmIndex = packages.findIndex((pkg) => pkg.registryType === RegistryPackageType.Npm);
   if (npmIndex >= 0) {
     return String(npmIndex);
   }

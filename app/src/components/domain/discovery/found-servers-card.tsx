@@ -82,7 +82,8 @@ export function FoundServersCard({ servers }: FoundServersCardProps) {
           server={adding}
           open
           onOpenChange={(open) => {
-            if (open === false) {
+            const isClosing = open === false;
+            if (isClosing) {
               setAdding(null);
             }
           }}

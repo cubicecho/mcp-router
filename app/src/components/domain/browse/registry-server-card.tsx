@@ -45,7 +45,8 @@ export function RegistryServerCard({ registry, server, onInstalled }: RegistrySe
   // An install of this registry entry, if one exists locally.
   const { data: installedServers } = useServers();
   const installed = installedServers?.find(
-    (s) => s.config.source.type === SourceType.Registry && s.config.source.serverName === server.name,
+    (installed) =>
+      installed.config.source.type === SourceType.Registry && installed.config.source.serverName === server.name,
   );
 
   const linkUrl = server.websiteUrl ?? server.repository?.url;

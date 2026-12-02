@@ -19,13 +19,16 @@ import { useCanManage } from '@/lib/viewer';
  */
 function overrideLabels(member: WorkspaceMember): string[] {
   const labels: string[] = [];
-  if (member.env && Object.keys(member.env).length > 0) {
+  const hasEnv = Object.keys(member.env ?? {}).length > 0;
+  const hasArgs = (member.args ?? []).length > 0;
+  const hasHeaders = Object.keys(member.headers ?? {}).length > 0;
+  if (hasEnv) {
     labels.push('env');
   }
-  if (member.args && member.args.length > 0) {
+  if (hasArgs) {
     labels.push('args');
   }
-  if (member.headers && Object.keys(member.headers).length > 0) {
+  if (hasHeaders) {
     labels.push('headers');
   }
   if (member.url) {
@@ -69,7 +72,7 @@ export function MembersCard({ workspace }: MembersCardProps) {
       description="The servers this workspace exposes. Disable one to drop it from the aggregate without removing its overrides. Edit the workspace to change membership or per-workspace parameters."
       emptySlot={<EmptyState compact title="This workspace has no servers yet. Edit it to add some." />}
       contentSlot={memberEntries.map(([name, member]) => {
-        const server = servers?.find((s) => s.config.name === name);
+        const server = servers?.find((candidate) => candidate.config.name === name);
         const enabled = member.enabled ?? true;
         const overrides = overrideLabels(member);
         const isStdio = server?.config.transport.type === TRANSPORT_STDIO;

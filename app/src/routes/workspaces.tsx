@@ -75,7 +75,9 @@ function WorkspacesPage() {
               </TableHeader>
               <TableBody>
                 {data.map((workspace) => {
-                  const memberCount = Object.values(workspace.members).filter((m) => m.enabled ?? true).length;
+                  const memberCount = Object.values(workspace.members).filter(
+                    (member) => member.enabled ?? true,
+                  ).length;
                   return (
                     <TableRow key={workspace.slug}>
                       <TableCell className="font-medium">

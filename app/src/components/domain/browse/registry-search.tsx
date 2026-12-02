@@ -50,7 +50,10 @@ export function RegistrySearch(props: RegistrySearchProps) {
   const [searchInput, setSearchInput] = useState(search);
 
   const registry =
-    selectedRegistry ?? registries?.find((r) => r.name === DEFAULT_REGISTRY.name)?.name ?? registries?.[0]?.name ?? '';
+    selectedRegistry ??
+    registries?.find((registry) => registry.name === DEFAULT_REGISTRY.name)?.name ??
+    registries?.[0]?.name ??
+    '';
 
   const results = useRegistrySearch(registry, search);
   const servers = results.data?.pages.flatMap((page) => page.servers) ?? [];
@@ -61,7 +64,7 @@ export function RegistrySearch(props: RegistrySearchProps) {
         <Combobox
           className="w-48"
           aria-label="Registry"
-          options={(registries ?? []).map((r) => ({ value: r.name, label: r.name }))}
+          options={(registries ?? []).map((registry) => ({ value: registry.name, label: registry.name }))}
           value={registry}
           onValueChange={(registry) => onViewChange({ ...view, registry })}
           disabled={registriesPending}

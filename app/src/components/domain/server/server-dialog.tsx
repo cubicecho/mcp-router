@@ -154,7 +154,8 @@ function oauthClientChange(
   if (!id) {
     return current ? null : undefined;
   }
-  if (id === current && !secret) {
+  const isUnchanged = id === current && !secret;
+  if (isUnchanged) {
     return undefined;
   }
   return { clientId: id, ...(secret ? { clientSecret: secret } : {}) };
@@ -305,7 +306,8 @@ export function ServerDialog({ open, onOpenChange, server }: ServerDialogProps) 
         form.setFieldValue('headerRows', recordToRows(config.transport.headers));
         setMode(MODE_HTTP);
       }
-      if (config.name && !form.getFieldValue('name')) {
+      const canSuggestName = config.name && !form.getFieldValue('name');
+      if (canSuggestName) {
         const suggested = serverNameSchema.safeParse(config.name);
         if (suggested.success) {
           form.setFieldValue('name', suggested.data);

@@ -57,7 +57,9 @@ export function OAuthSignInButton({ name, onSignedIn, variant = 'info', size = '
       return;
     }
     const timer = window.setInterval(() => {
-      if (popup.current?.closed !== false) {
+      // A window the browser lost track of counts as closed.
+      const isClosed = popup.current?.closed !== false;
+      if (isClosed) {
         popup.current = null;
         setWaiting(false);
         invalidateRef.current();
@@ -69,11 +71,13 @@ export function OAuthSignInButton({ name, onSignedIn, variant = 'info', size = '
   useEffect(() => {
     const handleMessage = (event: MessageEvent) => {
       // Only the window this button opened, and only the router's own message from it.
-      if (popup.current === null || event.source !== popup.current) {
+      const isFromOurWindow = popup.current !== null && event.source === popup.current;
+      if (isFromOurWindow === false) {
         return;
       }
       const parsed = oauthResultMessageSchema.safeParse(event.data);
-      if (!parsed.success || parsed.data.server !== name) {
+      const isOurResult = parsed.success && parsed.data.server === name;
+      if (isOurResult === false) {
         return;
       }
       popup.current = null;
@@ -99,7 +103,9 @@ export function OAuthSignInButton({ name, onSignedIn, variant = 'info', size = '
       { name, origin: window.location.origin },
       {
         onSuccess: (result) => {
-          if (result.signedIn || !result.authorizationUrl) {
+          const { signedIn, authorizationUrl } = result;
+          const needsNoLogin = signedIn || !authorizationUrl;
+          if (needsNoLogin) {
             opened?.close();
             popup.current = null;
             invalidateServers();
@@ -107,11 +113,12 @@ export function OAuthSignInButton({ name, onSignedIn, variant = 'info', size = '
             onSignedInRef.current?.();
             return;
           }
-          if (opened && !opened.closed) {
-            opened.location.href = result.authorizationUrl;
+          const isWindowOpen = opened !== null && opened.closed === false;
+          if (isWindowOpen) {
+            opened.location.href = authorizationUrl;
             setWaiting(true);
           } else {
-            setBlockedUrl(result.authorizationUrl);
+            setBlockedUrl(authorizationUrl);
           }
         },
         onError: (error) => {
