@@ -42,11 +42,7 @@ export function PeopleCard() {
                       onCheckedChange={(isAdmin) =>
                         setRole.mutate(
                           { userId: id, role: isAdmin ? UsersRoleEnum.Admin : UsersRoleEnum.User },
-                          {
-                            onSuccess: () =>
-                              toasts.success(`${name || email} is ${isAdmin ? 'an admin' : 'a user'} now`),
-                            onError: toasts.apiError,
-                          },
+                          toasts.outcome(`${name || email} is ${isAdmin ? 'an admin' : 'a user'} now`),
                         )
                       }
                     />
