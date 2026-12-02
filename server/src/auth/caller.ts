@@ -1,6 +1,7 @@
 import { CALLER_AGENT, CALLER_OPERATOR, type Identity } from '../core/context.ts';
+import { Role } from '../db/tables/users.ts';
 import { type Auth, KEY_PREFIX, sessionUser } from './better-auth.ts';
-import { IMPORTED_KEY_OWNER } from './keys.ts';
+import { hasManageScope, IMPORTED_KEY_OWNER } from './keys.ts';
 
 /** The header a machine caller may send its key in, beside or instead of `Authorization: Bearer`. */
 export const API_KEY_HEADER = 'x-api-key';
@@ -8,7 +9,13 @@ export const API_KEY_HEADER = 'x-api-key';
 const BEARER_SCHEME = /^bearer\s+/i;
 
 /** Nobody: no credential, or one that does not hold. */
-export const ANONYMOUS: Readonly<Identity> = Object.freeze({ caller: null, userId: null, role: null, keyId: null });
+export const ANONYMOUS: Readonly<Identity> = Object.freeze({
+  caller: null,
+  userId: null,
+  role: null,
+  keyId: null,
+  canManage: false,
+});
 
 /** A request that sent a key two ways, and the two differ. Each door answers it in its own format. */
 export class ConflictingKeysError extends Error {
@@ -47,6 +54,19 @@ function presented(headers: Headers): Presented {
 }
 
 /**
+ * Whether an account is an admin now, so demoting a key's owner takes the key's scope with it.
+ *
+ * @param auth - The auth instance.
+ * @param userId - The account.
+ * @returns Their role is admin.
+ */
+async function isAdminUser(auth: Auth, userId: string): Promise<boolean> {
+  const { internalAdapter } = await auth.$context;
+  const user = await internalAdapter.findUserById(userId);
+  return user !== null && 'role' in user && user.role === Role.Admin;
+}
+
+/**
  * Checks an API key with better-auth's api-key plugin.
  *
  * @param auth - The auth instance.
@@ -59,7 +79,8 @@ async function keyIdentity(auth: Auth, key: string): Promise<Identity> {
     return ANONYMOUS;
   }
   const userId = verified.referenceId === IMPORTED_KEY_OWNER ? null : verified.referenceId;
-  return { caller: CALLER_AGENT, userId, role: null, keyId: verified.id };
+  const canManage = userId !== null && hasManageScope(verified.metadata) && (await isAdminUser(auth, userId));
+  return { caller: CALLER_AGENT, userId, role: null, keyId: verified.id, canManage };
 }
 
 /**
@@ -88,7 +109,8 @@ export async function readCaller(auth: Auth, headers: Headers): Promise<Identity
   }
   const user = await sessionUser(auth, headers);
   if (user !== null) {
-    return { caller: CALLER_OPERATOR, userId: user.userId, role: user.role, keyId: null };
+    const canManage = user.role === Role.Admin;
+    return { caller: CALLER_OPERATOR, userId: user.userId, role: user.role, keyId: null, canManage };
   }
   return keyIdentity(auth, bearer);
 }

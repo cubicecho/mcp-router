@@ -106,13 +106,16 @@ jobs:
           BETTER_AUTH_SECRET: ci-boot-only-secret-0123456789abcdef0123456789abcdef
       - name: Check /healthz
         run: curl -fsS http://127.0.0.1:3000/healthz
-      - name: A trusted network's session ends with the trust
+      - name: Set up, use, and recover
         env:
           BETTER_AUTH_SECRET: ci-boot-only-secret-0123456789abcdef0123456789abcdef
+          SETUP_CODE: ci-setup-code-0123456789abcdef
         run: |
           ask() { curl -sS "${@:2}" -H 'Content-Type: application/json' -d "$(jq -n --arg query "$1" '{$query}')" http://127.0.0.1:3000/graphql; }
-          SECURE_LOCAL_NET=true docker compose up -d --no-build --wait --wait-timeout 180
-          session="$(ask 'mutation { signInOnTrustedNetwork { token } }' | jq -er '.data.signInOnTrustedNetwork.token')"
+          docker compose up -d --no-build --wait --wait-timeout 180
+          ask '{ authConfig { setup { needsCode } } }' | jq -e '.data.authConfig.setup.needsCode == true'
+          ask 'mutation { setUp(email: "ci@example.com", code: "wrong-code") { token } }' | jq -e '.errors[0].extensions.code == "FORBIDDEN"'
+          session="$(ask "mutation { setUp(email: \"ci@example.com\", code: \"$SETUP_CODE\") { token } }" | jq -er '.data.setUp.token')"
           echo "::add-mask::$session"
           ask '{ me { role } }' -H "Authorization: Bearer $session" | jq -e '.data.me.role == "admin"'
           # The tests run on PGlite, which is one connection and another driver. This is the real pool and Postgres.
@@ -122,8 +125,13 @@ jobs:
           done
           ask 'mutation { createRegistry(values: { name: "official", url: "https://example.com" }) { id } }' -H "Authorization: Bearer $session" |
             jq -e '.errors[0].extensions.code == "CONFLICT"'
-          SECURE_LOCAL_NET=false docker compose up -d --no-build --wait --wait-timeout 180
-          ask '{ me { role } }' -H "Authorization: Bearer $session" | jq -e '.errors[0].extensions.code == "UNAUTHENTICATED"'
+          # The recovery command, in the image as it ships, signs the admin in once.
+          link="$(docker compose exec -T mcp-router node server/src/recover.ts | grep -o 'https\?://[^ ]*auth/link#token=[^ ]*')"
+          token="${link##*token=}"
+          echo "::add-mask::$token"
+          spent="$(ask "mutation { spendSignInLink(token: \"$token\") { token } }" | jq -er '.data.spendSignInLink.token')"
+          ask '{ me { email role } }' -H "Authorization: Bearer $spent" | jq -e '.data.me == { email: "ci@example.com", role: "admin" }'
+          ask "mutation { spendSignInLink(token: \"$token\") { token } }" | jq -e '.errors[0].extensions.code == "BAD_USER_INPUT"'
       - name: Logs
         if: failure()
         run: docker compose logs

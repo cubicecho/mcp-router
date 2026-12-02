@@ -7,7 +7,7 @@ import { HttpStatus } from '@mcp-router/shared';
 import express from 'express';
 import type { AuthHost } from '../auth/auth-host.ts';
 import { createApiKeyMiddleware, createCallerMiddleware, createOriginMiddleware } from '../auth/middleware.ts';
-import { trustProxy } from '../config/env.ts';
+import { isMcpOpen, trustProxy } from '../config/env.ts';
 import type { ConfigStore } from '../config/store.ts';
 import { createContextFactory } from '../core/context.ts';
 import { HTTP_DEFAULTS } from '../core/defaults.ts';
@@ -46,11 +46,6 @@ export interface AppDeps {
    * @defaultValue `createRateLimiter()`
    */
   limiter?: RateLimiter;
-  /**
-   * The router is on a trusted network (SECURE_LOCAL_NET): the proxied /mcp endpoints need no API key.
-   * @defaultValue false
-   */
-  trustedNetwork?: boolean;
 }
 
 /** The path the router's own management schema is served at as MCP tools. Beside /mcp, which proxies servers. */
@@ -132,7 +127,7 @@ export function createApp(deps: AppDeps): express.Express {
   app.use(
     '/mcp',
     originGuard,
-    createApiKeyMiddleware(authHost, { trustedNetwork: deps.trustedNetwork }),
+    createApiKeyMiddleware(authHost, { isOpen: () => isMcpOpen(store.getSettings()) }),
     createMcpRouter({ store, manager }),
   );
 

@@ -18,6 +18,7 @@ import { SCOPE_WORKSPACE, workspaceSaveOf } from '@/lib/api';
 import { endpointPath, endpointUrl } from '@/lib/endpoint';
 import { useDeleteWorkspace, useSaveWorkspace, useWorkspace } from '@/lib/queries';
 import { useToasts } from '@/lib/toast';
+import { useCanManage } from '@/lib/viewer';
 
 /** The `/workspaces/$slug` route. */
 export const Route = createFileRoute('/workspaces_/$slug')({
@@ -31,6 +32,7 @@ export const Route = createFileRoute('/workspaces_/$slug')({
  */
 function WorkspaceDetailPage() {
   const toasts = useToasts();
+  const canManage = useCanManage();
   const { slug } = Route.useParams();
   const navigate = useNavigate();
   const query = useWorkspace(slug);
@@ -83,26 +85,28 @@ function WorkspaceDetailPage() {
                 level={2}
                 title="Overview"
                 actionSlot={
-                  <span className="flex items-center gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setEditOpen(true)}
-                      iconSlot={<Pencil />}
-                      content="Edit"
-                    />
-                    <ConfirmButton
-                      variant="outline"
-                      size="sm"
-                      aria-label={`Delete ${workspace.name}`}
-                      loading={remove.isPending}
-                      title={`Delete workspace ${workspace.name}?`}
-                      description={`The workspace's endpoint (${workspace.path}) stops responding. The underlying servers and their global configuration are not affected.`}
-                      onConfirm={handleDelete}
-                      iconSlot={<Trash2 className="text-negative" />}
-                      content="Delete"
-                    />
-                  </span>
+                  canManage && (
+                    <span className="flex items-center gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setEditOpen(true)}
+                        iconSlot={<Pencil />}
+                        content="Edit"
+                      />
+                      <ConfirmButton
+                        variant="outline"
+                        size="sm"
+                        aria-label={`Delete ${workspace.name}`}
+                        loading={remove.isPending}
+                        title={`Delete workspace ${workspace.name}?`}
+                        description={`The workspace's endpoint (${workspace.path}) stops responding. The underlying servers and their global configuration are not affected.`}
+                        onConfirm={handleDelete}
+                        iconSlot={<Trash2 className="text-negative" />}
+                        content="Delete"
+                      />
+                    </span>
+                  )
                 }
                 contentSlot={
                   <>
@@ -141,7 +145,7 @@ function WorkspaceDetailPage() {
                       actionSlot={({ titleId }) => (
                         <Switch
                           checked={workspace.enabled}
-                          disabled={update.isPending}
+                          disabled={update.isPending || canManage === false}
                           aria-labelledby={titleId}
                           aria-label={`Enable workspace ${slug}`}
                           onCheckedChange={(enabled) =>

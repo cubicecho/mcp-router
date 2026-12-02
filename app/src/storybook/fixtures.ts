@@ -284,6 +284,8 @@ export function routerStatus(overrides: Partial<RouterStatus> = {}): RouterStatu
     idleTimeoutMs: 300_000,
     publicUrl: null,
     instanceId: 'nas',
+    mcpOpen: false,
+    openMcp: false,
     lanAdvertise: false,
     lanDiscovery: true,
     ...overrides,
@@ -292,8 +294,8 @@ export function routerStatus(overrides: Partial<RouterStatus> = {}): RouterStatu
 
 /** What the sign-in page's query answers. */
 interface AuthConfigParts {
-  /** Whether the router is on a trusted network (`SECURE_LOCAL_NET`). */
-  trustedNetwork: boolean;
+  /** How a router with no account is set up, or null once it has one. */
+  setup: NonNullable<AuthConfig['authConfig']['setup']> | null;
   /** The provider's name, or null for none. */
   provider: string | null;
   /** Whether a provider may be paired from the sign-in page. */
@@ -307,15 +309,15 @@ interface AuthConfigParts {
  * @returns The `AuthConfig` answer.
  */
 export function authConfig(parts: Partial<AuthConfigParts> = {}): AuthConfig {
-  const { trustedNetwork, provider, canPair } = {
-    trustedNetwork: false,
+  const { setup, provider, canPair } = {
+    setup: null,
     provider: 'Heautou',
     canPair: false,
     ...parts,
   };
   return {
     authConfig: {
-      trustedNetwork,
+      setup,
       ssoProviders: provider === null ? [] : [{ name: provider, signInUrl: 'about:blank#sign-in' }],
     },
     ssoSetup: { canPair },
@@ -370,6 +372,8 @@ export function apiKey(overrides: Partial<ApiKey> = {}): ApiKey {
     createdAt: '2026-11-01T09:00:00.000Z',
     lastUsedAt: '2026-11-26T15:30:00.000Z',
     expiresAt: null,
+    canManage: false,
+    ownerEmail: 'ada@example.test',
     ...overrides,
   };
 }
@@ -731,6 +735,7 @@ export function appRoutes(): ApiRoutes {
     SsoSetup: { ssoSetup: ssoSetup() },
     ApiKeys: { apiKeys: [apiKey()] },
     Me: { me: viewer() },
+    People: { people: [viewer()] },
     SignOut: { signOut: { success: true } },
     ...serverCapabilityAnswers(),
     ...workspaceCapabilityAnswers(),
@@ -786,7 +791,14 @@ export function promptGetResult(overrides: Partial<PromptGetResult> = {}): Promp
  * @returns The saved settings.
  */
 export function settingsResult(overrides: Partial<SavedSettings> = {}): SavedSettings {
-  return { idleTimeoutMs: 300_000, publicUrl: null, lanAdvertise: false, lanDiscovery: true, ...overrides };
+  return {
+    idleTimeoutMs: 300_000,
+    publicUrl: null,
+    openMcp: false,
+    lanAdvertise: false,
+    lanDiscovery: true,
+    ...overrides,
+  };
 }
 
 /**

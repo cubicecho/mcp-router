@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { OidcPairingErrorCode, PairingFailure } from '@cubicecho/better-auth-oidc-pairing';
-import { RATE_LIMIT_DEFAULTS } from '@cubicecho/server-kit/auth';
+import { createSetupGate, RATE_LIMIT_DEFAULTS } from '@cubicecho/server-kit/auth';
 import { mountAuthRedirects } from '@cubicecho/server-kit/http';
 import { ErrorCode, HttpStatus } from '@mcp-router/shared';
 import { eq } from 'drizzle-orm';
@@ -19,6 +19,9 @@ import { Role, users } from '../../db/tables/users.ts';
 import { createHarness, type Harness } from '../../graphql/__tests__/harness.ts';
 import { movePairing, PairingMove } from '../migrate.ts';
 import { SsoSource } from '../resolvers.ts';
+
+/** Setup open to anyone, so a new router may be paired without a code. */
+const OPEN = createSetupGate({ open: true, startedAt: new Date() });
 
 /** What the test instances sign with. */
 const TEST_SECRET = 'test-secret-for-the-router-tests-only-0123456789';
@@ -186,7 +189,7 @@ beforeEach(async () => {
   router = createServer(app);
   // The router's address: the redirect URI registered with the provider, and the login page, are under it.
   appUrl = await listen(router);
-  host = createAuthHost(database.db, { baseUrl: () => appUrl, secret: TEST_SECRET, pinned: null });
+  host = createAuthHost(database.db, { baseUrl: () => appUrl, secret: TEST_SECRET, pinned: null, setupGate: OPEN });
   mountAuthRedirects(app, { auth: host.current(), serverUrl: appUrl, appUrl });
   harness = await createHarness(database, { authHost: host });
 });
@@ -205,7 +208,7 @@ interface Caller extends Identity {
 }
 
 /** Nobody: the login page, signed out. */
-const NOBODY: Caller = { caller: null, userId: null, role: null, keyId: null };
+const NOBODY: Caller = { caller: null, userId: null, role: null, keyId: null, canManage: false };
 
 /** A GraphQL client bound to one caller, over the real host, so pairing rebuilds what sign-in uses. */
 interface Client {
@@ -250,7 +253,7 @@ async function createUser(email: string, role: Role = Role.User): Promise<Caller
   }
   const { internalAdapter } = await host.current().$context;
   const { token } = await internalAdapter.createSession(user.id);
-  return { caller: CALLER_OPERATOR, userId: user.id, role, keyId: null, token };
+  return { caller: CALLER_OPERATOR, userId: user.id, role, keyId: null, canManage: role === Role.Admin, token };
 }
 
 /**
@@ -410,6 +413,24 @@ describe('pairSso', () => {
 });
 
 describe('who may pair', () => {
+  it('is only whoever has the code on a new router that needs one', async () => {
+    const code = 'test-setup-code-0123456789';
+    host = createAuthHost(database.db, {
+      baseUrl: () => appUrl,
+      secret: TEST_SECRET,
+      pinned: null,
+      setupGate: createSetupGate({ code, open: false, startedAt: new Date() }),
+    });
+    await harness.close();
+    harness = await createHarness(database, { authHost: host });
+    const PAIR_WITH =
+      'mutation ($url: String!, $code: String) { pairSso(setupUrl: $url, setupCode: $code) { canPair } }';
+    const wrong = await client().run(PAIR_WITH, { url: setupUrl(), code: 'guess' });
+    expect(wrong.errors?.[0]?.extensions?.code).toBe(ErrorCode.Forbidden);
+    expect(dcr.registrations).toHaveLength(0);
+    expect((await client().run(PAIR_WITH, { url: setupUrl(), code })).errors).toBeUndefined();
+  });
+
   it('is anyone while there are no accounts', async () => {
     expect((await client().expectOk(SETUP)).ssoSetup.canPair).toBe(true);
   });
@@ -435,6 +456,7 @@ describe('who may pair', () => {
     host = createAuthHost(database.db, {
       baseUrl: () => appUrl,
       secret: TEST_SECRET,
+      setupGate: OPEN,
       pinned: {
         issuer: 'https://env.example.com/oidc/',
         clientId: 'env-client',

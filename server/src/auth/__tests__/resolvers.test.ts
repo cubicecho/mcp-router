@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { createRateLimiter } from '@cubicecho/server-kit/auth';
+import { createRateLimiter, createSetupGate } from '@cubicecho/server-kit/auth';
 import { ErrorCode } from '@mcp-router/shared';
 import { eq } from 'drizzle-orm';
 import request from 'supertest';
@@ -11,16 +11,20 @@ import type { Database } from '../../db/client.ts';
 import { users } from '../../db/tables/users.ts';
 import { GatewayManager } from '../../gateway/manager.ts';
 import { createApp } from '../../http/app.ts';
-import { endLocalAdmin } from '../admin.ts';
+import { LOCAL_ADMIN_EMAIL, retireLocalAdmin } from '../admin.ts';
 import type { AuthHost } from '../auth-host.ts';
+import { createAuthHost } from '../auth-host.ts';
 import { KEY_PREFIX } from '../better-auth.ts';
-import { LOCAL_ADMIN_EMAIL } from '../trusted-network.ts';
 import { createTestAuthHost, mintTestKey, signInTestOperator } from './test-auth.ts';
 
 // Signing in to the UI and the API keys machine callers use, over the real HTTP doors.
 
-const AUTH_CONFIG = '{ authConfig { trustedNetwork ssoProviders { name signInUrl } } }';
-const TRUSTED_SIGN_IN = 'mutation { signInOnTrustedNetwork { token userId } }';
+const AUTH_CONFIG = '{ authConfig { setup { needsCode codeIsInLog endsAt } ssoProviders { name signInUrl } } }';
+const SET_UP = 'mutation ($email: String!, $code: String) { setUp(email: $email, code: $code) { token userId } }';
+const MAKE_LINK = 'mutation { createSignInLink { token expiresAt } }';
+const SPEND_LINK = 'mutation ($token: String!) { spendSignInLink(token: $token) { token userId } }';
+/** The operator's setup code in the tests that need one. */
+const CODE = 'test-setup-code-0123456789';
 const ME = '{ me { email role } }';
 const CREATE_KEY = 'mutation ($name: String!) { createApiKey(name: $name) { key apiKey { id name start expiresAt } } }';
 const KEYS = '{ apiKeys { id name start createdAt lastUsedAt expiresAt } }';
@@ -43,12 +47,11 @@ describe('signing in and API keys', () => {
   beforeEach(async () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    delete process.env.SECURE_LOCAL_NET;
     dataDir = await mkdtemp(path.join(tmpdir(), 'mcp-router-auth-'));
     await resetTestDb(database);
     const store = await createTestStore(database, dataDir);
     manager = new GatewayManager(() => store.getSettings());
-    authHost = await createTestAuthHost(database.db);
+    authHost = createTestAuthHost(database.db);
     app = createApp({
       db: database.db,
       authHost,
@@ -60,7 +63,6 @@ describe('signing in and API keys', () => {
   });
 
   afterEach(async () => {
-    delete process.env.SECURE_LOCAL_NET;
     await manager.stopAll();
     await rm(dataDir, { recursive: true, force: true });
     vi.restoreAllMocks();
@@ -78,14 +80,64 @@ describe('signing in and API keys', () => {
     (await request(app).post('/graphql').set(credential).send({ query, variables })).body;
   const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
 
-  it('tells a signed-out sign-in page there is no provider and no trusted network', async () => {
-    const { data } = await gql(AUTH_CONFIG);
-    expect(data.authConfig).toEqual({ trustedNetwork: false, ssoProviders: [] });
+  /** Rebuilds the app over a router whose setup needs `CODE`. */
+  const needingCode = async (code = CODE) => {
+    const store = await createTestStore(database, dataDir);
+    authHost = createAuthHost(database.db, {
+      baseUrl: () => 'http://localhost:3000',
+      setupGate: createSetupGate({ code, open: false, startedAt: new Date() }),
+    });
+    app = createApp({ db: database.db, authHost, store, manager, limiter: createRateLimiter({ maxAttempts: 2 }) });
+  };
+
+  it('tells a new router’s sign-in page how it is set up, and nothing once it is', async () => {
+    await needingCode();
+    expect((await gql(AUTH_CONFIG)).data.authConfig).toEqual({
+      setup: { needsCode: true, codeIsInLog: false, endsAt: null },
+      ssoProviders: [],
+    });
+    await gql(SET_UP, {}, { email: 'ada@example.com', code: CODE });
+    expect((await gql(AUTH_CONFIG)).data.authConfig.setup).toBeNull();
   });
 
-  it('refuses the trusted-network sign-in without SECURE_LOCAL_NET', async () => {
-    const { errors } = await gql(TRUSTED_SIGN_IN);
-    expect(errors[0].extensions.code).toBe(ErrorCode.Forbidden);
+  it('says when the code is one the server made up, and never the code', async () => {
+    await needingCode('');
+    const answer = await gql(AUTH_CONFIG);
+    expect(answer.data.authConfig.setup).toMatchObject({ needsCode: true, codeIsInLog: true });
+    const { generatedCode } = authHost.current().setupGate;
+    expect(JSON.stringify(answer)).not.toContain(generatedCode);
+  });
+
+  it('sets a new router up with the code, once, as its admin', async () => {
+    await needingCode();
+    const wrong = await gql(SET_UP, {}, { email: 'ada@example.com', code: 'not-the-code' });
+    expect(wrong.errors[0].extensions).toMatchObject({ code: ErrorCode.Forbidden, reason: 'WRONG_SETUP_CODE' });
+    const { data } = await gql(SET_UP, {}, { email: ' Ada@Example.com ', code: CODE });
+    const me = await gql(ME, bearer(data.setUp.token));
+    expect(me.data.me).toEqual({ email: 'ada@example.com', role: 'admin' });
+    await needingCode();
+    const again = await gql(SET_UP, {}, { email: 'eve@example.com', code: CODE });
+    expect(again.errors[0].extensions).toMatchObject({ code: ErrorCode.Conflict, reason: 'ALREADY_SET_UP' });
+  });
+
+  it('throttles guessing the code', async () => {
+    await needingCode();
+    for (const guess of ['a', 'b']) {
+      await gql(SET_UP, {}, { email: 'eve@example.com', code: guess });
+    }
+    const third = await gql(SET_UP, {}, { email: 'eve@example.com', code: CODE });
+    expect(third.errors[0].extensions.code).toBe(ErrorCode.TooManyRequests);
+  });
+
+  it('signs another device in once with a link a session made', async () => {
+    const { token } = await signInTestOperator(database.db, authHost);
+    const key = await mintTestKey(database.db, authHost);
+    expect((await gql(MAKE_LINK, bearer(key))).errors[0].extensions.code).toBe(ErrorCode.Forbidden);
+    const { data } = await gql(MAKE_LINK, bearer(token));
+    const spent = await gql(SPEND_LINK, {}, { token: data.createSignInLink.token });
+    expect((await gql(ME, bearer(spent.data.spendSignInLink.token))).data.me.role).toBe('admin');
+    const again = await gql(SPEND_LINK, {}, { token: data.createSignInLink.token });
+    expect(again.errors[0].extensions.code).toBe(ErrorCode.BadUserInput);
   });
 
   it('throttles spending a one-time token, whose refusal is never UNAUTHENTICATED', async () => {
@@ -97,18 +149,16 @@ describe('signing in and API keys', () => {
     expect(third.errors[0].extensions.retryAfter).toBeGreaterThan(0);
   });
 
-  it('signs whoever opens the UI in as the local admin under SECURE_LOCAL_NET, again and again', async () => {
-    process.env.SECURE_LOCAL_NET = 'true';
-    expect((await gql(AUTH_CONFIG)).data.authConfig.trustedNetwork).toBe(true);
-    // More than the throttle's budget.
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const { data } = await gql(TRUSTED_SIGN_IN);
-      expect(data.signInOnTrustedNetwork.token).toEqual(expect.any(String));
-    }
-    const { data } = await gql(TRUSTED_SIGN_IN);
-    const me = await gql(ME, bearer(data.signInOnTrustedNetwork.token));
-    expect(me.data.me).toEqual({ email: LOCAL_ADMIN_EMAIL, role: 'admin' });
-  });
+  /** Makes the account SECURE_LOCAL_NET signed everyone in as, and a session on it. */
+  const keepLocalAdmin = async () => {
+    const [local] = await database.db
+      .insert(users)
+      .values({ email: LOCAL_ADMIN_EMAIL, name: 'Local admin', role: 'admin' })
+      .returning({ id: users.id });
+    const { internalAdapter } = await authHost.current().$context;
+    const { token } = await internalAdapter.createSession(local?.id ?? '');
+    return token;
+  };
 
   /** Signs a person in, as a provider would have. */
   const signInPerson = async (email: string) => {
@@ -120,41 +170,36 @@ describe('signing in and API keys', () => {
   };
   const roleOf = async (token: string) => (await gql(ME, bearer(token))).data.me.role;
 
-  it('ends the local admin once the network is no longer trusted, and keeps its keys', async () => {
-    const local = await signInTestOperator(database.db, authHost);
-    const key = await mintTestKey(database.db, authHost);
-    await endLocalAdmin(database.db);
-    expect((await gql(ME, bearer(local.token))).errors[0].extensions.code).toBe(ErrorCode.Unauthenticated);
-    expect((await gql(STATUS, bearer(key))).data.routerStatus).toEqual({ serverCount: 0 });
-    // The account stays, so a stranger cannot pair a provider with a router that is in use.
-    expect((await gql('{ ssoSetup { canPair } }')).data.ssoSetup.canPair).toBe(false);
-    const person = await signInPerson('ada@example.com');
-    expect(await roleOf(person.token)).toBe('admin');
+  it('makes the local admin the owner when it is the only account, and signs it out', async () => {
+    const local = await keepLocalAdmin();
+    expect(await retireLocalAdmin(database.db)).toBe('owner');
+    expect((await gql(ME, bearer(local))).errors[0].extensions.code).toBe(ErrorCode.Unauthenticated);
+    const [owner] = await database.db.select().from(users);
+    expect(owner).toMatchObject({ email: 'owner@mcp-router.invalid', role: 'admin' });
+    expect(await retireLocalAdmin(database.db)).toBeNull();
   });
 
-  it('makes the first person the admin beside a local one', async () => {
-    const local = await signInTestOperator(database.db, authHost);
-    const first = await signInPerson('ada@example.com');
-    const second = await signInPerson('bob@example.com');
-    expect([await roleOf(first.token), await roleOf(second.token)]).toEqual(['admin', 'user']);
-    await endLocalAdmin(database.db);
-    expect([await roleOf(first.token), await roleOf(second.token)]).toEqual(['admin', 'user']);
-    expect((await gql(ME, bearer(local.token))).errors[0].extensions.code).toBe(ErrorCode.Unauthenticated);
-  });
-
-  it('makes the first who signed in the admin where an earlier version left it to the local one', async () => {
-    await signInTestOperator(database.db, authHost);
+  it('makes the local admin a user beside people, and the first who signed in the admin', async () => {
+    const local = await keepLocalAdmin();
     const first = await signInPerson('ada@example.com');
     const second = await signInPerson('bob@example.com');
     await database.db.update(users).set({ role: 'user' }).where(eq(users.id, first.id));
-    await endLocalAdmin(database.db);
+    expect(await retireLocalAdmin(database.db)).toBe('user');
     expect([await roleOf(first.token), await roleOf(second.token)]).toEqual(['admin', 'user']);
+    expect((await gql(ME, bearer(local))).errors[0].extensions.code).toBe(ErrorCode.Unauthenticated);
   });
 
-  it('changes nothing on a router that never trusted its network', async () => {
+  it('changes nothing on a router that never had one', async () => {
     const first = await signInPerson('ada@example.com');
-    await endLocalAdmin(database.db);
+    expect(await retireLocalAdmin(database.db)).toBeNull();
     expect(await roleOf(first.token)).toBe('admin');
+  });
+
+  it('lets a person fix an address nothing has verified', async () => {
+    const { token } = await signInTestOperator(database.db, authHost);
+    const changed = await gql('mutation { changeEmail(newEmail: " New@Example.com ") { status } }', bearer(token));
+    expect(changed.errors).toBeUndefined();
+    expect((await gql(ME, bearer(token))).data.me.email).toBe('new@example.com');
   });
 
   it('refuses everything but signing in to nobody', async () => {

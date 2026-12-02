@@ -14,6 +14,7 @@ import { systemMutations, systemQueries } from './fields/system.ts';
 import { uiCallMutations } from './fields/ui-calls.ts';
 import { workspaceMutations, workspaceQueries } from './fields/workspaces.ts';
 import { permissions } from './permissions.ts';
+import { maskSecrets } from './secrets.ts';
 import { writeHooks } from './write-hooks.ts';
 
 /**
@@ -92,6 +93,7 @@ export function createSchema(db: DB): BuiltSchema {
     onWrite: writeHooks,
     onError: mapDatabaseError,
   });
+  maskSecrets(entities.types);
   const { Server, Workspace } = entities.types;
   const isMissing = Server === undefined || Workspace === undefined;
   if (isMissing) {

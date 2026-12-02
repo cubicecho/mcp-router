@@ -124,25 +124,67 @@ export function routerUrl(
 }
 
 /**
- * Whether the router is on a trusted network (`SECURE_LOCAL_NET`): whoever opens the UI is signed in as the local
- * admin, with no provider, and the proxied /mcp endpoints are open without an API key, as before keys. /graphql and
- * /admin/mcp still need a credential.
+ * The code an instance with no account is set up with.
  *
  * @param [env] - The process environment.
- * @returns True when the variable is set to a truthy value. Boot refuses it when the router's address is public.
+ * @returns `SETUP_CODE`, or an empty string when unset: the server then makes one up and logs it.
  */
-export function secureLocalNet(env: NodeJS.ProcessEnv = process.env): boolean {
-  return env.SECURE_LOCAL_NET === undefined ? AUTH_DEFAULTS.secureLocalNet : envFlag(env.SECURE_LOCAL_NET);
+export function setupCode(env: NodeJS.ProcessEnv = process.env): string {
+  return env.SETUP_CODE?.trim() ?? '';
 }
 
 /**
- * Whether a public router address is accepted alongside `SECURE_LOCAL_NET`.
+ * Whether anyone who can reach an instance with no account may set it up, for a while after it starts. `SETUP_CODE`
+ * wins.
  *
  * @param [env] - The process environment.
- * @returns `I_KNOW_SECURE_LOCAL_NET_IS_PUBLIC` as a switch, off when unset.
+ * @returns `OPEN_SETUP` as a switch, or `AUTH_DEFAULTS.openSetup`.
  */
-export function allowsPublicLocalNet(env: NodeJS.ProcessEnv = process.env): boolean {
-  return envFlag(env.I_KNOW_SECURE_LOCAL_NET_IS_PUBLIC);
+export function openSetup(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.OPEN_SETUP === undefined ? AUTH_DEFAULTS.openSetup : envFlag(env.OPEN_SETUP);
+}
+
+/** Variables that did something before 4.0 and do nothing now, with what to do instead. */
+const RETIRED_VARIABLES: Readonly<Record<string, string>> = {
+  SECURE_LOCAL_NET:
+    'SECURE_LOCAL_NET does nothing any more. Sign in with a link from the recovery command (node server/src/recover.ts), ' +
+    'or through a provider; to let MCP clients in without a key, turn on "Open /mcp without a key" in Settings.',
+  I_KNOW_SECURE_LOCAL_NET_IS_PUBLIC: 'I_KNOW_SECURE_LOCAL_NET_IS_PUBLIC does nothing any more. Remove it.',
+};
+
+/**
+ * Says which variables are still set that no longer do anything.
+ *
+ * @param [env] - The process environment.
+ * @returns One warning per variable.
+ */
+export function retiredVariableWarnings(env: NodeJS.ProcessEnv = process.env): string[] {
+  return Object.entries(RETIRED_VARIABLES)
+    .filter(([name]) => (env[name]?.trim() ?? '') !== '')
+    .map(([, warning]) => warning);
+}
+
+/**
+ * Whether the proxied /mcp endpoints take clients without a key: only when the setting is on and the router's address is
+ * a private one, so that a router that is moved somewhere public closes them by itself.
+ *
+ * @param settings - The stored settings.
+ * @param [env] - The process environment, for `PORT`.
+ * @returns True when they are open.
+ */
+export function isMcpOpen(settings: SettingsFile, env: NodeJS.ProcessEnv = process.env): boolean {
+  return settings.openMcp && isPrivateAddress(routerUrl(settings, env));
+}
+
+/**
+ * Whether an address is this machine or on a private network.
+ *
+ * @param url - A URL.
+ * @returns True for a private host.
+ */
+export function isPrivateAddress(url: string): boolean {
+  const hostname = new URL(url).hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  return isPrivateHost(hostname);
 }
 
 /**
@@ -365,27 +407,4 @@ export function refuseBadAuthConfig(env: NodeJS.ProcessEnv = process.env): void 
   if (clientAuth !== '' && isKnownClientAuth === false) {
     throw new Error(`OIDC_CLIENT_AUTH must be one of ${OIDC_CLIENT_AUTH_METHODS.join(', ')}.`);
   }
-}
-
-/**
- * Says whether `SECURE_LOCAL_NET` may sign people in at a router address: whoever opens the UI is the admin, so the
- * network must be the router's own.
- *
- * @param baseUrl - The router's address, from `routerUrl`.
- * @param [env] - The process environment.
- * @returns An error to refuse with, or undefined when the address is private, `SECURE_LOCAL_NET` is off, or
- * `I_KNOW_SECURE_LOCAL_NET_IS_PUBLIC` is set.
- */
-export function publicLocalNetError(baseUrl: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
-  if (secureLocalNet(env) === false || allowsPublicLocalNet(env)) {
-    return undefined;
-  }
-  const hostname = new URL(baseUrl).hostname.toLowerCase().replace(/^\[|\]$/g, '');
-  if (isPrivateHost(hostname)) {
-    return undefined;
-  }
-  return (
-    `SECURE_LOCAL_NET is on but the router's address (${baseUrl}, its publicUrl) is not a private address. Turn ` +
-    'SECURE_LOCAL_NET off, or set I_KNOW_SECURE_LOCAL_NET_IS_PUBLIC=true if nothing hostile can reach this port.'
-  );
 }

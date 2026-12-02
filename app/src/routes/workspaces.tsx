@@ -14,6 +14,7 @@ import type { WorkspaceView } from '@/lib/api';
 import { endpointUrl } from '@/lib/endpoint';
 import { useDeleteWorkspace, useWorkspaces } from '@/lib/queries';
 import { useToasts } from '@/lib/toast';
+import { useCanManage } from '@/lib/viewer';
 
 /** The `/workspaces` route. */
 export const Route = createFileRoute('/workspaces')({
@@ -34,12 +35,17 @@ function WorkspacesPage() {
   const { data } = workspaces;
   const remove = useDeleteWorkspace();
   const [dialog, setDialog] = useState<DialogState>(null);
+  const canManage = useCanManage();
 
   return (
     <PageLayout
       title="Workspaces"
       description="Custom aggregates: expose a chosen subset of servers at their own URL, with optional per-workspace parameter overrides."
-      actionSlot={<Button onClick={() => setDialog({ mode: 'create' })} iconSlot={<Plus />} content="New workspace" />}
+      actionSlot={
+        canManage && (
+          <Button onClick={() => setDialog({ mode: 'create' })} iconSlot={<Plus />} content="New workspace" />
+        )
+      }
       contentSlot={
         <div className="flex flex-col gap-6 py-4 md:py-6">
           <LoadState
@@ -52,7 +58,9 @@ function WorkspacesPage() {
                 title="No workspaces yet"
                 description="Create a workspace to expose a tailored aggregate endpoint for a specific client or workspace."
                 actionSlot={
-                  <Button onClick={() => setDialog({ mode: 'create' })} iconSlot={<Plus />} content="New workspace" />
+                  canManage && (
+                    <Button onClick={() => setDialog({ mode: 'create' })} iconSlot={<Plus />} content="New workspace" />
+                  )
                 }
               />
             }
@@ -104,27 +112,31 @@ function WorkspacesPage() {
                         )}
                       </TableCell>
                       <TableCell className="text-right">
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label={`Edit ${workspace.name}`}
-                          onClick={() => setDialog({ mode: 'edit', workspace })}
-                          iconSlot={<Pencil />}
-                        />
-                        <ConfirmButton
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label={`Delete ${workspace.name}`}
-                          title={`Delete workspace ${workspace.name}?`}
-                          description={`The workspace's endpoint (${workspace.path}) stops responding. The underlying servers and their global configuration are not affected.`}
-                          onConfirm={() =>
-                            remove.mutate(workspace.slug, {
-                              onSuccess: () => toasts.success(`Deleted workspace ${workspace.name}`),
-                              onError: toasts.apiError,
-                            })
-                          }
-                          iconSlot={<Trash2 className="text-negative" />}
-                        />
+                        {canManage && (
+                          <>
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label={`Edit ${workspace.name}`}
+                              onClick={() => setDialog({ mode: 'edit', workspace })}
+                              iconSlot={<Pencil />}
+                            />
+                            <ConfirmButton
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label={`Delete ${workspace.name}`}
+                              title={`Delete workspace ${workspace.name}?`}
+                              description={`The workspace's endpoint (${workspace.path}) stops responding. The underlying servers and their global configuration are not affected.`}
+                              onConfirm={() =>
+                                remove.mutate(workspace.slug, {
+                                  onSuccess: () => toasts.success(`Deleted workspace ${workspace.name}`),
+                                  onError: toasts.apiError,
+                                })
+                              }
+                              iconSlot={<Trash2 className="text-negative" />}
+                            />
+                          </>
+                        )}
                       </TableCell>
                     </TableRow>
                   );

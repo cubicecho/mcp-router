@@ -26,6 +26,7 @@ import { useDeleteServer, useRestartServer, useServer, useSignOutServerOAuth, us
 import { serverLabel } from '@/lib/server-name';
 import { formatSource } from '@/lib/server-source';
 import { useToasts } from '@/lib/toast';
+import { useCanManage } from '@/lib/viewer';
 
 /** The `/servers/$name` route. */
 export const Route = createFileRoute('/servers/$name')({
@@ -39,6 +40,7 @@ export const Route = createFileRoute('/servers/$name')({
  */
 function ServerDetailPage() {
   const toasts = useToasts();
+  const canManage = useCanManage();
   const { name } = Route.useParams();
   const navigate = useNavigate();
   const query = useServer(name);
@@ -130,34 +132,36 @@ function ServerDetailPage() {
                 level={2}
                 title="Overview"
                 actionSlot={
-                  <span className="flex items-center gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setEditOpen(true)}
-                      iconSlot={<Pencil />}
-                      content="Edit"
-                    />
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      loading={restart.isPending}
-                      onClick={handleRestart}
-                      iconSlot={<RotateCwIcon />}
-                      content="Restart"
-                    />
-                    <ConfirmButton
-                      variant="outline"
-                      size="sm"
-                      aria-label={`Delete ${name}`}
-                      loading={remove.isPending}
-                      title={`Delete ${name}?`}
-                      description="This stops the server, deletes its config file, and removes its install directory."
-                      onConfirm={handleDelete}
-                      iconSlot={<Trash2 className="text-negative" />}
-                      content="Delete"
-                    />
-                  </span>
+                  canManage && (
+                    <span className="flex items-center gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setEditOpen(true)}
+                        iconSlot={<Pencil />}
+                        content="Edit"
+                      />
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        loading={restart.isPending}
+                        onClick={handleRestart}
+                        iconSlot={<RotateCwIcon />}
+                        content="Restart"
+                      />
+                      <ConfirmButton
+                        variant="outline"
+                        size="sm"
+                        aria-label={`Delete ${name}`}
+                        loading={remove.isPending}
+                        title={`Delete ${name}?`}
+                        description="This stops the server, deletes its config file, and removes its install directory."
+                        onConfirm={handleDelete}
+                        iconSlot={<Trash2 className="text-negative" />}
+                        content="Delete"
+                      />
+                    </span>
+                  )
                 }
                 contentSlot={
                   <>
@@ -189,9 +193,11 @@ function ServerDetailPage() {
                           <PropertyRow
                             label="Transport"
                             value={
-                              server.config.transport.type === TRANSPORT_STDIO
-                                ? `stdio — ${server.config.transport.command} ${server.config.transport.args.join(' ')}`.trim()
-                                : `streamable-http — ${server.config.transport.url}`
+                              canManage === false
+                                ? server.config.transport.type
+                                : server.config.transport.type === TRANSPORT_STDIO
+                                  ? `stdio — ${server.config.transport.command} ${server.config.transport.args.join(' ')}`.trim()
+                                  : `streamable-http — ${server.config.transport.url}`
                             }
                             valueClassName="break-all"
                           />
@@ -206,7 +212,7 @@ function ServerDetailPage() {
                                   : 'Not signed in'
                               }
                               actionSlot={
-                                server.oauth.signedIn ? (
+                                canManage && server.oauth.signedIn ? (
                                   <ConfirmButton
                                     variant="outline"
                                     size="sm"
@@ -241,7 +247,7 @@ function ServerDetailPage() {
                       actionSlot={({ titleId }) => (
                         <Switch
                           checked={server.config.enabled}
-                          disabled={update.isPending}
+                          disabled={update.isPending || canManage === false}
                           aria-labelledby={titleId}
                           aria-label={`Enable ${name}`}
                           onCheckedChange={(enabled) =>
@@ -261,7 +267,7 @@ function ServerDetailPage() {
                         variant="warning"
                         title="Sign in required"
                         description="This server asks for a login before it answers. Sign in so MCP Router can reach it."
-                        actionSlot={<OAuthSignInButton name={name} />}
+                        actionSlot={canManage && <OAuthSignInButton name={name} />}
                       />
                     )}
                     {server.state === ServerRuntimeState.Error && server.lastError && (
@@ -271,7 +277,7 @@ function ServerDetailPage() {
                 }
               />
 
-              {server.config.transport.type === TRANSPORT_STDIO && (
+              {canManage && server.config.transport.type === TRANSPORT_STDIO && (
                 <CardLayout
                   level={2}
                   title="Environment variables"

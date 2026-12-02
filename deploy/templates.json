@@ -38,13 +38,9 @@
           "default": "/opt/mcp-router/data"
         },
         {
-          "name": "SECURE_LOCAL_NET",
-          "label": "Trusted network sign-in",
-          "description": "Only on a network you trust: whoever opens the web UI is signed in as the local admin. MCP clients still need an API key, made in Settings.",
-          "select": [
-            { "text": "No, sign in through an OIDC provider", "value": "false", "default": true },
-            { "text": "Yes, sign in as the local admin", "value": "true" }
-          ]
+          "name": "SETUP_CODE",
+          "label": "Setup code",
+          "description": "Who may set the router up: whoever has this code, 16 characters or more (openssl rand -hex 16). Left empty, the router prints one in its log."
         },
         {
           "name": "MCP_ROUTER_TOKEN",
@@ -77,10 +73,9 @@
           "description": "Required: signs web UI sessions. Generate one with: openssl rand -hex 32"
         },
         {
-          "name": "SECURE_LOCAL_NET",
-          "label": "Trusted network sign-in (true/false)",
-          "description": "Only on a network you trust: whoever opens the web UI is signed in as the local admin. MCP clients still need an API key.",
-          "default": "false"
+          "name": "SETUP_CODE",
+          "label": "Setup code",
+          "description": "Who may set the router up: whoever has this code, 16 characters or more. Left empty, the router prints one in its log."
         },
         {
           "name": "MCP_ROUTER_TOKEN",
