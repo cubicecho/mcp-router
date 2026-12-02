@@ -82,9 +82,8 @@ function ServerDetailPage() {
         description: 'Restart the server for changes to take effect.',
         actionSlot: (dismiss) => (
           <Button
-            variant="link"
+            variant="outline"
             size="sm"
-            className="h-auto px-0"
             content="Restart"
             onClick={() => {
               dismiss();
@@ -102,7 +101,7 @@ function ServerDetailPage() {
     <PageLayout
       backSlot={
         <Button
-          variant="ghost"
+          variant="outline"
           size="icon-sm"
           aria-label="Back to servers"
           linkSlot={<Link to="/" />}
@@ -171,12 +170,7 @@ function ServerDetailPage() {
                             value={endpoint}
                             valueClassName="break-all font-mono"
                             actionSlot={
-                              <CopyButton
-                                variant="ghost"
-                                value={endpoint}
-                                label="Copy endpoint URL"
-                                onError={toasts.copyError}
-                              />
+                              <CopyButton value={endpoint} label="Copy endpoint URL" onError={toasts.copyError} />
                             }
                           />
                           <PropertyRow

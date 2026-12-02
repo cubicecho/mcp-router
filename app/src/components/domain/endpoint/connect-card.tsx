@@ -66,9 +66,7 @@ export function ConnectCard({
                   <CodeBlock
                     wrap
                     content={snippet}
-                    actionSlot={
-                      <CopyButton variant="ghost" value={snippet} label="Copy snippet" onError={toasts.copyError} />
-                    }
+                    actionSlot={<CopyButton value={snippet} label="Copy snippet" onError={toasts.copyError} />}
                   />
                 </TabsContent>
               );

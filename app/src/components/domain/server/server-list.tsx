@@ -133,7 +133,7 @@ function ServerRow({ server, onEdit }: { server: InstalledServer; onEdit: (serve
         <Menu>
           <MenuTrigger asChild>
             <Button
-              variant="ghost"
+              variant="outline"
               size="icon-sm"
               aria-label={`Actions for ${config.name}`}
               loading={test.isPending || restart.isPending || remove.isPending}

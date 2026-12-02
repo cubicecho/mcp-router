@@ -96,12 +96,7 @@ export function ThisAccountCard() {
                 title={`Works until ${formatDateTime(link.expiresAt)}`}
                 content={linkUrl(link.token)}
                 actionSlot={
-                  <CopyButton
-                    variant="ghost"
-                    value={linkUrl(link.token)}
-                    label="Copy sign-in link"
-                    onError={toasts.copyError}
-                  />
+                  <CopyButton value={linkUrl(link.token)} label="Copy sign-in link" onError={toasts.copyError} />
                 }
               />
             )}

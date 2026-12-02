@@ -61,7 +61,7 @@ function WorkspaceDetailPage() {
     <PageLayout
       backSlot={
         <Button
-          variant="ghost"
+          variant="outline"
           size="icon-sm"
           aria-label="Back to workspaces"
           linkSlot={<Link to="/workspaces" />}
@@ -122,12 +122,7 @@ function WorkspaceDetailPage() {
                             value={endpoint}
                             valueClassName="break-all font-mono"
                             actionSlot={
-                              <CopyButton
-                                variant="ghost"
-                                value={endpoint}
-                                label="Copy endpoint URL"
-                                onError={toasts.copyError}
-                              />
+                              <CopyButton value={endpoint} label="Copy endpoint URL" onError={toasts.copyError} />
                             }
                           />
                           <PropertyRow
