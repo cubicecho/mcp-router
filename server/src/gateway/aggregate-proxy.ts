@@ -31,6 +31,7 @@ import {
   splitNamespacedName,
   unknownNamespacedNameMessage,
 } from './naming.ts';
+import { subscribeHeld, unsubscribeHeld } from './subscriptions.ts';
 import { namespaceResultLinks } from './tool-result.ts';
 import { EMPTY_COMPLETION, type ProxyDeps, track } from './track.ts';
 
@@ -204,11 +205,7 @@ export function createAggregateServer(deps: AggregateDeps, instructions?: string
       NameKind.Resource,
       req.params.uri,
       (uri) => ({ ...req.params, uri }),
-      async (client, params, serverName) => {
-        const result = await client.subscribeResource(params);
-        deps.holdSubscription(serverName, params.uri, server);
-        return result;
-      },
+      (client, params, serverName) => subscribeHeld({ deps, name: serverName, session: server }, client, params),
     ),
   );
 
@@ -220,8 +217,7 @@ export function createAggregateServer(deps: AggregateDeps, instructions?: string
       (uri) => ({ ...req.params, uri }),
       // Answered here while another session still holds the URI: the downstream
       // connection is shared, and its subscription is theirs too.
-      async (client, params, serverName) =>
-        deps.releaseSubscription(serverName, params.uri, server) ? client.unsubscribeResource(params) : {},
+      (client, params, serverName) => unsubscribeHeld({ deps, name: serverName, session: server }, client, params),
     ),
   );
 

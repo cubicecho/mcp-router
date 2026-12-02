@@ -19,6 +19,7 @@ import { callOptions } from './call-options.ts';
 import { emptyOnMissing, proxyCapabilities } from './capability.ts';
 import type { Handshake } from './handshake.ts';
 import { McpMethod } from './mcp-method.ts';
+import { subscribeHeld, unsubscribeHeld } from './subscriptions.ts';
 import { EMPTY_COMPLETION, type ProxyDeps, track } from './track.ts';
 
 /**
@@ -111,17 +112,14 @@ export function createProxyServer(name: string, deps: ProxyDeps, downstream: Han
   // is a request that exists to fail.
   if (advertised.resources?.subscribe) {
     // Counted with the aggregate's: both reach the same downstream connection.
+    const held = { deps, name, session: server };
     server.setRequestHandler(SubscribeRequestSchema, async (req) =>
-      targetedCall(McpMethod.ResourcesSubscribe, req.params.uri, req.params, async (c) => {
-        const result = await c.subscribeResource(req.params);
-        deps.holdSubscription(name, req.params.uri, server);
-        return result;
-      }),
+      targetedCall(McpMethod.ResourcesSubscribe, req.params.uri, req.params, (c) => subscribeHeld(held, c, req.params)),
     );
 
     server.setRequestHandler(UnsubscribeRequestSchema, async (req) =>
-      targetedCall(McpMethod.ResourcesUnsubscribe, req.params.uri, req.params, async (c) =>
-        deps.releaseSubscription(name, req.params.uri, server) ? c.unsubscribeResource(req.params) : {},
+      targetedCall(McpMethod.ResourcesUnsubscribe, req.params.uri, req.params, (c) =>
+        unsubscribeHeld(held, c, req.params),
       ),
     );
     server.onclose = () => deps.releaseSubscriptions(server);
