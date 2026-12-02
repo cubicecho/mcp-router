@@ -3,17 +3,22 @@ import { Alert } from '@/components/ui/alert';
 import { failureMessage } from '@/lib/failure-message';
 import { usePairSso } from '@/lib/queries';
 
+/** What `PairProviderForm` is given. */
+export interface PairProviderFormProps {
+  /** Called once the provider is paired. */
+  onPaired?: () => void;
+  /** On a router with no account, the setup code. */
+  setupCode?: string | null;
+}
+
 /**
  * Pastes an OIDC provider's setup URL, so the router registers itself there and offers that provider's sign-in.
  *
- * @param [props.onPaired] - Called once the provider is paired.
- * @param [props.setupCode] - On a router with no account, the setup code.
- * @returns The form. A refusal is said under it, and what was typed is kept.
- *
  * @remarks
- * Offer it only where `ssoSetup.canPair` is true: the server refuses anyone else.
+ * Offer it only where `ssoSetup.canPair` is true: the server refuses anyone else. A refusal is said under the form, and
+ * what was typed is kept.
  */
-export function PairProviderForm({ onPaired, setupCode }: { onPaired?: () => void; setupCode?: string | null }) {
+export function PairProviderForm({ onPaired, setupCode }: PairProviderFormProps) {
   const pair = usePairSso();
   const form = useAppForm({
     defaultValues: { setupUrl: '' },

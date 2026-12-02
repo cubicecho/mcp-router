@@ -132,7 +132,9 @@ function buildMembers(drafts: MemberDraft[], servers: InstalledServer[]): Record
       }
       // Only persist a URL override when it actually differs from the base URL.
       const url = draft.url.trim();
-      if (server.config.transport.type === TRANSPORT_STREAMABLE_HTTP && url && url !== server.config.transport.url) {
+      const transport = server.config.transport;
+      const isNewUrl = transport.type === TRANSPORT_STREAMABLE_HTTP && url !== '' && url !== transport.url;
+      if (isNewUrl) {
         member.url = url;
       }
     }
@@ -141,8 +143,11 @@ function buildMembers(drafts: MemberDraft[], servers: InstalledServer[]): Record
   return result;
 }
 
+/** What `WorkspaceDialog` is given. */
 interface WorkspaceDialogProps {
+  /** Whether the dialog is shown. */
   open: boolean;
+  /** Called with false on cancel and after a successful save. */
   onOpenChange: (open: boolean) => void;
   /** Present when editing an existing workspace; omitted when creating. */
   workspace?: WorkspaceView;
@@ -152,12 +157,6 @@ interface WorkspaceDialogProps {
 
 /**
  * Dialog that creates a workspace or edits one: its name, description, member servers and their overrides.
- *
- * @param props.open - Whether the dialog is shown.
- * @param props.onOpenChange - Called with false on cancel and after a successful save.
- * @param [props.workspace] - Present when editing an existing workspace; omitted when creating.
- * @param [props.onSaved] - Called with the saved workspace before the dialog closes, so a page can follow a rename.
- * @returns The dialog.
  *
  * @remarks
  * The URL slug follows the name, so renaming a workspace moves its endpoint.
@@ -234,7 +233,8 @@ export function WorkspaceDialog({ open, onOpenChange, workspace, onSaved }: Work
       return;
     }
     form.setFieldValue(`members[${index}].included`, on);
-    if (on && baseUrl && !members[index]?.url) {
+    const needsBaseUrl = on && baseUrl !== '' && !members[index]?.url;
+    if (needsBaseUrl) {
       form.setFieldValue(`members[${index}].url`, baseUrl);
     }
     if (!on) {
@@ -402,31 +402,25 @@ export function WorkspaceDialog({ open, onOpenChange, workspace, onSaved }: Work
   );
 }
 
+/** What `MemberRow` is given. */
 interface MemberRowProps {
+  /** The installed server the row is for. */
   server: InstalledServer;
+  /** Whether the server is in the workspace. */
   included: boolean;
   /** The member's own on/off switch, set on the workspace page. */
   enabled: boolean;
   /** Whether the override fields are showing. */
   open: boolean;
+  /** Called with the new included state. */
   onToggle: (on: boolean) => void;
+  /** Called with the new open state when Overrides is pressed. */
   onOpenChange: (open: boolean) => void;
   /** The override fields for this server, drawn while it is included and open. */
   overridesSlot: ReactElement;
 }
 
-/**
- * One installed server in the dialog's list: an include switch and, once included, its override fields.
- *
- * @param props.server - The installed server the row is for.
- * @param props.included - Whether the server is in the workspace.
- * @param props.enabled - Whether the member is switched on; an included member that is off is marked so.
- * @param props.open - Whether the override fields are showing.
- * @param props.onToggle - Called with the new included state.
- * @param props.onOpenChange - Called with the new open state when Overrides is pressed.
- * @param props.overridesSlot - The override fields for this server, drawn while it is included and open.
- * @returns The row.
- */
+/** One installed server in the dialog's list: an include switch and, once included, its override fields. */
 function MemberRow({ server, included, enabled, open, onToggle, onOpenChange, overridesSlot }: MemberRowProps) {
   const isStdio = server.config.transport.type === TRANSPORT_STDIO;
   const name = server.config.name;

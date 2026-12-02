@@ -2,9 +2,9 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { RotateCwIcon } from 'lucide-react';
 import { useState } from 'react';
 import { ServerRuntimeState } from '@/__generated__/graphql';
-import { AddServerDialog } from '@/components/domain/server/add-server-dialog';
 import { OAuthSignInButton } from '@/components/domain/server/oauth-sign-in-button';
-import { ServerStateBadge } from '@/components/domain/server/state-badge';
+import { ServerDialog } from '@/components/domain/server/server-dialog';
+import { ServerStateBadge } from '@/components/domain/server/server-state-badge';
 import { EmptyState } from '@/components/empty-state';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -16,24 +16,28 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type { InstalledServer } from '@/lib/api';
 import { DISPLAY_DEFAULTS } from '@/lib/defaults';
-import { formatAgo } from '@/lib/format';
+import { formatAgo, formatCount } from '@/lib/format';
 import { useDeleteServer, useRestartServer, useTestServerConnection, useUpdateServer } from '@/lib/queries';
 import { serverLabel } from '@/lib/server-name';
 import { formatSource } from '@/lib/server-source';
 import { useToasts } from '@/lib/toast';
 import { useCanManage } from '@/lib/viewer';
 
+/** What `ServerRow` is given. */
+interface ServerRowProps {
+  /** The server's config and runtime status. */
+  server: InstalledServer;
+  /** Called with the server when Edit is picked from the menu. */
+  onEdit: (server: InstalledServer) => void;
+}
+
 /**
  * Table row for one installed server: state, usage, the enable switch and the actions menu.
- *
- * @param props.server - The server's config and runtime status.
- * @param props.onEdit - Called with the server when Edit is picked from the menu.
- * @returns The row.
  *
  * @remarks
  * A click anywhere but on the row's own controls opens the server's page.
  */
-function ServerRow({ server, onEdit }: { server: InstalledServer; onEdit: (server: InstalledServer) => void }) {
+function ServerRow({ server, onEdit }: ServerRowProps) {
   const toasts = useToasts();
   const navigate = useNavigate();
   const update = useUpdateServer();
@@ -47,8 +51,7 @@ function ServerRow({ server, onEdit }: { server: InstalledServer; onEdit: (serve
   const handleTest = () =>
     test.mutate(config.name, {
       onSuccess: (result) => {
-        const count = result.tools.length;
-        toasts.success(`${config.name} connected — ${count} tool${count === 1 ? '' : 's'}`);
+        toasts.success(`${config.name} connected — ${formatCount(result.tools.length, 'tool')}`);
       },
       onError: toasts.apiError,
     });
@@ -56,11 +59,14 @@ function ServerRow({ server, onEdit }: { server: InstalledServer; onEdit: (serve
   // The whole row navigates, except clicks on the row's own controls. The menu and the
   // delete prompt render in a portal, so their clicks bubble here from outside the row.
   const handleRowClick = (event: React.MouseEvent<HTMLTableRowElement>) => {
-    const target = event.target as HTMLElement;
-    if (!event.currentTarget.contains(target) || target.closest('button, a, [role="switch"]')) {
-      return;
+    const { target } = event;
+    const isPlainRowClick =
+      target instanceof Element &&
+      event.currentTarget.contains(target) &&
+      target.closest('button, a, [role="switch"]') === null;
+    if (isPlainRowClick) {
+      navigate({ to: '/servers/$name', params: { name: config.name } });
     }
-    navigate({ to: '/servers/$name', params: { name: config.name } });
   };
 
   return (
@@ -122,10 +128,7 @@ function ServerRow({ server, onEdit }: { server: InstalledServer; onEdit: (serve
           onCheckedChange={(enabled) =>
             update.mutate(
               { name: config.name, enabled },
-              {
-                onSuccess: () => toasts.success(`${enabled ? 'Enabled' : 'Disabled'} ${config.name}`),
-                onError: toasts.apiError,
-              },
+              toasts.outcome(`${enabled ? 'Enabled' : 'Disabled'} ${config.name}`),
             )
           }
         />
@@ -134,7 +137,7 @@ function ServerRow({ server, onEdit }: { server: InstalledServer; onEdit: (serve
         <Menu>
           <MenuTrigger asChild>
             <Button
-              variant="ghost"
+              variant="outline"
               size="icon-sm"
               aria-label={`Actions for ${config.name}`}
               loading={test.isPending || restart.isPending || remove.isPending}
@@ -149,12 +152,7 @@ function ServerRow({ server, onEdit }: { server: InstalledServer; onEdit: (serve
                 <MenuItem
                   iconSlot={<RotateCwIcon />}
                   label="Restart"
-                  onSelect={() =>
-                    restart.mutate(config.name, {
-                      onSuccess: () => toasts.success(`Restarted ${config.name}`),
-                      onError: toasts.apiError,
-                    })
-                  }
+                  onSelect={() => restart.mutate(config.name, toasts.outcome(`Restarted ${config.name}`))}
                 />
                 <MenuSeparator />
                 <MenuItem iconSlot={<Trash2 />} label="Delete" destructive onSelect={() => setConfirmingDelete(true)} />
@@ -167,28 +165,32 @@ function ServerRow({ server, onEdit }: { server: InstalledServer; onEdit: (serve
           onOpenChange={setConfirmingDelete}
           title={`Delete ${config.name}?`}
           description="This stops the server, deletes its config file, and removes its install directory."
-          confirmLabel="Delete"
-          onConfirm={() =>
-            remove.mutate(config.name, {
-              onSuccess: () => toasts.success(`Deleted ${config.name}`),
-              onError: toasts.apiError,
-            })
-          }
+          confirmLabel="Delete server"
+          onConfirm={() => remove.mutate(config.name, toasts.outcome(`Deleted ${config.name}`))}
         />
       </TableCell>
     </TableRow>
   );
 }
 
-/**
- * Table of installed servers, with a filter box once there are enough of them, and the edit dialog.
- *
- * @param props.servers - Every installed server; the filter matches name, display name and source, ignoring case.
- * @returns The table.
- */
-export function ServerList({ servers }: { servers: InstalledServer[] }) {
+/** What the server list is given. */
+export interface ServerListProps {
+  /** Every installed server. */
+  servers: InstalledServer[];
+  /** The filter text, when the caller keeps it (in the URL); left out, the list keeps its own. */
+  filter?: string | undefined;
+  /** Called with the new filter text as it is typed. */
+  onFilterChange?: ((filter: string) => void) | undefined;
+}
+
+/** Table of installed servers, with a filter box once there are enough of them, and the edit dialog. */
+export function ServerList(props: ServerListProps) {
+  const { servers } = props;
   const [editing, setEditing] = useState<InstalledServer | null>(null);
-  const [filter, setFilter] = useState('');
+  // Held here only when the caller keeps no filter of its own.
+  const [ownFilter, setOwnFilter] = useState('');
+  const filter = props.filter ?? ownFilter;
+  const setFilter = props.onFilterChange ?? setOwnFilter;
 
   const query = filter.trim().toLowerCase();
   const visible = query
@@ -236,7 +238,7 @@ export function ServerList({ servers }: { servers: InstalledServer[] }) {
       )}
 
       {editing && (
-        <AddServerDialog
+        <ServerDialog
           key={editing.config.name}
           open
           server={editing}

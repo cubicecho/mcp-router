@@ -4,9 +4,23 @@ import { type CapabilityScope, type McpTool, SCOPE_WORKSPACE } from '@/lib/api';
 import { argsTemplate } from '@/lib/args-template';
 import { DISPLAY_DEFAULTS } from '@/lib/defaults';
 import { useCallTool, useCapabilityTools } from '@/lib/queries';
-import { CapabilityList, CapabilityRow, ResultBlock, RUN_SUBMIT, RunForm, useCapabilityRun } from './list.tsx';
+import { CapabilityList } from './capability-list.tsx';
+import { CapabilityRow } from './capability-row.tsx';
+import { ResultBlock } from './result-block.tsx';
+import { RUN_SUBMIT, RunForm } from './run-form.tsx';
+import { useCapabilityRun } from './use-capability-run.ts';
 
 type ToolArguments = Record<string, unknown>;
+
+/**
+ * Tells whether parsed JSON is an object, and not an array or null.
+ *
+ * @param value - The parsed value.
+ * @returns true when it can be a tool's arguments.
+ */
+function isToolArguments(value: unknown): value is ToolArguments {
+  return value !== null && typeof value === 'object' && Array.isArray(value) === false;
+}
 
 /**
  * Parses typed text as a tool's arguments object.
@@ -21,20 +35,22 @@ function parseArguments(text: string): { args: ToolArguments } | { error: string
   } catch (error) {
     return { error: `Not valid JSON: ${error instanceof Error ? error.message : String(error)}` };
   }
-  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    return { error: 'Arguments must be a JSON object' };
+  if (isToolArguments(parsed)) {
+    return { args: parsed };
   }
-  return { args: parsed as ToolArguments };
+  return { error: 'Arguments must be a JSON object' };
 }
 
-/**
- * JSON arguments editor and Run button for one tool.
- *
- * @param props.tool - The tool; its input schema seeds the editor.
- * @param props.onRun - Called with the parsed arguments; never called when the text is not a JSON object.
- * @returns The form.
- */
-function ToolArgsForm({ tool, onRun }: { tool: McpTool; onRun: (args: ToolArguments) => Promise<void> }) {
+/** What `ToolArgsForm` is given. */
+interface ToolArgsFormProps {
+  /** The tool; its input schema seeds the editor. */
+  tool: McpTool;
+  /** Called with the parsed arguments; never called when the text is not a JSON object. */
+  onRun: (args: ToolArguments) => Promise<void>;
+}
+
+/** JSON arguments editor and Run button for one tool. */
+function ToolArgsForm({ tool, onRun }: ToolArgsFormProps) {
   const form = useAppForm({
     defaultValues: { argsText: argsTemplate(tool.inputSchema) },
     onSubmit: async ({ value }) => {
@@ -77,14 +93,16 @@ function ToolArgsForm({ tool, onRun }: { tool: McpTool; onRun: (args: ToolArgume
   );
 }
 
-/**
- * Collapsible row for one tool, with its arguments form and the last call's result.
- *
- * @param props.scope - The server or workspace the tool is called through.
- * @param props.tool - The tool to show and call.
- * @returns The row.
- */
-function ToolRow({ scope, tool }: { scope: CapabilityScope; tool: McpTool }) {
+/** What `ToolRow` is given. */
+interface ToolRowProps {
+  /** The server or workspace the tool is called through. */
+  scope: CapabilityScope;
+  /** The tool to show and call. */
+  tool: McpTool;
+}
+
+/** Collapsible row for one tool, with its arguments form and the last call's result. */
+function ToolRow({ scope, tool }: ToolRowProps) {
   const call = useCallTool(scope);
   const { result, run } = useCapabilityRun(call);
 
@@ -114,13 +132,14 @@ function ToolRow({ scope, tool }: { scope: CapabilityScope; tool: McpTool }) {
   );
 }
 
-/**
- * Card listing the tools of a server or workspace.
- *
- * @param props.scope - The server or workspace whose tools are listed.
- * @returns The card.
- */
-export function ToolsCard({ scope }: { scope: CapabilityScope }) {
+/** What `ToolsCard` is given. */
+export interface ToolsCardProps {
+  /** The server or workspace whose tools are listed. */
+  scope: CapabilityScope;
+}
+
+/** Card listing the tools of a server or workspace. */
+export function ToolsCard({ scope }: ToolsCardProps) {
   const query = useCapabilityTools(scope);
   const { data } = query;
   const tools = data?.tools ?? [];

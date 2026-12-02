@@ -24,11 +24,7 @@ export const Route = createFileRoute('/workspaces')({
 /** create → the New button; edit → a specific workspace; null → closed. */
 type DialogState = { mode: 'create' } | { mode: 'edit'; workspace: WorkspaceView } | null;
 
-/**
- * The Workspaces page: every workspace with its URL and enabled-member count, and the create/edit dialog.
- *
- * @returns The page.
- */
+/** The Workspaces page: every workspace with its URL and enabled-member count, and the create/edit dialog. */
 function WorkspacesPage() {
   const toasts = useToasts();
   const workspaces = useWorkspaces();
@@ -79,7 +75,9 @@ function WorkspacesPage() {
               </TableHeader>
               <TableBody>
                 {data.map((workspace) => {
-                  const memberCount = Object.values(workspace.members).filter((m) => m.enabled ?? true).length;
+                  const memberCount = Object.values(workspace.members).filter(
+                    (member) => member.enabled ?? true,
+                  ).length;
                   return (
                     <TableRow key={workspace.slug}>
                       <TableCell className="font-medium">
@@ -94,7 +92,6 @@ function WorkspacesPage() {
                         <span className="inline-flex items-center gap-1 font-mono text-xs text-foreground/60">
                           {workspace.path}
                           <CopyButton
-                            variant="ghost"
                             value={endpointUrl(workspace.path)}
                             label={`Copy URL for ${workspace.path}`}
                             onError={toasts.copyError}
@@ -115,23 +112,20 @@ function WorkspacesPage() {
                         {canManage && (
                           <>
                             <Button
-                              variant="ghost"
+                              variant="outline"
                               size="icon-sm"
                               aria-label={`Edit ${workspace.name}`}
                               onClick={() => setDialog({ mode: 'edit', workspace })}
                               iconSlot={<Pencil />}
                             />
                             <ConfirmButton
-                              variant="ghost"
                               size="icon-sm"
                               aria-label={`Delete ${workspace.name}`}
                               title={`Delete workspace ${workspace.name}?`}
+                              confirmLabel="Delete workspace"
                               description={`The workspace's endpoint (${workspace.path}) stops responding. The underlying servers and their global configuration are not affected.`}
                               onConfirm={() =>
-                                remove.mutate(workspace.slug, {
-                                  onSuccess: () => toasts.success(`Deleted workspace ${workspace.name}`),
-                                  onError: toasts.apiError,
-                                })
+                                remove.mutate(workspace.slug, toasts.outcome(`Deleted workspace ${workspace.name}`))
                               }
                               iconSlot={<Trash2 className="text-negative" />}
                             />

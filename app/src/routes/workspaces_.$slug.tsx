@@ -2,7 +2,8 @@ import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 import { CardLayout } from '@/components/card-layout';
 import { ConfirmButton } from '@/components/confirm-button';
-import { CapabilityTabs } from '@/components/domain/capability/tabs';
+import { CapabilityTabs } from '@/components/domain/capability/capability-tabs';
+import { parseCapabilityView } from '@/components/domain/capability/capability-view';
 import { MembersCard } from '@/components/domain/workspace/members-card';
 import { WorkspaceDialog } from '@/components/domain/workspace/workspace-dialog';
 import { LoadState } from '@/components/load-state';
@@ -22,18 +23,16 @@ import { useCanManage } from '@/lib/viewer';
 
 /** The `/workspaces/$slug` route. */
 export const Route = createFileRoute('/workspaces_/$slug')({
+  validateSearch: parseCapabilityView,
   component: WorkspaceDetailPage,
 });
 
-/**
- * The page of one workspace: overview and actions, its member servers, and the capability tabs.
- *
- * @returns The page.
- */
+/** The page of one workspace: overview and actions, its member servers, and the capability tabs. */
 function WorkspaceDetailPage() {
   const toasts = useToasts();
   const canManage = useCanManage();
   const { slug } = Route.useParams();
+  const view = Route.useSearch();
   const navigate = useNavigate();
   const query = useWorkspace(slug);
   const { data: workspace } = query;
@@ -58,7 +57,7 @@ function WorkspaceDetailPage() {
     <PageLayout
       backSlot={
         <Button
-          variant="ghost"
+          variant="outline"
           size="icon-sm"
           aria-label="Back to workspaces"
           linkSlot={<Link to="/workspaces" />}
@@ -100,6 +99,7 @@ function WorkspaceDetailPage() {
                         aria-label={`Delete ${workspace.name}`}
                         loading={remove.isPending}
                         title={`Delete workspace ${workspace.name}?`}
+                        confirmLabel="Delete workspace"
                         description={`The workspace's endpoint (${workspace.path}) stops responding. The underlying servers and their global configuration are not affected.`}
                         onConfirm={handleDelete}
                         iconSlot={<Trash2 className="text-negative" />}
@@ -118,12 +118,7 @@ function WorkspaceDetailPage() {
                             value={endpoint}
                             valueClassName="break-all font-mono"
                             actionSlot={
-                              <CopyButton
-                                variant="ghost"
-                                value={endpoint}
-                                label="Copy endpoint URL"
-                                onError={toasts.copyError}
-                              />
+                              <CopyButton value={endpoint} label="Copy endpoint URL" onError={toasts.copyError} />
                             }
                           />
                           <PropertyRow
@@ -151,11 +146,7 @@ function WorkspaceDetailPage() {
                           onCheckedChange={(enabled) =>
                             update.mutate(
                               { ...workspaceSaveOf(workspace), enabled },
-                              {
-                                onSuccess: () =>
-                                  toasts.success(`${enabled ? 'Enabled' : 'Disabled'} ${workspace.name}`),
-                                onError: toasts.apiError,
-                              },
+                              toasts.outcome(`${enabled ? 'Enabled' : 'Disabled'} ${workspace.name}`),
                             )
                           }
                         />
@@ -167,7 +158,11 @@ function WorkspaceDetailPage() {
 
               <MembersCard workspace={workspace} />
 
-              <CapabilityTabs scope={scope} />
+              <CapabilityTabs
+                scope={scope}
+                view={view}
+                onViewChange={(next) => navigate({ to: '/workspaces/$slug', params: { slug }, search: next })}
+              />
 
               {editOpen && (
                 <WorkspaceDialog

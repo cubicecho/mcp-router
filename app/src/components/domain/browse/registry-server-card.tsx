@@ -21,34 +21,32 @@ function summarizeDistribution(server: RegistryServer): string[] {
   return [...packages, ...remotes];
 }
 
+/** What `RegistryServerCard` is given. */
+export interface RegistryServerCardProps {
+  /** Name of the registry the entry came from. */
+  registry: string;
+  /** The registry entry. */
+  server: RegistryServer;
+  /** Called with the installed server's local name. */
+  onInstalled?: (name: string) => void;
+}
+
 /**
  * Card for one registry search result, with an Install button or a link to the existing install.
- *
- * @param props.registry - Name of the registry the entry came from.
- * @param props.server - The registry entry.
- * @param [props.onInstalled] - Called with the installed server's local name.
- * @returns The card.
  *
  * @remarks
  * "Installed" is matched on the registry server name alone, so an install of the same name from another registry
  * counts too.
  */
-export function RegistryServerCard({
-  registry,
-  server,
-  onInstalled,
-}: {
-  registry: string;
-  server: RegistryServer;
-  onInstalled?: (name: string) => void;
-}) {
+export function RegistryServerCard({ registry, server, onInstalled }: RegistryServerCardProps) {
   const [installOpen, setInstallOpen] = useState(false);
   const distribution = summarizeDistribution(server);
 
   // An install of this registry entry, if one exists locally.
   const { data: installedServers } = useServers();
   const installed = installedServers?.find(
-    (s) => s.config.source.type === SourceType.Registry && s.config.source.serverName === server.name,
+    (installed) =>
+      installed.config.source.type === SourceType.Registry && installed.config.source.serverName === server.name,
   );
 
   const linkUrl = server.websiteUrl ?? server.repository?.url;

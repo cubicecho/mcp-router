@@ -44,7 +44,11 @@ export function sessionToken(): string | null {
  * @param token - The token a sign-in answered with.
  */
 export function keepSession(token: string): void {
-  window.localStorage.setItem(SESSION_STORAGE_KEY, token);
+  try {
+    window.localStorage.setItem(SESSION_STORAGE_KEY, token);
+  } catch {
+    // Without storage there is nowhere to keep it: the UI stays signed out, as sessionToken reads.
+  }
   try {
     window.sessionStorage.removeItem(SIGNED_OUT_STORAGE_KEY);
   } catch {

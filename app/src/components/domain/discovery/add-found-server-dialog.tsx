@@ -44,7 +44,9 @@ function headerLabel(header: string): string {
 export interface AddFoundServerDialogProps {
   /** The server to add. */
   server: LanServer;
+  /** Whether the dialog is shown. */
   open: boolean;
+  /** Called with false on cancel and after the server is added. */
   onOpenChange: (open: boolean) => void;
 }
 

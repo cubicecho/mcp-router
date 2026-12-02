@@ -80,7 +80,7 @@ export const DisablesAMemberAndKeepsItsOverrides: Story = {
             { serverId: DOCS_ID, enabled: false },
           ],
         },
-        memberLimit: PAGE_DEFAULTS.workspaceMembers,
+        memberLimit: PAGE_DEFAULTS.workspaceMembersPerPage,
       }),
     );
     await waitFor(() => expect(body.getByText('Disabled filesystem in Research')).toBeVisible());
@@ -101,7 +101,7 @@ export const EnablesAMember: Story = {
             { serverId: DOCS_ID, enabled: true },
           ],
         }),
-        memberLimit: PAGE_DEFAULTS.workspaceMembers,
+        memberLimit: PAGE_DEFAULTS.workspaceMembersPerPage,
       }),
     );
     await waitFor(() => expect(body.getByText('Enabled docs in Research')).toBeVisible());

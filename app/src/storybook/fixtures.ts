@@ -40,6 +40,7 @@ import type {
   ResourceReadResult,
   RouterStatus,
   SavedSettings,
+  ServerRecord,
   SsoSetup,
   ToolCallResult,
   Viewer,
@@ -235,6 +236,16 @@ export function serverRow(server: InstalledServer): ServerRowFieldsFragment {
 export function serverRuntime(server: InstalledServer): ServerRuntimeFieldsFragment {
   const { state, pid, startedAt, lastError, toolCount, callCount, lastCalledAt, oauth } = server;
   return { name: server.config.name, state, pid, startedAt, lastError, toolCount, callCount, lastCalledAt, oauth };
+}
+
+/**
+ * Turns a server into its stored record, as install and update answer it.
+ *
+ * @param server - The server.
+ * @returns Its id and config.
+ */
+export function serverRecord(server: InstalledServer): ServerRecord {
+  return { id: server.id, config: server.config };
 }
 
 /**

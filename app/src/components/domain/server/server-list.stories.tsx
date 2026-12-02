@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { DOCS_ID, needsSignInServer, remoteServer, serverRuntime, stdioServer } from '@/storybook/fixtures';
 import { apiRequest } from '@/storybook/mock-api';
-import { ServerList } from './list.tsx';
+import { ServerList } from './server-list.tsx';
 
 const meta = {
   component: ServerList,

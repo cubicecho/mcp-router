@@ -1,4 +1,4 @@
-import { registrySchema } from '@mcp-router/shared';
+import { DEFAULT_REGISTRY, registrySchema } from '@mcp-router/shared';
 import { createFileRoute } from '@tanstack/react-router';
 import { InputField, useAppForm } from '@/components/app-form';
 import { CardLayout } from '@/components/card-layout';
@@ -27,11 +27,7 @@ function registryFieldError(field: 'name' | 'url', value: string): string | unde
   return result.success ? undefined : result.error.issues[0]?.message;
 }
 
-/**
- * Card with the name and URL form that adds a registry.
- *
- * @returns The card.
- */
+/** Card with the name and URL form that adds a registry. */
 function AddRegistryForm() {
   const toasts = useToasts();
   const create = useCreateRegistry();
@@ -87,11 +83,7 @@ function AddRegistryForm() {
   );
 }
 
-/**
- * The Registries page: the configured registries, each deletable, and the add form.
- *
- * @returns The page.
- */
+/** The Registries page: the configured registries, each deletable, and the add form. */
 function RegistriesPage() {
   const toasts = useToasts();
   const registries = useRegistries();
@@ -129,22 +121,19 @@ function RegistriesPage() {
                     <TableCell className="text-foreground/60">{registry.url}</TableCell>
                     <TableCell className="text-right">
                       <ConfirmButton
-                        variant="ghost"
                         size="icon-sm"
                         aria-label={`Delete ${registry.name}`}
                         title={`Delete registry ${registry.name}?`}
+                        confirmLabel="Delete registry"
                         description={
                           <>
                             Installed servers are not affected; you just won't be able to browse this registry anymore.
-                            {registry.name === 'official' &&
-                              " Note: 'official' is the default registry seeded on first run."}
+                            {registry.name === DEFAULT_REGISTRY.name &&
+                              ` Note: '${DEFAULT_REGISTRY.name}' is the default registry seeded on first run.`}
                           </>
                         }
                         onConfirm={() =>
-                          remove.mutate(registry.name, {
-                            onSuccess: () => toasts.success(`Deleted registry ${registry.name}`),
-                            onError: toasts.apiError,
-                          })
+                          remove.mutate(registry.name, toasts.outcome(`Deleted registry ${registry.name}`))
                         }
                         iconSlot={<Trash2 className="text-negative" />}
                       />

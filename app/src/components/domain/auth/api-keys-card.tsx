@@ -54,8 +54,6 @@ function lastUsed(key: ApiKey): string {
 /**
  * The API keys card of Settings: the caller's keys (everyone's for an admin), with when each was made and last used, a button that makes one
  * and a revoke on each.
- *
- * @returns The card.
  */
 export function ApiKeysCard() {
   const toasts = useToasts();
@@ -107,18 +105,12 @@ export function ApiKeysCard() {
                   }
                   actionSlot={
                     <ConfirmButton
-                      variant="ghost"
                       size="icon-sm"
                       aria-label={`Revoke ${key.name}`}
                       title={`Revoke ${key.name}?`}
                       description="A client sending this key is refused from now on. This can't be undone; the client needs a new key."
                       confirmLabel="Revoke key"
-                      onConfirm={() =>
-                        revoke.mutate(key.id, {
-                          onSuccess: () => toasts.success(`Revoked ${key.name}`),
-                          onError: toasts.apiError,
-                        })
-                      }
+                      onConfirm={() => revoke.mutate(key.id, toasts.outcome(`Revoked ${key.name}`))}
                       iconSlot={<Trash2 className="text-negative" />}
                     />
                   }

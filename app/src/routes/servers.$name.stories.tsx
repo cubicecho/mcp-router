@@ -235,7 +235,7 @@ export const DeletesOnlyAfterConfirming: Story = {
     const dialog = within(await body.findByRole('alertdialog', { name: 'Delete filesystem?' }));
     await expect(apiRequest).not.toHaveBeenCalledWith('DeleteServer', { name: 'filesystem' });
 
-    await userEvent.click(dialog.getByRole('button', { name: 'Delete' }));
+    await userEvent.click(dialog.getByRole('button', { name: 'Delete server' }));
     await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('DeleteServer', { name: 'filesystem' }));
     await waitFor(() => expect(body.getByText('Deleted filesystem')).toBeVisible());
     // A deleted server has no page: the app goes back to the list.
@@ -300,5 +300,15 @@ export const SignsOutOnlyAfterConfirming: Story = {
     const dialog = within(await within(canvasElement.ownerDocument.body).findByRole('alertdialog'));
     await userEvent.click(dialog.getByRole('button', { name: /sign out/i }));
     await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('SignOutServerOAuth', { name: 'home-assistant' }));
+  },
+};
+
+export const OpensTheViewTheAddressNames: Story = {
+  parameters: { route: '/servers/filesystem?tab=activity&outcome=error' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole('tab', { name: 'Activity', selected: true })).toBeVisible();
+    // The one recorded call succeeded, so the address's "errors only" hides it.
+    await expect(await canvas.findByText('No entries match the current filters.')).toBeVisible();
   },
 };

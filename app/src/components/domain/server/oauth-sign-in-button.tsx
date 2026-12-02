@@ -2,29 +2,36 @@ import { OAUTH_SIGN_IN, oauthResultMessageSchema } from '@mcp-router/shared';
 import { type ComponentProps, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { KeyRound } from '@/components/ui/icons';
+import { OAUTH_POPUP_DEFAULTS } from '@/lib/defaults';
 import { useInvalidateServers, useStartServerOAuth } from '@/lib/queries';
 import { useToasts } from '@/lib/toast';
 
-/** Its size: about what a login page is laid out for. */
-const SIGN_IN_FEATURES = 'popup,width=520,height=720';
-/** How often to look whether the user closed the window without finishing, in ms. */
-const CLOSED_POLL_MS = 1000;
+/** The window's features: a popup of the configured size. */
+const SIGN_IN_FEATURES = `popup,width=${OAUTH_POPUP_DEFAULTS.widthPx},height=${OAUTH_POPUP_DEFAULTS.heightPx}`;
 
-type OAuthSignInButtonProps = {
+/** What `OAuthSignInButton` is given. */
+interface OAuthSignInButtonProps {
   /** The remote server to sign in to. */
   name: string;
   /** Called once the sign-in window reports success. */
   onSignedIn?: () => void;
-} & Pick<ComponentProps<typeof Button>, 'variant' | 'size'>;
+  /**
+   * The button's variant.
+   *
+   * @defaultValue `'info'`
+   */
+  variant?: ComponentProps<typeof Button>['variant'];
+  /**
+   * The button's size.
+   *
+   * @defaultValue `'sm'`
+   */
+  size?: ComponentProps<typeof Button>['size'];
+}
 
 /**
- * Signs the router in to a remote server that asks for an OAuth login.
- *
- * @param props.name - The server.
- * @param [props.onSignedIn] - Called once the login reports success.
- * @param [props.variant] - The button's variant; `info` by default.
- * @param [props.size] - The button's size; `sm` by default.
- * @returns The button, and a link to the login page when the browser blocked the window.
+ * Signs the router in to a remote server that asks for an OAuth login, with a link to the login page when the browser
+ * blocked the window.
  *
  * @remarks
  * The window is opened on the click itself, before the login URL is known: a window opened after an `await` is a
@@ -50,23 +57,27 @@ export function OAuthSignInButton({ name, onSignedIn, variant = 'info', size = '
       return;
     }
     const timer = window.setInterval(() => {
-      if (popup.current?.closed !== false) {
+      // A window the browser lost track of counts as closed.
+      const isClosed = popup.current?.closed !== false;
+      if (isClosed) {
         popup.current = null;
         setWaiting(false);
         invalidateRef.current();
       }
-    }, CLOSED_POLL_MS);
+    }, OAUTH_POPUP_DEFAULTS.closedPollMs);
     return () => window.clearInterval(timer);
   }, [waiting]);
 
   useEffect(() => {
     const handleMessage = (event: MessageEvent) => {
       // Only the window this button opened, and only the router's own message from it.
-      if (popup.current === null || event.source !== popup.current) {
+      const isFromOurWindow = popup.current !== null && event.source === popup.current;
+      if (isFromOurWindow === false) {
         return;
       }
       const parsed = oauthResultMessageSchema.safeParse(event.data);
-      if (!parsed.success || parsed.data.server !== name) {
+      const isOurResult = parsed.success && parsed.data.server === name;
+      if (isOurResult === false) {
         return;
       }
       popup.current = null;
@@ -92,7 +103,9 @@ export function OAuthSignInButton({ name, onSignedIn, variant = 'info', size = '
       { name, origin: window.location.origin },
       {
         onSuccess: (result) => {
-          if (result.signedIn || !result.authorizationUrl) {
+          const { signedIn, authorizationUrl } = result;
+          const needsNoLogin = signedIn || !authorizationUrl;
+          if (needsNoLogin) {
             opened?.close();
             popup.current = null;
             invalidateServers();
@@ -100,11 +113,12 @@ export function OAuthSignInButton({ name, onSignedIn, variant = 'info', size = '
             onSignedInRef.current?.();
             return;
           }
-          if (opened && !opened.closed) {
-            opened.location.href = result.authorizationUrl;
+          const isWindowOpen = opened !== null && opened.closed === false;
+          if (isWindowOpen) {
+            opened.location.href = authorizationUrl;
             setWaiting(true);
           } else {
-            setBlockedUrl(result.authorizationUrl);
+            setBlockedUrl(authorizationUrl);
           }
         },
         onError: (error) => {

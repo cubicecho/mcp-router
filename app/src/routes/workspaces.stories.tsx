@@ -109,7 +109,7 @@ export const CreatesAWorkspace: Story = {
           description: null,
           members: [{ serverId: FILESYSTEM_ID, enabled: true }],
         },
-        memberLimit: PAGE_DEFAULTS.workspaceMembers,
+        memberLimit: PAGE_DEFAULTS.workspaceMembersPerPage,
       }),
     );
     await waitFor(() => expect(body.getByText('Created workspace Staging')).toBeVisible());
@@ -149,7 +149,7 @@ export const EditsAWorkspaceFromItsRow: Story = {
             { serverId: DOCS_ID, enabled: false },
           ],
         },
-        memberLimit: PAGE_DEFAULTS.workspaceMembers,
+        memberLimit: PAGE_DEFAULTS.workspaceMembersPerPage,
       }),
     );
     await waitFor(() => expect(body.getByText('Saved workspace Research')).toBeVisible());
@@ -166,7 +166,7 @@ export const DeletesOnlyAfterConfirming: Story = {
     const dialog = within(await body.findByRole('alertdialog', { name: 'Delete workspace Research?' }));
     await expect(apiRequest).not.toHaveBeenCalledWith('DeleteWorkspace', { slug: 'research' });
 
-    await userEvent.click(dialog.getByRole('button', { name: 'Delete' }));
+    await userEvent.click(dialog.getByRole('button', { name: 'Delete workspace' }));
     await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('DeleteWorkspace', { slug: 'research' }));
     await waitFor(() => expect(body.getByText('Deleted workspace Research')).toBeVisible());
     await waitFor(() => expect(body.queryByRole('alertdialog')).not.toBeInTheDocument());
@@ -184,7 +184,9 @@ export const WhenDeletingFails: Story = {
     const canvas = within(canvasElement);
     const body = within(canvasElement.ownerDocument.body);
     await userEvent.click(await canvas.findByRole('button', { name: 'Delete Research' }));
-    await userEvent.click(within(await body.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
+    await userEvent.click(
+      within(await body.findByRole('alertdialog')).getByRole('button', { name: 'Delete workspace' }),
+    );
 
     await waitFor(() => expect(body.getByText('Could not remove it')).toBeVisible());
     await waitFor(() => expect(body.queryByRole('alertdialog')).not.toBeInTheDocument());
