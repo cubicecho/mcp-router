@@ -1,11 +1,7 @@
 import { z } from 'zod';
 
-/**
- * Types for the official MCP registry API
- * (https://registry.modelcontextprotocol.io, OpenAPI at /openapi.yaml,
- * server.json schema 2025-12-11). Parsed leniently: we only model the
- * fields the router consumes.
- */
+// Types for the official MCP registry API (https://registry.modelcontextprotocol.io, OpenAPI at /openapi.yaml,
+// server.json schema 2025-12-11). Parsed leniently: only the fields the router reads are modelled.
 
 /** How a registry package's command-line argument is passed. Parsed leniently: an unknown kind still parses. */
 export const RegistryArgumentType = { Positional: 'positional', Named: 'named' } as const;

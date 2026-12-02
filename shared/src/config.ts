@@ -2,12 +2,10 @@ import { z } from 'zod';
 import { NAME_DEFAULTS, ROUTER_DEFAULTS } from './defaults.ts';
 import { keyValueHintShape } from './registry.ts';
 
-/**
- * Schemas for the router's stored config: every settings, registry, server and workspace row is validated against
- * them when read, and so is every write. They also describe what the first-boot import reads from the JSON files an
- * older router kept under DATA_DIR/config. Parsing stays lenient on unknown keys, so a value with extra keys still
- * parses; the tables keep only the keys they have columns for.
- */
+// Schemas for the router's stored config: every settings, registry, server and workspace row is validated against
+// them when read, and so is every write. They also describe what the first-boot import reads from the JSON files an
+// older router kept under DATA_DIR/config. Parsing stays lenient on unknown keys, so a value with extra keys still
+// parses; the tables keep only the keys they have columns for.
 
 /** A server name doubles as its route segment (/mcp/<name>) and its install dir. */
 export const serverNameSchema = z
@@ -59,10 +57,9 @@ export const settingsFileSchema = z
   .object({
     /** HTTP port. Env PORT wins over this. */
     port: z.number().int().positive().default(ROUTER_DEFAULTS.port),
-    /** Bearer token for the management API and MCP endpoints. Env MCP_ROUTER_TOKEN wins.
-     *  Generated on first run when auth is enabled and no token exists. */
+    /** The token a router before 4.0 took. Boot imports it as an API key and clears it; nothing else reads it. */
     authToken: z.string().nullable().default(null),
-    /** Disable to allow unauthenticated access (trusted networks only). */
+    /** Once turned auth off; now only read at boot, to warn that it no longer does. */
     authEnabled: z.boolean().default(true),
     /** Network interface to bind. Env HOST wins. Unset binds all interfaces (needed for Docker/LAN
      *  exposure); set to 127.0.0.1 to restrict to localhost. */
@@ -72,36 +69,28 @@ export const settingsFileSchema = z
     allowedOrigins: z.array(z.string()).default([]),
     /** Default idle shutdown for stdio child processes (per-server override wins). */
     idleTimeoutMs: z.number().int().positive().default(ROUTER_DEFAULTS.idleTimeoutMs),
-    /** Idle lifetime of an MCP streamable-HTTP session before the router reclaims it.
-     *  Sessions normally end on a client DELETE; this bounds ones abandoned without one
-     *  (a client that drops its stream and never returns), counted from its last request or
-     *  from when its GET SSE stream closed; a session holding that stream open is never
-     *  reclaimed. Reclaimed sessions 404 on the next request — which the MCP SDK's client does
-     *  not recover from on its own, hence the exemption. */
+    /** How long an MCP session abandoned without a DELETE lives, from its last request or from when its GET stream
+     *  closed. A session holding that stream open is never reclaimed: a reclaimed one answers 404, which the MCP SDK's
+     *  client does not recover from. */
     sessionIdleTimeoutMs: z.number().int().positive().default(ROUTER_DEFAULTS.sessionIdleTimeoutMs),
     /** Hard cap on concurrent live MCP sessions; the least-recently-active are evicted past it. */
     maxSessions: z.number().int().positive().default(ROUTER_DEFAULTS.maxSessions),
-    /** How long a downstream connect — spawn plus the MCP initialize handshake — may take before
-     *  the router gives up and reports the server as failed. Bounds a child that starts and then
-     *  never speaks; the MCP SDK's own 60s applies to the initialize *request*, which such a child
-     *  never gets far enough to answer. Generous by default because a first `uvx`/`npx` spawn may
-     *  resolve and download the package before it says anything. Like `idleTimeoutMs` it is
-     *  re-read on every reconcile, and applies at the next connect — an edited timeout is no
-     *  reason to bounce a running child. */
+    /** How long a downstream connect (spawn plus the MCP initialize handshake) may take before the server is reported
+     *  failed, which catches a child that starts and never speaks. Generous, since a first `uvx`/`npx` run may download
+     *  the package first. A change applies at the next connect, not to a running child. */
     connectTimeoutMs: z.number().int().positive().default(ROUTER_DEFAULTS.connectTimeoutMs),
-    /** How long one proxied `tools/call` may run before the router gives up on it (per-server override wins).
-     *  Without it every call gets the MCP SDK's own 60s, so a tool that takes longer fails through the router
-     *  and succeeds when called directly. Long by default because the router is not the one waiting: the
-     *  client's own timeout and its cancellation both reach the downstream now. Read at call time. */
+    /** How long one proxied `tools/call` may run before the router gives up on it (per-server override wins), in place
+     *  of the MCP SDK's 60 s. Long, since the client's own timeout and its cancellation reach the downstream anyway.
+     *  Read at call time. */
     callTimeoutMs: z.number().int().positive().default(ROUTER_DEFAULTS.callTimeoutMs),
     /** This router's name on the network, in its Server Cards and mDNS announcement. Written on first run from the
      *  hostname and then kept, so renaming the machine does not change the router's identity. */
     instanceId: instanceIdSchema.optional(),
-    /** Announce the router on the local network over mDNS (`_mcp._tcp`), so other tools find it without its address.
-     *  The discovery documents (`/.well-known/ai-catalog.json`, `<endpoint>/server-card`) are served either way. */
     /** Whether the proxied /mcp endpoints take MCP clients without a key. Only ever while the router's address is a
      *  private one: anyone who can reach the port then uses every server. */
     openMcp: z.boolean().default(false),
+    /** Announce the router on the local network over mDNS (`_mcp._tcp`), so other tools find it without its address.
+     *  The discovery documents (`/.well-known/ai-catalog.json`, `<endpoint>/server-card`) are served either way. */
     lanAdvertise: z.boolean().default(false),
     /** Watch the local network for MCP servers that advertise themselves, and offer to add each one. */
     lanDiscovery: z.boolean().default(true),
@@ -235,8 +224,8 @@ export const serverConfigSchema = z
     enabled: z.boolean().default(true),
     source: serverSourceSchema,
     transport: serverTransportSchema,
-    /** Env vars passed to the child process (stdio) or sent as headers is NOT done here —
-     *  headers for remote servers live on the transport. Values are plaintext. */
+    /** Env vars passed to a stdio server's child process, stored as plaintext. A remote server's headers are on its
+     *  transport instead. */
     env: stringMapSchema.default({}),
     /** Describes known env vars for UI rendering; keys are env var names. */
     envMeta: z.record(z.string(), envVarMetaSchema).default({}),
@@ -261,12 +250,9 @@ export type EnvVarMeta = z.infer<typeof envVarMetaSchema>;
 export type ServerConfig = z.infer<typeof serverConfigSchema>;
 
 /**
- * A server's participation in a workspace, with optional per-workspace parameter
- * overrides. When any override is set the server runs as its own downstream
- * process for that workspace (keyed separately from the shared base instance);
- * with no overrides it still runs isolated under the workspace. Merge semantics:
- * `env` and `headers` are merged over the base server's values (workspace keys
- * win); `args` and `url` replace the base value entirely when present.
+ * A server's place in a workspace, with optional overrides. Every member runs as an instance of its own under the
+ * workspace, apart from the server's global one, overrides or not. `env` and `headers` merge over the server's
+ * (the workspace's keys win); `args` and `url` replace the server's when set.
  */
 export const workspaceMemberSchema = z
   .object({

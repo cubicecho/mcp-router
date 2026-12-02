@@ -28,7 +28,9 @@ import { errorMiddleware } from './error-middleware.ts';
 
 /** What the Express app is built over. */
 export interface AppDeps {
+  /** The config the management API reads and writes. */
   store: ConfigStore;
+  /** The gateway the MCP endpoints proxy through. */
   manager: GatewayManager;
   /** Override for tests; a client over the global fetch is made when absent. */
   registryClient?: RegistryClient;

@@ -51,7 +51,8 @@ function withoutNulls(row: Record<string, unknown>): Record<string, unknown> {
  * Reads the settings row.
  *
  * @param row - The settings row.
- * @returns The settings. Throws when the row fails `settingsFileSchema`.
+ * @returns The settings.
+ * @throws When the row fails `settingsFileSchema`.
  */
 export function settingsFromRow(row: SettingsRow): SettingsFile {
   const { id: _id, createdAt: _createdAt, updatedAt: _updatedAt, ...columns } = row;
@@ -88,7 +89,8 @@ export function settingsToRow(value: SettingsFile): SettingsValues {
  * Reads a registry row.
  *
  * @param row - The registry row.
- * @returns The registry. Throws when the row fails `registrySchema`.
+ * @returns The registry.
+ * @throws When the row fails `registrySchema`.
  */
 export function registryFromRow(row: RegistryRow): Registry {
   return registrySchema.parse({ name: row.name, url: row.url });
@@ -108,7 +110,8 @@ export function registryToRow(value: Registry): RegistryValues {
  * Reads a server row.
  *
  * @param row - The server row.
- * @returns The server's config. Throws when the row fails `serverConfigSchema`.
+ * @returns The server's config.
+ * @throws When the row fails `serverConfigSchema`.
  */
 export function serverFromRow(row: ServerRow): ServerConfig {
   const { id: _id, createdAt: _createdAt, updatedAt: _updatedAt, ...columns } = row;
@@ -143,7 +146,8 @@ export function serverToRow(value: ServerConfig): ServerValues {
  *
  * @param row - The workspace row.
  * @param members - Its memberships, each with its server's name.
- * @returns The workspace's config, members keyed by server name. Throws when it fails `workspaceConfigSchema`.
+ * @returns The workspace's config, members keyed by server name.
+ * @throws When it fails `workspaceConfigSchema`.
  */
 export function workspaceFromRows(row: WorkspaceRow, members: NamedMemberRow[]): WorkspaceConfig {
   const entries = members.map(({ serverName, member }) => {
