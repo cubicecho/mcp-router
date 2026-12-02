@@ -184,7 +184,9 @@ export const WhenDeletingFails: Story = {
     const canvas = within(canvasElement);
     const body = within(canvasElement.ownerDocument.body);
     await userEvent.click(await canvas.findByRole('button', { name: 'Delete Research' }));
-    await userEvent.click(within(await body.findByRole('alertdialog')).getByRole('button', { name: 'Delete workspace' }));
+    await userEvent.click(
+      within(await body.findByRole('alertdialog')).getByRole('button', { name: 'Delete workspace' }),
+    );
 
     await waitFor(() => expect(body.getByText('Could not remove it')).toBeVisible());
     await waitFor(() => expect(body.queryByRole('alertdialog')).not.toBeInTheDocument());
