@@ -13,3 +13,11 @@ export const McpMethod = {
   LoggingSetLevel: 'logging/setLevel',
 } as const;
 export type McpMethod = (typeof McpMethod)[keyof typeof McpMethod];
+
+/** The MCP notifications the router relays and reads, as they are named on the wire. */
+export const McpNotification = {
+  Progress: 'notifications/progress',
+  Message: 'notifications/message',
+  ResourcesUpdated: 'notifications/resources/updated',
+} as const;
+export type McpNotification = (typeof McpNotification)[keyof typeof McpNotification];

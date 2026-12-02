@@ -35,7 +35,15 @@ import { ActivityLog, type ActivityRecord } from './activity-log.ts';
 import type { Handshake } from './handshake.ts';
 import { forwardElicitation, InFlightLedger } from './in-flight.ts';
 import { type InstanceKey, isBaseServerKey, workspaceInstanceKey } from './instance-key.ts';
+import { McpNotification } from './mcp-method.ts';
 import { SubscriptionLedger } from './subscriptions.ts';
+
+/** The pool's word for a stdio connection. */
+const POOL_TRANSPORT_STDIO = 'stdio' as const;
+/** The pool's word for a streamable-HTTP connection. */
+const POOL_TRANSPORT_HTTP = 'http' as const;
+/** The pool's status of a connection that is up. */
+const POOL_STATUS_READY = 'ready' satisfies McpStatus;
 
 /**
  * What the router keeps per managed instance, beside what the pool holds.
@@ -112,7 +120,7 @@ function toConnection(config: ServerConfig, base?: ServerConfig, remoteAuth?: Re
   const { transport } = config;
   if (transport.type === TRANSPORT_STDIO) {
     return {
-      transport: 'stdio',
+      transport: POOL_TRANSPORT_STDIO,
       command: transport.command,
       args: transport.args,
       cwd: transport.cwd,
@@ -124,7 +132,7 @@ function toConnection(config: ServerConfig, base?: ServerConfig, remoteAuth?: Re
     baseTransport.type === TRANSPORT_STREAMABLE_HTTP &&
     new URL(baseTransport.url).origin === new URL(transport.url).origin;
   return {
-    transport: 'http',
+    transport: POOL_TRANSPORT_HTTP,
     url: transport.url,
     headers: transport.headers,
     ...(remoteAuth && sameOrigin ? { authProvider: remoteAuth.providerFor(config.name) } : {}),
@@ -255,9 +263,6 @@ const REFUSAL_BY_CODE = {
   aborted: FAILED_CONNECT,
   unsupported: FAILED_CONNECT,
 } satisfies Record<McpPoolErrorCode, Refusal>;
-
-/** The notification a downstream logs with, which is relayed to the session that caused it where one can be named. */
-const LOG_MESSAGE = 'notifications/message';
 
 /** How the pool's connection status reads on this API. `disabled` and `idle` are both "no child, nothing wrong". */
 const RUNTIME_STATE: Record<McpStatus, ServerRuntimeState> = {
@@ -513,7 +518,7 @@ export class GatewayManager {
     }
     const state = this.connectionState();
     for (const { key, uri } of freed) {
-      if (state.get(key)?.status !== 'ready') {
+      if (state.get(key)?.status !== POOL_STATUS_READY) {
         continue;
       }
       // Counted like any request, so a question asked while it runs is not pinned on another session's call.
@@ -640,7 +645,7 @@ export class GatewayManager {
    * @returns How many are `ready`; workspace instances are not counted.
    */
   runningCount(): number {
-    return this.pool.state().filter((row) => isBaseServerKey(row.id) && row.status === 'ready').length;
+    return this.pool.state().filter((row) => isBaseServerKey(row.id) && row.status === POOL_STATUS_READY).length;
   }
 
   /**
@@ -658,7 +663,7 @@ export class GatewayManager {
    */
   onNotification(listener: (key: InstanceKey, notification: Notification) => void, session?: Server): () => void {
     return this.pool.onNotification((key, notification) => {
-      if (session && notification.method === LOG_MESSAGE) {
+      if (session && notification.method === McpNotification.Message) {
         const owner = this.inFlight.sole(key)?.session;
         if (owner && owner !== session) {
           return;

@@ -1,6 +1,7 @@
 import type { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import type { RequestHandlerExtra, RequestOptions } from '@modelcontextprotocol/sdk/shared/protocol.js';
 import type { ServerNotification, ServerRequest } from '@modelcontextprotocol/sdk/types.js';
+import { McpNotification } from './mcp-method.ts';
 import { pushNotification } from './notifications.ts';
 
 /** What a request handler on a proxy server is handed beside the request. */
@@ -35,7 +36,7 @@ export function callOptions(server: Server, extra: UpstreamExtra, timeoutMs: num
       ? {}
       : {
           onprogress: (progress) =>
-            pushNotification(server, { method: 'notifications/progress', params: { ...progress, progressToken } }),
+            pushNotification(server, { method: McpNotification.Progress, params: { ...progress, progressToken } }),
         }),
   };
 }
