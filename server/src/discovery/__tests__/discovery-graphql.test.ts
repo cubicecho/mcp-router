@@ -38,7 +38,7 @@ describe('LAN discovery over /graphql', () => {
     dataDir = await mkdtemp(path.join(tmpdir(), 'mcp-router-lan-'));
     await resetTestDb(database);
     store = await createTestStore(database, dataDir);
-    authHost = await createTestAuthHost(database.db);
+    authHost = createTestAuthHost(database.db);
     token = await mintTestKey(database.db, authHost);
     manager = new GatewayManager(() => store.getSettings());
     let handlers: ServerWatchHandlers | undefined;

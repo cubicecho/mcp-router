@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
-import { useEffect, useRef, useState } from 'react';
+import { InputField, useAppForm } from '@/components/app-form';
 import { CenteredCardLayout } from '@/components/centered-card-layout';
 import { PairProviderForm } from '@/components/domain/auth/pair-provider-form';
 import { LoadError } from '@/components/load-state';
@@ -7,11 +7,11 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Code } from '@/components/ui/code';
 import { KeyRound } from '@/components/ui/icons';
-import { Spinner } from '@/components/ui/spinner';
+import type { AuthConfig } from '@/lib/api';
 import { failureMessage } from '@/lib/failure-message';
+import { formatDateTime } from '@/lib/format';
 import { safeNextPath } from '@/lib/next-path';
-import { useAuthConfig, useSignInOnTrustedNetwork } from '@/lib/queries';
-import { hasSignedOut } from '@/lib/session';
+import { useAuthConfig, useSetUp } from '@/lib/queries';
 
 /** What the sign-in page is opened with. */
 interface LoginSearch {
@@ -21,7 +21,7 @@ interface LoginSearch {
   next?: string;
 }
 
-/** The `/login` route: the sign-in page. */
+/** The `/login` route: the sign-in page, and setting a new router up. */
 export const Route = createFileRoute('/login')({
   validateSearch: (search: Record<string, unknown>): LoginSearch => ({
     error: typeof search.error === 'string' ? search.error : undefined,
@@ -33,8 +33,101 @@ export const Route = createFileRoute('/login')({
 /** What a failed provider sign-in says, whatever code the callback sent back. */
 const SIGN_IN_FAILED = "Signing in with your provider didn't finish. Try again, or ask whoever runs the provider.";
 
+/** How a router with no account is set up. */
+type Setup = NonNullable<AuthConfig['authConfig']['setup']>;
+
 /**
- * The sign-in page: the provider's button, an automatic sign-in on a trusted network, or pairing a provider.
+ * Says where the setup code is.
+ *
+ * @param setup - How the router is set up.
+ * @returns The line under the code's field.
+ */
+function codeHint({ codeIsInLog }: Setup) {
+  return codeIsInLog ? (
+    <>
+      The router printed it at start-up: look for <Code>[setup]</Code> in its log.
+    </>
+  ) : (
+    <>
+      The <Code>SETUP_CODE</Code> the router was started with.
+    </>
+  );
+}
+
+/**
+ * Makes a new router's first account, its admin, and signs it in.
+ *
+ * @param props.setup - How the router is set up.
+ * @param props.onSetUp - Called once signed in.
+ * @returns The form.
+ */
+function SetupForm({ setup, onSetUp }: { setup: Setup; onSetUp: () => void }) {
+  const setUp = useSetUp();
+  const form = useAppForm({
+    defaultValues: { email: '', confirm: '', code: '' },
+    onSubmit: async ({ value }) => {
+      try {
+        await setUp.mutateAsync({ email: value.email.trim(), code: setup.needsCode ? value.code.trim() : null });
+        onSetUp();
+      } catch {
+        // Said under the form, from the mutation's error.
+      }
+    },
+  });
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        form.handleSubmit();
+      }}
+      className="flex flex-col gap-4"
+    >
+      <InputField
+        form={form}
+        name="email"
+        label="Your email address"
+        type="email"
+        autoComplete="email"
+        required
+        description="Nothing is sent to it. A provider you sign in through later finds your account by it."
+        validators={{ onChange: ({ value }) => (value.trim() === '' ? 'Give your address.' : undefined) }}
+      />
+      <InputField
+        form={form}
+        name="confirm"
+        label="The same address again"
+        type="email"
+        autoComplete="email"
+        required
+        validators={{
+          onChangeListenTo: ['email'],
+          onChange: ({ value, fieldApi }) =>
+            value.trim() === fieldApi.form.getFieldValue('email').trim() ? undefined : 'The two addresses differ.',
+        }}
+      />
+      {setup.needsCode && (
+        <InputField
+          form={form}
+          name="code"
+          label="Setup code"
+          autoComplete="off"
+          required
+          description={codeHint(setup)}
+          validators={{ onChange: ({ value }) => (value.trim() === '' ? 'Give the setup code.' : undefined) }}
+        />
+      )}
+      {setUp.isError && (
+        <Alert variant="destructive" title="Couldn't set the router up" description={failureMessage(setUp.error)} />
+      )}
+      <form.AppForm>
+        <form.SubmitButton createLabel="Set up MCP Router" loadingLabel="Setting up…" />
+      </form.AppForm>
+    </form>
+  );
+}
+
+/**
+ * The sign-in page: a button per provider, and on a new router the setup form, or pairing a provider instead.
  *
  * @returns The page, a card on its own.
  */
@@ -42,22 +135,7 @@ function LoginPage() {
   const navigate = useNavigate();
   const { error, next } = Route.useSearch();
   const config = useAuthConfig();
-  const trusted = useSignInOnTrustedNetwork();
-  const isTrusted = config.data?.authConfig.trustedNetwork === true;
   const open = () => navigate({ href: next ?? '/', replace: true });
-  const signInOnTrustedNetwork = () => trusted.mutate(undefined, { onSuccess: open });
-  // Read once: a sign-out in this tab means the user left on purpose, so the page waits for them.
-  const [isWaiting] = useState(hasSignedOut);
-  const isAutomatic = isTrusted && isWaiting === false;
-
-  // Once: on a trusted network, opening the UI is signing in. Strict mode runs effects twice.
-  const hasStarted = useRef(false);
-  useEffect(() => {
-    if (isAutomatic && hasStarted.current === false) {
-      hasStarted.current = true;
-      signInOnTrustedNetwork();
-    }
-  });
 
   if (config.isError) {
     return (
@@ -68,64 +146,59 @@ function LoginPage() {
       />
     );
   }
-  const sso = config.data?.authConfig.sso ?? null;
-  const canPair = config.data?.ssoSetup.canPair === true;
-  const hasNoWay = config.data !== undefined && isTrusted === false && sso === null && canPair === false;
+  const providers = config.data?.authConfig.ssoProviders ?? [];
+  const setup = config.data?.authConfig.setup ?? null;
+  const hasProvider = providers.length > 0;
+  const hasNoWay = config.data !== undefined && setup === null && hasProvider === false;
+  const description =
+    setup === null
+      ? undefined
+      : `This router has no account yet. Whoever sets it up is its admin.${
+          setup.endsAt ? ` Anyone who can reach it may, until ${formatDateTime(setup.endsAt)}.` : ''
+        }`;
 
   return (
     <CenteredCardLayout
       iconSlot={<KeyRound />}
-      title="Sign in to MCP Router"
-      description={
-        isAutomatic
-          ? 'This router is on a trusted network, so opening it signs you in.'
-          : isTrusted
-            ? 'You signed out. This router is on a trusted network, so signing in needs no password.'
-            : sso === null && canPair
-              ? 'No sign-in provider is set up yet. Connect one to sign in with it.'
-              : undefined
-      }
+      title={setup === null ? 'Sign in to MCP Router' : 'Set up MCP Router'}
+      description={description}
       loading={config.isPending}
       contentClassName="flex flex-col gap-4"
       contentSlot={
         <>
           {error !== undefined && <Alert variant="destructive" description={SIGN_IN_FAILED} />}
-          {isAutomatic && trusted.isError === false && <Spinner label="Signing in" />}
-          {trusted.isError && (
-            <Alert
-              variant="destructive"
-              title="Couldn't sign in"
-              description={failureMessage(trusted.error)}
-              actionSlot={<Button variant="outline" size="sm" onClick={signInOnTrustedNetwork} content="Try again" />}
-            />
+          {setup !== null && <SetupForm setup={setup} onSetUp={open} />}
+          {setup !== null && hasProvider === false && (
+            <details className="text-sm">
+              <summary className="cursor-pointer">Or sign in through a provider first</summary>
+              <div className="pt-4">
+                <PairProviderForm />
+              </div>
+            </details>
           )}
-          {isTrusted === false && sso === null && canPair && <PairProviderForm />}
           {hasNoWay && (
             <Alert
               variant="warning"
-              title="No way to sign in yet"
+              title="No way to sign in"
               description={
                 <>
-                  Whoever runs this router needs to set <Code>OIDC_ISSUER</Code>, or <Code>SECURE_LOCAL_NET</Code> on a
-                  private network.
+                  Whoever runs this router can print a sign-in link with <Code>node server/src/recover.ts</Code>, or set{' '}
+                  <Code>OIDC_ISSUER</Code>.
                 </>
               }
             />
           )}
         </>
       }
-      footerActionsSlot={
-        isTrusted && isWaiting
-          ? // After a failure the alert's Try again takes over.
-            trusted.isError === false && (
-              <Button onClick={signInOnTrustedNetwork} loading={trusted.isPending} content="Sign in" />
-            )
-          : sso !== null &&
-            isTrusted === false && (
-              // A full-page navigation to the server, not a fetch: the provider's pages follow.
-              <Button linkSlot={<a href={sso.signInUrl} />} content={`Sign in with ${sso.name}`} />
-            )
-      }
+      footerActionsSlot={providers.map(({ name, signInUrl }) => (
+        // Full-page navigations to the server, not fetches: the provider's pages follow.
+        <Button
+          key={signInUrl}
+          variant={setup === null ? 'default' : 'outline'}
+          linkSlot={<a href={signInUrl} />}
+          content={`Sign in with ${name}`}
+        />
+      ))}
     />
   );
 }

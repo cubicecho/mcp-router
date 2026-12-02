@@ -104,6 +104,9 @@ export const settingsFileSchema = z
     instanceId: instanceIdSchema.optional(),
     /** Announce the router on the local network over mDNS (`_mcp._tcp`), so other tools find it without its address.
      *  The discovery documents (`/.well-known/ai-catalog.json`, `<endpoint>/server-card`) are served either way. */
+    /** Whether the proxied /mcp endpoints take MCP clients without a key. Only ever while the router's address is a
+     *  private one: anyone who can reach the port then uses every server. */
+    openMcp: z.boolean().default(false),
     lanAdvertise: z.boolean().default(false),
     /** Watch the local network for MCP servers that advertise themselves, and offer to add each one. */
     lanDiscovery: z.boolean().default(true),

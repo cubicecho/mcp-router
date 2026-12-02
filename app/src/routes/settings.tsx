@@ -5,7 +5,9 @@ import { LanServerState } from '@/__generated__/graphql';
 import { useAppForm } from '@/components/app-form';
 import { CardLayout } from '@/components/card-layout';
 import { ApiKeysCard } from '@/components/domain/auth/api-keys-card';
+import { PeopleCard } from '@/components/domain/auth/people-card';
 import { SignInCard } from '@/components/domain/auth/sign-in-card';
+import { ThisAccountCard } from '@/components/domain/auth/this-account-card';
 import { DismissedServersCard } from '@/components/domain/discovery/dismissed-servers-card';
 import { LoadError } from '@/components/load-state';
 import { PageLayout } from '@/components/page-layout';
@@ -18,8 +20,9 @@ import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { RouterStatus } from '@/lib/api';
 import { formatDuration } from '@/lib/format';
-import { useAuthConfig, useDiscovery, useReloadConfig, useRouterStatus, useUpdateSettings } from '@/lib/queries';
+import { useDiscovery, useReloadConfig, useRouterStatus, useUpdateSettings } from '@/lib/queries';
 import { useToasts } from '@/lib/toast';
+import { useCanManage } from '@/lib/viewer';
 
 /** The `/settings` route. */
 export const Route = createFileRoute('/settings')({
@@ -166,6 +169,40 @@ function PublicUrlEditor({ current }: { current: string | null }) {
 }
 
 /**
+ * The switch that lets MCP clients in without a key.
+ *
+ * @param props.status - The router status, which carries the setting.
+ * @returns The row.
+ */
+function OpenMcpRow({ status }: { status: RouterStatus }) {
+  const toasts = useToasts();
+  const update = useUpdateSettings();
+  return (
+    <SettingRow
+      title="Open /mcp without a key"
+      description="Anyone who can reach this router uses every server, with no key. Only for a network you trust: it stays shut while the router's public URL is a public address."
+      actionSlot={({ titleId, descriptionId }) => (
+        <Switch
+          checked={status.openMcp}
+          disabled={update.isPending}
+          aria-labelledby={titleId}
+          aria-describedby={descriptionId}
+          onCheckedChange={(openMcp) =>
+            update.mutate(
+              { openMcp },
+              {
+                onSuccess: () => toasts.success(openMcp ? 'Opened /mcp without a key' : '/mcp takes keys only again'),
+                onError: toasts.apiError,
+              },
+            )
+          }
+        />
+      )}
+    />
+  );
+}
+
+/**
  * The switches for announcing the router on the local network and looking for servers there.
  *
  * @param props.status - The router status, which carries the two settings and the router's network name.
@@ -237,12 +274,11 @@ function NetworkDiscoveryCard({ status }: { status: RouterStatus }) {
 function SettingsPage() {
   const toasts = useToasts();
   const status = useRouterStatus();
-  const authConfig = useAuthConfig();
-  const isTrustedNetwork = authConfig.data?.authConfig.trustedNetwork === true;
   const { data } = status;
   const discovery = useDiscovery();
   const dismissed = (discovery.data?.servers ?? []).filter((server) => server.state === LanServerState.Dismissed);
   const reload = useReloadConfig();
+  const canManage = useCanManage();
   const port = window.location.port || (window.location.protocol === 'https:' ? '443' : '80');
 
   const handleReload = () => {
@@ -263,8 +299,13 @@ function SettingsPage() {
             <TabsTrigger value="general">General</TabsTrigger>
             <TabsTrigger value="sign-in">Sign-in</TabsTrigger>
             <TabsTrigger value="api-keys">API keys</TabsTrigger>
-            <TabsTrigger value="network">Network</TabsTrigger>
-            <TabsTrigger value="config">Configuration</TabsTrigger>
+            {canManage && (
+              <>
+                <TabsTrigger value="people">People</TabsTrigger>
+                <TabsTrigger value="network">Network</TabsTrigger>
+                <TabsTrigger value="config">Configuration</TabsTrigger>
+              </>
+            )}
           </TabsList>
           <TabsContent value="general" className="pt-4">
             <CardLayout
@@ -286,12 +327,12 @@ function SettingsPage() {
                             <PropertyRow label="Servers" value={`${data.runningCount}/${data.serverCount} running`} />
                             <PropertyRow
                               label="MCP clients"
-                              value={isTrustedNetwork ? 'Open on this network' : 'API key required'}
+                              value={data.mcpOpen ? 'Open without a key' : 'API key required'}
                               hint={
-                                isTrustedNetwork ? (
+                                data.mcpOpen ? (
                                   <>
-                                    <Code>SECURE_LOCAL_NET</Code> is on, so <Code>/mcp*</Code> takes clients without a
-                                    key. A key from the API keys tab still works.
+                                    <Code>/mcp*</Code> takes clients without a key. A key from the API keys tab still
+                                    works.
                                   </>
                                 ) : (
                                   <>
@@ -304,16 +345,21 @@ function SettingsPage() {
                           </>
                         }
                       />
-                      <SettingRow
-                        title="Idle timeout"
-                        description="How long an unused server keeps running before it is stopped."
-                        actionSlot={<IdleTimeoutEditor key={data.idleTimeoutMs} currentMs={data.idleTimeoutMs} />}
-                      />
-                      <SettingRow
-                        title="Public URL"
-                        description="The address a remote server's login sends you back to after you sign in, and that it fetches MCP Router's client details from. Leave it blank to use the address this page is open at; set it when the router sits behind a proxy or is reached by another name."
-                        actionSlot={<PublicUrlEditor key={data.publicUrl ?? ''} current={data.publicUrl} />}
-                      />
+                      {canManage && (
+                        <>
+                          <OpenMcpRow status={data} />
+                          <SettingRow
+                            title="Idle timeout"
+                            description="How long an unused server keeps running before it is stopped."
+                            actionSlot={<IdleTimeoutEditor key={data.idleTimeoutMs} currentMs={data.idleTimeoutMs} />}
+                          />
+                          <SettingRow
+                            title="Public URL"
+                            description="The address a remote server's login sends you back to after you sign in, and that it fetches MCP Router's client details from. Leave it blank to use the address this page is open at; set it when the router sits behind a proxy or is reached by another name."
+                            actionSlot={<PublicUrlEditor key={data.publicUrl ?? ''} current={data.publicUrl} />}
+                          />
+                        </>
+                      )}
                     </>
                   )
                 )
@@ -321,10 +367,16 @@ function SettingsPage() {
             />
           </TabsContent>
           <TabsContent value="sign-in" className="pt-4">
-            <SignInCard />
+            <div className="flex flex-col gap-6">
+              <ThisAccountCard />
+              {canManage && <SignInCard />}
+            </div>
           </TabsContent>
           <TabsContent value="api-keys" className="pt-4">
             <ApiKeysCard />
+          </TabsContent>
+          <TabsContent value="people" className="pt-4">
+            <PeopleCard />
           </TabsContent>
           <TabsContent value="network" className="flex flex-col gap-6 pt-4">
             {data && <NetworkDiscoveryCard status={data} />}

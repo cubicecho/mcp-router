@@ -6,20 +6,21 @@ import { usePairSso } from '@/lib/queries';
 /**
  * Pastes an OIDC provider's setup URL, so the router registers itself there and offers that provider's sign-in.
  *
- * @param [props.onPaired] - Called once the provider is paired, with its name when the setup URL gave one.
+ * @param [props.onPaired] - Called once the provider is paired.
+ * @param [props.setupCode] - On a router with no account, the setup code.
  * @returns The form. A refusal is said under it, and what was typed is kept.
  *
  * @remarks
- * Offer it only where `ssoSetup.canPair` is true and no provider is set: the server refuses anyone else.
+ * Offer it only where `ssoSetup.canPair` is true: the server refuses anyone else.
  */
-export function PairProviderForm({ onPaired }: { onPaired?: (name: string | null) => void }) {
+export function PairProviderForm({ onPaired, setupCode }: { onPaired?: () => void; setupCode?: string | null }) {
   const pair = usePairSso();
   const form = useAppForm({
     defaultValues: { setupUrl: '' },
     onSubmit: async ({ value }) => {
       try {
-        const setup = await pair.mutateAsync(value.setupUrl.trim());
-        onPaired?.(setup.name);
+        await pair.mutateAsync({ setupUrl: value.setupUrl.trim(), setupCode });
+        onPaired?.();
       } catch {
         // Said under the field, from the mutation's error.
       }

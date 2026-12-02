@@ -1,4 +1,5 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { UsersRoleEnum } from '@/__generated__/graphql';
 import * as api from './api.ts';
 import {
   type CapabilityScope,
@@ -39,6 +40,7 @@ export const queryKeys = {
   authConfig: ['auth', 'config'] as const,
   me: ['auth', 'me'] as const,
   ssoSetup: ['auth', 'sso'] as const,
+  people: ['auth', 'people'] as const,
   apiKeys: ['api-keys'] as const,
 };
 
@@ -525,14 +527,52 @@ export function useAuthConfig() {
 }
 
 /**
- * Signs in on a trusted network and keeps the session.
+ * Sets up a router with no account, and keeps the session.
  *
- * @returns The mutation; takes nothing, and keeps the session token it yields.
+ * @returns The mutation; takes the address and the code, and keeps the session token it yields.
  */
-export function useSignInOnTrustedNetwork() {
+export function useSetUp() {
+  const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: () => api.signInOnTrustedNetwork(),
-    onSuccess: (token) => keepSession(token),
+    mutationFn: ({ email, code }: { email: string; code: string | null }) => api.setUp(email, code),
+    onSuccess: (token) => {
+      keepSession(token);
+      invalidate(queryKeys.auth);
+    },
+  });
+}
+
+/**
+ * Makes a link for another device.
+ *
+ * @returns The mutation; takes nothing, yields the link's token.
+ */
+export function useCreateSignInLink() {
+  return useMutation({ mutationFn: () => api.createSignInLink() });
+}
+
+/**
+ * Spends a link for this device, and keeps the session.
+ *
+ * @returns The mutation; takes the link's token, and keeps the session token it yields.
+ */
+export function useSpendSignInLink() {
+  return useMutation({
+    mutationFn: (token: string) => api.spendSignInLink(token),
+    onSuccess: (session) => keepSession(session),
+  });
+}
+
+/**
+ * Changes the signed-in person's address.
+ *
+ * @returns The mutation; takes the new address, and invalidates who is signed in.
+ */
+export function useChangeEmail() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (newEmail: string) => api.changeEmail(newEmail),
+    onSuccess: () => invalidate(queryKeys.me),
   });
 }
 
@@ -541,9 +581,9 @@ export function useSignInOnTrustedNetwork() {
  *
  * @returns The mutation; takes the one-time token, and keeps the session token it yields.
  */
-export function useVerifyOneTimeToken() {
+export function useVerifyOidcSignIn() {
   return useMutation({
-    mutationFn: (token: string) => api.verifyOneTimeToken(token),
+    mutationFn: (token: string) => api.verifyOidcSignIn(token),
     onSuccess: (session) => keepSession(session),
   });
 }
@@ -586,25 +626,48 @@ export function useSsoSetup() {
 /**
  * Pairs the router with an OIDC provider from its setup URL.
  *
- * @returns The mutation; takes the setup URL, yields the new setup, and invalidates every sign-in query.
+ * @returns The mutation; takes the setup URL and, on a new router, the setup code, yields the new setup, and invalidates every sign-in query.
  */
 export function usePairSso() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: (setupUrl: string) => api.pairSso(setupUrl),
+    mutationFn: ({ setupUrl, setupCode = null }: { setupUrl: string; setupCode?: string | null }) =>
+      api.pairSso(setupUrl, setupCode),
     onSuccess: () => invalidate(queryKeys.auth),
   });
 }
 
 /**
- * Disconnects the paired OIDC provider.
+ * Disconnects a paired OIDC provider.
  *
- * @returns The mutation; takes nothing, yields the new setup, and invalidates every sign-in query.
+ * @returns The mutation; takes the provider's id, yields the new setup, and invalidates every sign-in query.
  */
 export function useUnpairSso() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: () => api.unpairSso(),
+    mutationFn: (providerId: string) => api.unpairSso(providerId),
+    onSuccess: () => invalidate(queryKeys.auth),
+  });
+}
+
+/**
+ * Lists everyone who has an account.
+ *
+ * @returns The query; `data` is the people.
+ */
+export function usePeople() {
+  return useQuery({ queryKey: queryKeys.people, queryFn: api.listPeople });
+}
+
+/**
+ * Gives a person a role.
+ *
+ * @returns The mutation; takes the person's id and their new role, and invalidates who may do what.
+ */
+export function useSetUserRole() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: ({ userId, role }: { userId: string; role: UsersRoleEnum }) => api.setUserRole(userId, role),
     onSuccess: () => invalidate(queryKeys.auth),
   });
 }

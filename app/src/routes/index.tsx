@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Plus, Server } from '@/components/ui/icons';
 import { AGGREGATE_ENDPOINT_PATH, endpointUrl } from '@/lib/endpoint';
 import { useDiscovery, useServers } from '@/lib/queries';
+import { useCanManage } from '@/lib/viewer';
 
 /** The `/` route. */
 export const Route = createFileRoute('/')({
@@ -29,6 +30,7 @@ function ServersPage() {
   const servers = useServers();
   const { data } = servers;
   const [addOpen, setAddOpen] = useState(false);
+  const canManage = useCanManage();
   const discovery = useDiscovery();
   const found = (discovery.data?.servers ?? []).filter((server) => server.state === LanServerState.Available);
 
@@ -36,10 +38,10 @@ function ServersPage() {
     <PageLayout
       title="Servers"
       description="Installed MCP servers and their runtime state."
-      actionSlot={<Button onClick={() => setAddOpen(true)} iconSlot={<Plus />} content="Add server" />}
+      actionSlot={canManage && <Button onClick={() => setAddOpen(true)} iconSlot={<Plus />} content="Add server" />}
       contentSlot={
         <div className="flex flex-col gap-6 py-4 md:py-6">
-          {found.length > 0 && <FoundServersCard servers={found} />}
+          {canManage && found.length > 0 && <FoundServersCard servers={found} />}
 
           <LoadState
             query={servers}
@@ -49,17 +51,19 @@ function ServersPage() {
               <EmptyState
                 iconSlot={<Server />}
                 title="No servers installed yet"
-                description="Add one by hand, or install one from a registry."
+                description={canManage ? 'Add one by hand, or install one from a registry.' : 'An admin adds them.'}
                 actionSlot={
-                  <div className="flex flex-wrap justify-center gap-2">
-                    <Button onClick={() => setAddOpen(true)} iconSlot={<Plus />} content="Add server" />
-                    <Button
-                      variant="outline"
-                      linkSlot={<Link to="/browse" />}
-                      iconSlot={<CompassIcon />}
-                      content="Browse registries"
-                    />
-                  </div>
+                  canManage && (
+                    <div className="flex flex-wrap justify-center gap-2">
+                      <Button onClick={() => setAddOpen(true)} iconSlot={<Plus />} content="Add server" />
+                      <Button
+                        variant="outline"
+                        linkSlot={<Link to="/browse" />}
+                        iconSlot={<CompassIcon />}
+                        content="Browse registries"
+                      />
+                    </div>
+                  )
                 }
               />
             }

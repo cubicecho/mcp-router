@@ -1,23 +1,20 @@
-import {
-  applyBetterAuthGraphQL,
-  betterAuthGraphQL,
-  type JsonSchema,
-  type OperationOptions,
-} from '@cubicecho/graphql-better-auth';
+import { applyBetterAuthGraphQL, betterAuthGraphQL, type OperationOptions } from '@cubicecho/graphql-better-auth';
+import { throttle } from '@cubicecho/server-kit/auth';
 import { ErrorCode } from '@mcp-router/shared';
 import { GraphQLError, type GraphQLSchema } from 'graphql';
 import { CALLER_AGENT, type Context } from '../core/context.ts';
 import { codedError } from '../core/errors.ts';
 import type { DB } from '../db/client.ts';
 import { createAuth, sessionUser } from './better-auth.ts';
-import { AuthFlow, throttle } from './throttle.ts';
+import { AuthFlow } from './flows.ts';
 
 // better-auth's own endpoints, served as GraphQL by @cubicecho/graphql-better-auth: the last leg of an OIDC
 // sign-in, and a person's sessions. Fields and types come from the auth config, so an upgrade moves them with it.
 
 /** The better-auth endpoints served, by name. */
 export const BETTER_AUTH_OPERATIONS = [
-  'verifyOneTimeToken',
+  'verifyOidcSignIn',
+  'changeEmail',
   'getSession',
   'listSessions',
   'signOut',
@@ -35,57 +32,28 @@ const BAD_SSO_TOKEN = 'Invalid or expired sign-in. Sign in again.';
 /** What an API key reaching for a person's sessions is told. */
 const SESSION_ONLY = 'Only a person signed in to the router can do this. An API key cannot.';
 
-/** A session as the UI keeps it: the bearer token, and whose it is. */
-const SESSION_RESULT: JsonSchema = {
-  type: 'object',
-  properties: {
-    token: { type: 'string', description: 'The session, to send as `Authorization: Bearer <token>`.' },
-    userId: { type: 'string', format: 'uuid', description: "The session's user." },
+/**
+ * The last leg of an OIDC sign-in: the UI's /auth/sso page spends the one-time token the callback put on its URL. A token
+ * that can't be spent is bad input, never UNAUTHENTICATED, which would sign the UI out.
+ */
+const verifyOidcSignIn: OperationOptions<Context> = {
+  around: async (call, next) => {
+    throttle(call.context, AuthFlow.VerifyOidcSignIn);
+    try {
+      return await next();
+    } catch (error) {
+      throw error instanceof GraphQLError ? codedError(ErrorCode.BadUserInput, BAD_SSO_TOKEN) : error;
+    }
   },
-  required: ['token', 'userId'],
 };
 
-/** What better-auth answers a spent one-time token with, as far as this reads it. */
-interface VerifiedToken {
-  session: { token: string };
-  user: { id: string };
-}
-
-/**
- * Whether a value is what better-auth answers a spent one-time token with.
- *
- * @param value - The answer.
- * @returns true when it carries a session token and a user id.
- */
-function isVerifiedToken(value: unknown): value is VerifiedToken {
-  if (typeof value === 'object' && value !== null && 'session' in value && 'user' in value) {
-    const { session, user } = value;
-    const hasToken = typeof session === 'object' && session !== null && 'token' in session;
-    const hasUser = typeof user === 'object' && user !== null && 'id' in user;
-    return hasToken && hasUser;
-  }
-  return false;
-}
-
-/**
- * The last leg of an OIDC sign-in: the UI's /auth/sso page spends the one-time token http/sso.ts put on its URL.
- * Answers with the session's bearer token and user, never UNAUTHENTICATED, which would sign the UI out.
- */
-const verifyOneTimeToken: OperationOptions<Context> = {
-  result: () => SESSION_RESULT,
-  around: (call, next) =>
-    throttle(call.context, AuthFlow.VerifyOneTimeToken, async () => {
-      let result: unknown;
-      try {
-        result = await next();
-      } catch (error) {
-        throw error instanceof GraphQLError ? codedError(ErrorCode.BadUserInput, BAD_SSO_TOKEN) : error;
-      }
-      if (isVerifiedToken(result) === false) {
-        throw codedError(ErrorCode.BadUserInput, BAD_SSO_TOKEN);
-      }
-      return { token: result.session.token, userId: result.user.id };
-    }),
+/** Changes the caller's address, while nothing has verified it: a typo at setup, or the owner's from before 4.0. */
+const changeEmail: OperationOptions<Context> = {
+  omitArgs: ['callbackURL'],
+  around: (call, next) => {
+    call.body.newEmail = String(call.body.newEmail).trim().toLowerCase();
+    return next();
+  },
 };
 
 /** Ends the caller's session. Signing out with none is `success: false`, not an error. */
@@ -108,8 +76,8 @@ const signOut: OperationOptions<Context> = {
  * @returns The schema with them.
  */
 export function applyBetterAuthExtension(schema: GraphQLSchema, db: DB): GraphQLSchema {
-  // Described with no OIDC provider, whose discovery document describing would fetch.
-  const describing = createAuth(db, { baseUrl: DESCRIBING_URL, oidc: null });
+  // With no `pinned`, so describing never touches the environment's provider.
+  const describing = createAuth(db, { baseUrl: DESCRIBING_URL });
   const built = betterAuthGraphQL<Context>(describing, {
     include: BETTER_AUTH_OPERATIONS,
     auth: (context) => context.auth,
@@ -119,7 +87,7 @@ export function applyBetterAuthExtension(schema: GraphQLSchema, db: DB): GraphQL
         throw codedError(ErrorCode.Forbidden, SESSION_ONLY);
       }
     },
-    operations: { verifyOneTimeToken, signOut },
+    operations: { verifyOidcSignIn, signOut, changeEmail },
   });
   return applyBetterAuthGraphQL(schema, built);
 }

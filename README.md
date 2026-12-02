@@ -38,7 +38,6 @@ services:
     environment:
       DATABASE_URL: postgres://mcp_router:pg-change-me@postgres:5432/mcp_router
       BETTER_AUTH_SECRET: change-me # replace with a long random value: openssl rand -hex 32
-      SECURE_LOCAL_NET: 'true' # on a private network: opening the UI signs you in. See Authentication
     restart: unless-stopped
   postgres:
     image: postgres:18-alpine
@@ -62,8 +61,9 @@ volumes:
 docker compose up -d
 ```
 
-Open http://localhost:3000. With `SECURE_LOCAL_NET=true` you are signed in as the local admin; otherwise
-sign in through your OIDC provider (see [Authentication](#authentication)). Install a server from the
+Open http://localhost:3000 and set the router up: give your email address and the setup code (`SETUP_CODE`, or
+the code from the log's `[setup]` line when it is unset). That makes you the admin. You can also sign in through
+your OIDC provider (see [Authentication](#authentication)). Install a server from the
 **Browse** page, make an API key under **Settings → API keys**, and
 [connect your client](#connecting-mcp-clients) with it.
 
@@ -78,7 +78,7 @@ Or without compose, against a Postgres you already run:
 docker run -d -p 3000:3000 -v ./data:/data \
   -e DATABASE_URL=postgres://mcp_router:secret@192.168.1.20:5432/mcp_router \
   -e BETTER_AUTH_SECRET="$(openssl rand -hex 32)" \
-  -e SECURE_LOCAL_NET=true \
+  -e SETUP_CODE="$(openssl rand -hex 16)" \
   vantreeseba/mcp-router:latest
 ```
 
@@ -114,6 +114,37 @@ For a folder instead of a volume (QNAP), put its path in place of the volume's n
 18 or later too. The development database can be started empty: `docker compose -f docker-compose.dev.yml down -v`,
 which deletes its data.
 
+### Upgrading from 3.x: roles
+
+- **Only an admin manages the router**: servers, workspaces, registries, settings, providers and people. The first
+  person to sign in is the admin, and makes others admins in **Settings → People**. Everyone else uses what is there:
+  they see servers without their commands, env or headers, call their tools, and keep keys of their own.
+- **A key no longer manages servers.** An agent that installs or edits them through `/admin/mcp` needs a new key, made
+  by an admin with **Can manage servers** on. That includes keys imported from the old router token. The proxied `/mcp`
+  endpoints take any key, as before.
+- The scope counts only while the key's owner is an admin.
+
+### Upgrading from 3.x: setup and recovery
+
+- **`SECURE_LOCAL_NET` and `I_KNOW_SECURE_LOCAL_NET_IS_PUBLIC` do nothing.** Boot warns while they are set.
+- **The old local admin account is retired and signed out** on the first 4.0 boot. If it was the only account it
+  becomes the owner (address `owner@mcp-router.invalid`, still an admin): sign in with a link from the
+  [recovery command](#authentication), then set a real address in **Settings → Sign-in**. Otherwise it becomes a
+  plain user, and if nobody else is an admin, the first person who signed in through a provider becomes one.
+- **Keyless MCP clients stop working** until an admin turns on **Open /mcp without a key** in **Settings →
+  General**, or they get API keys.
+- **Keys made by the local admin keep working.**
+
+### Upgrading from 3.x: OIDC sign-in
+
+- **Register the new redirect URI** when you set `OIDC_ISSUER`: `<publicUrl>/api/auth/sso/callback/oidc` (it was
+  `/api/auth/callback/oidc`). Until then the provider refuses the sign-in. Boot prints it.
+- **`OIDC_CLIENT_SECRET` is required** with `OIDC_ISSUER`. Make a public client a confidential one at the provider.
+- **`OIDC_ISSUER` is used as written.** Give it the trailing slash if the provider's discovery document has one.
+- **A paired provider moves by itself** on the first boot: the router updates its client at the provider. If the
+  provider can't be reached, the next boot tries again. If it refuses, the boot log says so and it has to be paired
+  again.
+
 ### Upgrading from 2.x
 
 - **The router now needs a Postgres.** Add one beside it (the `postgres` service in the
@@ -139,31 +170,41 @@ The single bearer token is replaced by a sign-in for the UI and API keys for MCP
   `MCP_ROUTER_TOKEN` key comes back on the next boot while the variable is still set, so unset it first.
 - **Set `BETTER_AUTH_SECRET`.** The image runs with `NODE_ENV=production`, where the router refuses to start
   without a strong secret: `openssl rand -hex 32`.
-- **Sign in to the UI** through an OIDC provider, or set `SECURE_LOCAL_NET=true` on a private network. The UI
-  no longer asks for the token. For OIDC, set `publicUrl` in Settings (or before, from the API) to the
-  address your browser uses.
-- **`SECURE_LOCAL_NET` still opens `/mcp` without a key**, and now also signs whoever opens the UI in as the
-  local admin. `/graphql` and `/admin/mcp` take a session or an API key.
-- **`authEnabled: false` is ignored**, with a warning at boot. Use `SECURE_LOCAL_NET=true` for a router on a
-  trusted network.
+- **Sign in to the UI** through an OIDC provider, or set the router up with its setup code. The UI no longer
+  asks for the token. For OIDC, set `publicUrl` in Settings (or before, from the API) to the address your
+  browser uses.
+- **`/graphql` and `/admin/mcp` take a session or an API key.** `/mcp` opens without a key only when an admin
+  turns on **Open /mcp without a key** in Settings.
+- **`authEnabled: false` is ignored**, with a warning at boot.
 
 ## Authentication
 
-**People sign in to the UI**, and their sessions live in Postgres, so a restart signs nobody out. There are
-two ways:
+**People sign in to the UI**, and their sessions live in Postgres, so a restart signs nobody out.
 
-- **An OIDC provider** (heautou, Keycloak, Authentik, ...). Either set `OIDC_ISSUER` and `OIDC_CLIENT_ID` (plus
-  `OIDC_CLIENT_SECRET` for a confidential client, `OIDC_CLIENT_AUTH` and `OIDC_NAME` for the button), or leave
-  them unset and paste a setup URL from your provider on the login page (on a new router) or in Settings (as
-  the admin): the router registers itself with the provider by Dynamic Client Registration. The environment
-  wins and can't be changed from the UI. The redirect URI is `<publicUrl>/api/auth/callback/oidc`, so set
-  `publicUrl` in Settings to the address your browser uses. The first person to sign in becomes the admin,
-  the only one who may pair or disconnect the provider afterwards.
-- **`SECURE_LOCAL_NET=true`**: whoever opens the UI is signed in as the local admin, with no provider. Only on
-  a network nothing hostile can reach. The router refuses to start with it when `publicUrl` is not a private
-  address, unless `I_KNOW_SECURE_LOCAL_NET_IS_PUBLIC=true`. The first person to sign in through a provider is the
-  admin there too. Turning it off ends the local admin's sessions at the next start. API keys made there keep
-  working, so revoke the ones you do not know. To move to a provider, pair it in Settings before turning it off.
+**Setting up a new router.** While the router has no account, its sign-in page shows a setup form: an email
+address (asked twice) and a setup code. Whoever submits it gets the first account, which is the admin. The code is
+`SETUP_CODE` (16 characters or more: `openssl rand -hex 16`). When it is unset, the router makes one up at each
+start and prints it in its log, on a line starting `[setup]`. `OPEN_SETUP=true` instead lets anyone who can reach
+the router set it up for 15 minutes after it starts, with no code; boot refuses it when `publicUrl` is a public
+address. Both do nothing once an account exists. A provider can also be paired from the sign-in page before setup,
+with the code, and signing in through a provider on a router with no account also makes the first account.
+
+After setup, people sign in two ways:
+
+- **An OIDC provider** (heautou, Keycloak, Authentik, ...). Either set `OIDC_ISSUER`, `OIDC_CLIENT_ID` and
+  `OIDC_CLIENT_SECRET` (plus `OIDC_CLIENT_AUTH`, and `OIDC_NAME` for the button), or leave
+  them unset and paste a setup URL from your provider on the login page (on a new router, with the setup code) or in Settings (as
+  the admin): the router registers itself with the provider by Dynamic Client Registration. Several can be
+  used side by side, and the environment's can't be changed from the UI. Its redirect URI is `<publicUrl>/api/auth/sso/callback/oidc`, so set
+  `publicUrl` in Settings to the address your browser uses. On a router with no account, the first person to
+  sign in this way becomes the admin, the only one who may pair or disconnect the provider afterwards.
+- **A sign-in link.** On a device where you are signed in, **Settings → Sign-in → Your account → Make a sign-in
+  link** gives a link (`<router>/auth/link#token=...`) that signs whoever opens it in as you, once, within 15
+  minutes. Use it to sign in on another device. The same card changes your address while nothing has verified it.
+
+**Recovery.** `node server/src/recover.ts` (in Docker: `docker compose exec mcp-router node server/src/recover.ts`)
+prints a one-time sign-in link for the oldest admin. It makes no account. Whoever can run it can already read the
+database.
 
 Sessions are signed with `BETTER_AUTH_SECRET`, which production requires (at least 32 characters:
 `openssl rand -hex 32`). Sign-in attempts are throttled per client address; behind a reverse proxy set
@@ -171,11 +212,13 @@ Sessions are signed with `BETTER_AUTH_SECRET`, which production requires (at lea
 
 **Machines use API keys.** Make one under **Settings → API keys**; it is shown once, and only its hash is kept.
 Send it as `Authorization: Bearer <api-key>` or `x-api-key: <api-key>`. The proxied MCP endpoints (`/mcp`,
-`/mcp/<name>`, `/mcp/w/<slug>`) take a key and nothing else (a UI session never opens them), except under `SECURE_LOCAL_NET`, which opens
-them without one. On `/graphql` and
-`/admin/mcp` a key is an agent, which may do everything the router is for (servers, workspaces, registries,
-tool calls) except manage API keys, read or end sessions, change how people sign in, and edit the settings.
-Those are for a signed-in person, so a leaked key can't mint its successor.
+`/mcp/<name>`, `/mcp/w/<slug>`) take a key and nothing else (a UI session never opens them). An admin can open
+them without a key with **Settings → General → Open /mcp without a key**. It is off by default, and only takes
+effect while the router's address (`publicUrl`, or localhost) is a private one: turning it on at a public address
+is refused, and a router moved to a public address closes it by itself. `/graphql` and `/admin/mcp` always need a
+session or a key. On `/graphql` and
+`/admin/mcp` a key is an agent: it reads and uses what is there, and manages
+servers, workspaces and registries only when an admin made it with that scope.
 
 ## Connecting MCP clients
 
@@ -235,7 +278,7 @@ process contributes nothing until it does, so reconnect after it wakes to pick t
   subscriptions. Downstream `list_changed`, resource-update and log notifications are relayed over a stateful
   session, and a dropped SSE stream resumes without a gap via `Last-Event-ID`. A server's elicitation is put
   to the session whose call asked for it. Sampling and roots are not proxied yet
-- A sign-in (OIDC, or the local admin on a trusted network) for the UI, and API keys for MCP clients and agents
+- A sign-in (OIDC, or an account set up with a setup code) for the UI, and API keys for MCP clients and agents
 - Config lives in Postgres (`DATABASE_URL`), migrated on every boot. A router upgraded from the file-based
   config imports `DATA_DIR/config` on its first boot and renames the files `*.imported`
 
@@ -300,8 +343,9 @@ The main environment variables:
 | Variable | |
 | --- | --- |
 | `BETTER_AUTH_SECRET` | Signs sessions. Required in production: `openssl rand -hex 32` |
-| `SECURE_LOCAL_NET` | `true` signs whoever opens the UI in as the local admin. Only on a network you trust |
-| `OIDC_ISSUER` / `OIDC_CLIENT_ID` | Sign in through this OIDC provider (or pair one from the login page) |
+| `SETUP_CODE` | The code that sets up the first account (16+ characters). Unset, one is made up and logged at each start |
+| `OPEN_SETUP` | `true` lets anyone who can reach the router set it up, with no code, for 15 minutes after it starts |
+| `OIDC_ISSUER` / `OIDC_CLIENT_ID` / `OIDC_CLIENT_SECRET` | Sign in through this OIDC provider (or pair one from the login page) |
 | `TRUST_PROXY` | How many proxies to believe `X-Forwarded-For` from, for the sign-in throttle |
 | `MCP_ROUTER_TOKEN` | Optional. Imported on boot as an API key with this value |
 | `PORT` / `HOST` | Where to listen (default `3000` on all interfaces) |
@@ -319,9 +363,9 @@ endpoints are in [docs/api.md](docs/api.md).
   random tokens. Anyone who can read the Postgres database, its volume or
   a dump of it can read them. Protect it accordingly and keep backups equally private.
 - **An API key is a password.** It opens every MCP endpoint, and the management API short of keys, sessions,
-  sign-in setup and settings. Give each client its own and revoke one that leaks. `SECURE_LOCAL_NET=true`
-  makes the network the credential for the UI: only on a trusted network. The `/mcp` Origin guard applies
-  either way, so a malicious web page can't reach the endpoints through DNS rebinding.
+  sign-in setup and settings. Give each client its own and revoke one that leaks. **Open /mcp without a key**
+  makes the network the credential for `/mcp`, so it only works at a private address. The `/mcp` Origin guard
+  applies either way, so a malicious web page can't reach the endpoints through DNS rebinding.
 - **Do not expose the router directly to the internet.** It speaks plain HTTP, so keys and sessions would
   travel in cleartext. Put it behind a TLS-terminating reverse proxy (Caddy, nginx, Traefik) if it must be
   reachable remotely, and otherwise bind it to localhost or a private network.
@@ -364,7 +408,7 @@ npm install
 npm run db:up    # a Postgres for development, on localhost:5433 (docker-compose.dev.yml)
 npm run build
 DATABASE_URL=postgres://mcp_router:mcp_router@localhost:5433/mcp_router \
-  BETTER_AUTH_SECRET="$(openssl rand -hex 32)" SECURE_LOCAL_NET=true npm start
+  BETTER_AUTH_SECRET="$(openssl rand -hex 32)" OPEN_SETUP=true npm start
 ```
 
 The server listens on port 3000 and serves the built web UI, with its config in that Postgres and installed

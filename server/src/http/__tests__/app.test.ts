@@ -59,7 +59,7 @@ describe('the management API over /graphql', () => {
     dataDir = await mkdtemp(path.join(tmpdir(), 'mcp-router-app-'));
     await resetTestDb(database);
     store = await createTestStore(database, dataDir);
-    authHost = await createTestAuthHost(database.db);
+    authHost = createTestAuthHost(database.db);
     token = await mintTestKey(database.db, authHost);
     manager = new GatewayManager(() => store.getSettings());
     await manager.reconcile(store.getServers());
@@ -328,7 +328,7 @@ describe('the built web UI', () => {
     await writeFile(path.join(appDist, 'index.html'), '<!doctype html><title>MCP Router</title>');
     const store = await createTestStore(database, dataDir);
     manager = new GatewayManager(() => store.getSettings());
-    const authHost = await createTestAuthHost(database.db);
+    const authHost = createTestAuthHost(database.db);
     app = createApp({ db: database.db, authHost, store, manager, appDistDir: appDist });
   });
 
@@ -372,7 +372,7 @@ describe('MCP session lifecycle', () => {
     dataDir = await mkdtemp(path.join(tmpdir(), 'mcp-router-session-'));
     await resetTestDb(database);
     store = await createTestStore(database, dataDir);
-    authHost = await createTestAuthHost(database.db);
+    authHost = createTestAuthHost(database.db);
     token = await mintTestKey(database.db, authHost);
     manager = new GatewayManager(() => store.getSettings());
     await manager.reconcile(store.getServers());

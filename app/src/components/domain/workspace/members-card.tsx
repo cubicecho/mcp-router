@@ -9,6 +9,7 @@ import { type WorkspaceMemberView, type WorkspaceView, workspaceSaveOf } from '@
 import { useSaveWorkspace, useServers } from '@/lib/queries';
 import { serverLabel } from '@/lib/server-name';
 import { useToasts } from '@/lib/toast';
+import { useCanManage } from '@/lib/viewer';
 
 /**
  * Names the overrides a member carries, for the hint badges.
@@ -41,6 +42,7 @@ function overrideLabels(member: WorkspaceMember): string[] {
  */
 export function MembersCard({ workspace }: { workspace: WorkspaceView }) {
   const toasts = useToasts();
+  const canManage = useCanManage();
   const { data: servers } = useServers();
   const update = useSaveWorkspace();
 
@@ -77,7 +79,7 @@ export function MembersCard({ workspace }: { workspace: WorkspaceView }) {
             leadingSlot={
               <Switch
                 checked={enabled}
-                disabled={update.isPending}
+                disabled={update.isPending || canManage === false}
                 aria-label={`Enable ${name} in workspace`}
                 onCheckedChange={(on) => toggle(name, member, on)}
               />

@@ -1,11 +1,12 @@
 import { defaultKeyHasher } from '@better-auth/api-key';
 import { SECONDS_PER_DAY } from '@mcp-router/shared';
-import { desc, eq } from 'drizzle-orm';
+import { and, desc, eq, type SQL, sql } from 'drizzle-orm';
 import { CALLER_AGENT } from '../core/context.ts';
 import { notFound } from '../core/errors.ts';
 import { isRecord } from '../core/is-record.ts';
 import type { DB } from '../db/client.ts';
 import { type ApiKeyRow, apikeys } from '../db/tables/apikeys.ts';
+import { users } from '../db/tables/users.ts';
 import type { Auth } from './better-auth.ts';
 
 // API keys for machine callers: agents, MCP clients, scripts. better-auth's api-key plugin mints and checks them and
@@ -47,6 +48,10 @@ export interface ApiKeySummary {
   lastUsedAt: Date | null;
   /** Where a key carried over from the old router token came from, or null for one made in the UI. */
   importedFrom: ImportedFrom | null;
+  /** Whether it may manage servers, workspaces and registries. */
+  canManage: boolean;
+  /** Whose it is, by address. Null for one carried over from the old router token. */
+  ownerEmail: string | null;
 }
 
 /** A key just made: the only time its plaintext exists. */
@@ -56,33 +61,59 @@ export interface CreatedApiKey {
   apiKey: ApiKeySummary;
 }
 
+/** The scope an admin may give a key: managing servers, workspaces and registries. */
+const MANAGE_SCOPE = 'manage-servers';
+
 /**
- * Reads where an imported key came from, out of its metadata.
+ * Reads a key's metadata.
  *
- * @param metadata - The column as stored. Some plugin versions double-encode it, so it is parsed defensively.
- * @returns The source, or null for a key made in the UI and for metadata that does not parse.
+ * @param metadata - As stored, or as the plugin parsed it. Some plugin versions double-encode it, so it is parsed
+ * defensively.
+ * @returns The fields, none for metadata that does not parse.
  */
-function importedFrom(metadata: string | null): ImportedFrom | null {
+function metadataOf(metadata: unknown): Record<string, unknown> {
   let parsed: unknown = metadata;
   // At most twice: once for the column, once more for a double-encoded value.
   for (let depth = 0; depth < 2 && typeof parsed === 'string'; depth++) {
     try {
       parsed = JSON.parse(parsed);
     } catch {
-      return null;
+      return {};
     }
   }
-  const source = isRecord(parsed) ? parsed.imported : undefined;
+  return isRecord(parsed) ? parsed : {};
+}
+
+/**
+ * Reads where an imported key came from.
+ *
+ * @param metadata - The key's metadata.
+ * @returns The source, or null for a key made in the UI.
+ */
+function importedFrom(metadata: unknown): ImportedFrom | null {
+  const source = metadataOf(metadata).imported;
   return source === ImportedFrom.Settings || source === ImportedFrom.Env ? source : null;
 }
 
 /**
- * Describes a key row for the operator.
+ * Whether an admin gave a key the scope to manage servers.
+ *
+ * @param metadata - The key's metadata.
+ * @returns True when it has the scope. It counts only while the key's owner is an admin.
+ */
+export function hasManageScope(metadata: unknown): boolean {
+  const { scopes } = metadataOf(metadata);
+  return Array.isArray(scopes) && scopes.includes(MANAGE_SCOPE);
+}
+
+/**
+ * Describes a key row.
  *
  * @param row - The row.
+ * @param ownerEmail - Whose it is.
  * @returns What the UI lists.
  */
-function summarize(row: ApiKeyRow): ApiKeySummary {
+function summarize(row: ApiKeyRow, ownerEmail: string | null): ApiKeySummary {
   return {
     id: row.id,
     name: row.name ?? '',
@@ -91,6 +122,8 @@ function summarize(row: ApiKeyRow): ApiKeySummary {
     expiresAt: row.expiresAt,
     lastUsedAt: row.lastRequest,
     importedFrom: importedFrom(row.metadata),
+    canManage: hasManageScope(row.metadata),
+    ownerEmail,
   };
 }
 
@@ -102,6 +135,8 @@ export interface NewKey {
   name: string;
   /** Days until it stops working; null never. */
   expiresInDays: number | null;
+  /** Whether it may manage servers. The caller checks that an admin asks. */
+  canManage: boolean;
 }
 
 /**
@@ -115,32 +150,61 @@ export interface NewKey {
  * @remarks
  * Minted server-side, with no headers, so the server-only fields (the owner, the rate limit) can be set.
  */
-export async function createKey(db: DB, auth: Auth, { userId, name, expiresInDays }: NewKey): Promise<CreatedApiKey> {
+export async function createKey(
+  db: DB,
+  auth: Auth,
+  { userId, name, expiresInDays, canManage }: NewKey,
+): Promise<CreatedApiKey> {
   const created = await auth.api.createApiKey({
     body: {
       userId,
       name,
-      metadata: { kind: CALLER_AGENT },
+      metadata: { kind: CALLER_AGENT, ...(canManage ? { scopes: [MANAGE_SCOPE] } : {}) },
       rateLimitEnabled: false,
       expiresIn: expiresInDays === null ? null : expiresInDays * SECONDS_PER_DAY,
     },
   });
-  const [row] = await db.select().from(apikeys).where(eq(apikeys.id, created.id));
-  if (row === undefined) {
+  const [found] = await keyRows(db, eq(apikeys.id, created.id));
+  if (found === undefined) {
     throw new Error(`The API key "${name}" was minted but its row is missing.`);
   }
-  return { key: created.key, apiKey: summarize(row) };
+  return { key: created.key, apiKey: found };
 }
 
 /**
- * Lists every key, newest first.
+ * Reads keys with whose they are, newest first.
  *
  * @param db - The database.
- * @returns What the operator sees of each.
+ * @param [where] - Which. All of them when left out.
+ * @returns What the UI lists of each.
  */
-export async function listKeys(db: DB): Promise<ApiKeySummary[]> {
-  const rows = await db.select().from(apikeys).orderBy(desc(apikeys.createdAt));
-  return rows.map(summarize);
+async function keyRows(db: DB, where?: SQL): Promise<ApiKeySummary[]> {
+  const rows = await db
+    .select({ key: apikeys, email: users.email })
+    .from(apikeys)
+    // `reference_id` is text: a user's id, or the router itself.
+    .leftJoin(users, eq(sql`${users.id}::text`, apikeys.referenceId))
+    .where(where)
+    .orderBy(desc(apikeys.createdAt));
+  return rows.map(({ key, email }) => summarize(key, email));
+}
+
+/** Whose keys a person may see and revoke. */
+export interface KeyAccess {
+  userId: string;
+  /** An admin sees and revokes everyone's. */
+  isAdmin: boolean;
+}
+
+/**
+ * Lists the keys a person may see.
+ *
+ * @param db - The database.
+ * @param access - Who asks.
+ * @returns Their own, or everyone's for an admin, newest first.
+ */
+export function listKeys(db: DB, { userId, isAdmin }: KeyAccess): Promise<ApiKeySummary[]> {
+  return keyRows(db, isAdmin ? undefined : eq(apikeys.referenceId, userId));
 }
 
 /**
@@ -148,10 +212,15 @@ export async function listKeys(db: DB): Promise<ApiKeySummary[]> {
  *
  * @param db - The database.
  * @param id - The key.
- * @throws NOT_FOUND when there is no such key.
+ * @param access - Who asks.
+ * @throws NOT_FOUND when there is no such key, or it is someone else's and the caller is no admin.
  */
-export async function revokeKey(db: DB, id: string): Promise<void> {
-  const deleted = await db.delete(apikeys).where(eq(apikeys.id, id)).returning({ id: apikeys.id });
+export async function revokeKey(db: DB, id: string, { userId, isAdmin }: KeyAccess): Promise<void> {
+  const isTheirs = isAdmin ? undefined : eq(apikeys.referenceId, userId);
+  const deleted = await db
+    .delete(apikeys)
+    .where(and(eq(apikeys.id, id), isTheirs))
+    .returning({ id: apikeys.id });
   if (deleted.length === 0) {
     throw notFound(`No API key with id "${id}".`);
   }

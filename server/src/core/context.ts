@@ -1,7 +1,7 @@
+import type { RateLimiter } from '@cubicecho/server-kit/auth';
 import type { AuthHost } from '../auth/auth-host.ts';
 import type { Auth } from '../auth/better-auth.ts';
 import { readCaller } from '../auth/caller.ts';
-import type { RateLimiter } from '../auth/rate-limit.ts';
 import type { ConfigStore } from '../config/store.ts';
 import type { DB } from '../db/client.ts';
 import type { Role } from '../db/tables/users.ts';
@@ -31,6 +31,11 @@ export interface Identity {
   role: Role | null;
   /** Set only for an API-key request. */
   keyId: string | null;
+  /**
+   * May manage servers, workspaces and registries, which is running commands on the host: an admin's session, or a key an
+   * admin gave the scope and whose owner is still an admin.
+   */
+  canManage: boolean;
 }
 
 /** What every request's context carries, whoever the caller is. */
@@ -48,7 +53,7 @@ export interface ContextDeps {
   db: DB;
   /** When the router started, in ms since the epoch; `routerStatus` counts uptime from it. */
   startedAt: number;
-  /** Where the current better-auth instance is. Pairing a provider, or changing `publicUrl`, rebuilds it. */
+  /** Where the current better-auth instance is. Changing `publicUrl` rebuilds it. */
   authHost: AuthHost;
   /** Sign-in throttle. The sign-in mutations call it. */
   limiter: RateLimiter;
@@ -83,7 +88,7 @@ export type ContextFactory = (headers: Headers, ip?: string) => Promise<Context>
  */
 export function createContextFactory(deps: ContextDeps): ContextFactory {
   return async (headers, ip = UNKNOWN_IP) => {
-    // Asked per request: pairing a provider swaps the instance.
+    // Asked per request: a new `publicUrl` swaps the instance.
     const auth = deps.authHost.current();
     const identity = await readCaller(auth, headers);
     return { ...deps, ...identity, auth, headers, ip };

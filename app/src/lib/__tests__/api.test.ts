@@ -10,7 +10,7 @@ import {
   isCallerError,
   listServers,
   updateServer,
-  verifyOneTimeToken,
+  verifyOidcSignIn,
 } from '@/lib/api';
 import { keepSession, SESSION_STORAGE_KEY, sessionToken } from '@/lib/session';
 
@@ -154,11 +154,11 @@ describe('api client', () => {
 
   it('sends the one-time token and answers the session it is spent for', async () => {
     fetchMock.mockResolvedValue(
-      jsonResponse(200, { data: { verifyOneTimeToken: { token: 'session-1', userId: 'u1' } } }),
+      jsonResponse(200, { data: { verifyOidcSignIn: { token: 'session-1', userId: 'u1' } } }),
     );
 
-    await expect(verifyOneTimeToken('ott')).resolves.toBe('session-1');
-    expect(sentBody(fetchMock)).toMatchObject({ operationName: 'VerifyOneTimeToken', variables: { token: 'ott' } });
+    await expect(verifyOidcSignIn('ott')).resolves.toBe('session-1');
+    expect(sentBody(fetchMock)).toMatchObject({ operationName: 'VerifyOidcSignIn', variables: { token: 'ott' } });
   });
 
   it('answers the new API key with its secret', async () => {
