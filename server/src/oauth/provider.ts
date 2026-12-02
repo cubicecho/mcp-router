@@ -202,7 +202,8 @@ export class StoredOAuthProvider implements OAuthClientProvider {
       return { client_id: stored.clientId, ...(stored.clientSecret ? { client_secret: stored.clientSecret } : {}) };
     }
     const redirect = this.redirectUrl;
-    if (stored.clientInformation && stored.redirectUri === redirect) {
+    const hasClientForThisAddress = stored.clientInformation && stored.redirectUri === redirect;
+    if (hasClientForThisAddress) {
       const parsed = OAuthClientInformationSchema.safeParse(stored.clientInformation);
       if (parsed.success) {
         return parsed.data;
@@ -216,7 +217,9 @@ export class StoredOAuthProvider implements OAuthClientProvider {
     const takesMetadataUrls =
       this.backend.discovery(this.serverName)?.authorizationServerMetadata?.client_id_metadata_document_supported ===
       true;
-    if (takesMetadataUrls && isHttpsUrl(metadataUrl) === false) {
+    // The SDK only offers an HTTPS metadata URL itself; a plain-HTTP one is offered here.
+    const offersPlainMetadataUrl = takesMetadataUrls && isHttpsUrl(metadataUrl) === false;
+    if (offersPlainMetadataUrl) {
       const info = { client_id: metadataUrl };
       await this.saveClientInformation(info);
       return info;
@@ -335,7 +338,8 @@ export class StoredOAuthProvider implements OAuthClientProvider {
       }
       return;
     }
-    if (scope === 'all' || scope === 'discovery') {
+    const dropsDiscovery = scope === 'all' || scope === 'discovery';
+    if (dropsDiscovery) {
       this.backend.saveDiscovery(this.serverName, undefined);
     }
     if (scope === 'discovery') {
@@ -343,7 +347,8 @@ export class StoredOAuthProvider implements OAuthClientProvider {
     }
     await this.backend.write(this.serverName, (current) => {
       const next = { ...current };
-      if (scope === 'all' || scope === 'client') {
+      const dropsClient = scope === 'all' || scope === 'client';
+      if (dropsClient) {
         delete next.clientInformation;
       }
       delete next.tokens;

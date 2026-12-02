@@ -38,7 +38,8 @@ export function createOriginMiddleware(getAllowedOrigins: () => string[]): Reque
   return (req, res, next) => {
     const header = req.headers.origin;
     const origin = Array.isArray(header) ? header[0] : header;
-    if (!origin || isLoopbackOrigin(origin) || getAllowedOrigins().includes(origin)) {
+    const isTrusted = !origin || isLoopbackOrigin(origin) || getAllowedOrigins().includes(origin);
+    if (isTrusted) {
       next();
       return;
     }

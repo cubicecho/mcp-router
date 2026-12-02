@@ -46,7 +46,8 @@ async function hasAdmin(tx: Transaction): Promise<boolean> {
 export async function claimFirstAdmin(db: DB, userId: string): Promise<void> {
   await db.transaction(async (tx) => {
     await lockAdmin(tx);
-    if ((await hasAdmin(tx)) === false) {
+    const isFirst = (await hasAdmin(tx)) === false;
+    if (isFirst) {
       await tx.update(users).set({ role: Role.Admin }).where(eq(users.id, userId));
     }
   });

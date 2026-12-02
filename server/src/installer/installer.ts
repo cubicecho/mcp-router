@@ -81,7 +81,8 @@ export async function uninstall(dataDir: string, name: string): Promise<void> {
  */
 export function deriveServerName(raw: string): string {
   const result = serverNameSchema.safeParse(suggestServerName(raw));
-  if (result.success === false) {
+  const isInvalid = result.success === false;
+  if (isInvalid) {
     throw httpBadInput(`Cannot derive a valid server name from "${raw}"; provide "name" explicitly`);
   }
   return result.data;
@@ -102,7 +103,8 @@ export function resolveServerName({ name, source }: Pick<InstallRequest, 'name' 
   if (source.type === SourceType.Registry) {
     return deriveServerName(source.serverName);
   }
-  if (source.type === SourceType.Npm || source.type === SourceType.Pypi) {
+  const isPackage = source.type === SourceType.Npm || source.type === SourceType.Pypi;
+  if (isPackage) {
     return deriveServerName(source.package);
   }
   throw httpBadInput('A "name" is required when installing a remote server');
@@ -117,7 +119,8 @@ export function resolveServerName({ name, source }: Pick<InstallRequest, 'name' 
  * @throws A 500 when there is no usable entry.
  */
 export function resolveBinEntry(packageName: string, bin: unknown): string {
-  if (typeof bin === 'string' && bin.length > 0) {
+  const isOneBin = typeof bin === 'string' && bin.length > 0;
+  if (isOneBin) {
     return bin;
   }
   if (isRecord(bin)) {
@@ -209,8 +212,8 @@ export function selectFromEntry(
       }
       return { remote };
     }
-    const isIndex = /^\d+$/.test(selector);
-    if (isIndex === false) {
+    const isMalformed = /^\d+$/.test(selector) === false;
+    if (isMalformed) {
       throw httpBadInput(`Invalid packageSelector "${selector}" (use "<index>" or "remote:<index>")`);
     }
     const pkg = packages[Number(selector)];

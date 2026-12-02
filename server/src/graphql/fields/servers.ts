@@ -148,7 +148,8 @@ export function serverMutations(Server: GraphQLObjectType): GraphQLFieldConfigMa
         const request = parseOrThrow(installRequestSchema, withoutNulls(input), 'Install');
         const name = resolveServerName(request);
         const taken = await ctx.db.select({ id: servers.id }).from(servers).where(eq(servers.name, name)).limit(1);
-        if (taken.length > 0) {
+        const isTaken = taken.length > 0;
+        if (isTaken) {
           throw conflict(`Server "${name}" already exists.`);
         }
         const installerDeps = {

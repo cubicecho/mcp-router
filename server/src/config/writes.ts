@@ -43,7 +43,8 @@ export async function upsertWorkspace(tx: Transaction, config: WorkspaceConfig):
   }
   await tx.delete(workspaceMembers).where(eq(workspaceMembers.workspaceId, stored.id));
   const names = Object.keys(config.members);
-  if (names.length === 0) {
+  const hasNoMembers = names.length === 0;
+  if (hasNoMembers) {
     return;
   }
   const found = await tx
@@ -61,7 +62,8 @@ export async function upsertWorkspace(tx: Transaction, config: WorkspaceConfig):
     const serverId = idByName.get(name);
     return serverId === undefined ? [] : [{ ...memberToRow(member), workspaceId: stored.id, serverId }];
   });
-  if (rows.length > 0) {
+  const hasRows = rows.length > 0;
+  if (hasRows) {
     await tx.insert(workspaceMembers).values(rows);
   }
 }

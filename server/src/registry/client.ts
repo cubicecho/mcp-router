@@ -50,7 +50,8 @@ export class RegistryClient {
     }
     const body = await this.fetchJson(url, registry);
     // The registry's ServerListResponse allows servers: null for empty result sets.
-    if (isRecord(body) && body.servers === null) {
+    const hasNullServers = isRecord(body) && body.servers === null;
+    if (hasNullServers) {
       body.servers = [];
     }
     return this.parse(registryListResponseSchema.parse.bind(registryListResponseSchema), body, registry);
@@ -97,7 +98,8 @@ export class RegistryClient {
         cause,
       });
     }
-    if (response.status === HttpStatus.NotFound && notFoundMessage) {
+    const isNamedNotFound = response.status === HttpStatus.NotFound && notFoundMessage;
+    if (isNamedNotFound) {
       throw httpNotFound(notFoundMessage);
     }
     const requestFailed = response.ok === false;

@@ -40,7 +40,8 @@ export interface LanServers extends Pick<ServerFinder, 'sync' | 'close'> {
  * @returns It without one, or as given when it does not parse.
  */
 function withoutQuery(url: string): string {
-  if (URL.canParse(url) === false) {
+  const isUnparsable = URL.canParse(url) === false;
+  if (isUnparsable) {
     return url;
   }
   const { origin, pathname } = new URL(url);

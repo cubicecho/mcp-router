@@ -58,7 +58,8 @@ export const OIDC_CLIENT_AUTH_METHODS = ['client_secret_basic', 'client_secret_p
  */
 function envMs(value: string | undefined, fallback: number, min: number): number {
   const parsed = Number(value?.trim() || Number.NaN);
-  return Number.isInteger(parsed) && parsed >= min ? parsed : fallback;
+  const isUsable = Number.isInteger(parsed) && parsed >= min;
+  return isUsable ? parsed : fallback;
 }
 
 /**
@@ -91,12 +92,13 @@ export function dataDir(env: NodeJS.ProcessEnv = process.env): string {
  */
 export function listenPort(settingsPort: number, env: NodeJS.ProcessEnv = process.env): number {
   const raw = env.PORT;
-  if (raw === undefined || raw === '') {
+  const isUnset = raw === undefined || raw === '';
+  if (isUnset) {
     return settingsPort;
   }
   const port = Number(raw);
-  const isPort = Number.isInteger(port) && port >= 0 && port <= MAX_PORT;
-  if (isPort === false) {
+  const isOutOfRange = Number.isInteger(port) === false || port < 0 || port > MAX_PORT;
+  if (isOutOfRange) {
     throw new Error(`PORT is "${raw}", which is not a port number. Set it to a whole number from 0 to ${MAX_PORT}.`);
   }
   return port;
@@ -135,12 +137,12 @@ export function publicUrl(env: NodeJS.ProcessEnv = process.env): string | undefi
   if (configured === '') {
     return undefined;
   }
-  const isUrl = URL.canParse(configured);
-  if (isUrl === false) {
+  const isMalformed = URL.canParse(configured) === false;
+  if (isMalformed) {
     throw new Error(`PUBLIC_URL is not a URL: "${configured}"`);
   }
-  const isHttp = HTTP_PROTOCOLS.has(new URL(configured).protocol);
-  if (isHttp === false) {
+  const isOtherScheme = HTTP_PROTOCOLS.has(new URL(configured).protocol) === false;
+  if (isOtherScheme) {
     throw new Error(`PUBLIC_URL must be an http(s) URL, not "${configured}"`);
   }
   return configured;
@@ -235,7 +237,8 @@ export function isPrivateAddress(url: string): boolean {
 export function trustProxy(env: NodeJS.ProcessEnv = process.env): boolean | number | string {
   const value = (env.TRUST_PROXY ?? '').trim();
   const normalised = value.toLowerCase();
-  if (value === '' || FALSY_ENV.has(normalised)) {
+  const isOff = value === '' || FALSY_ENV.has(normalised);
+  if (isOff) {
     return false;
   }
   if (HOP_COUNT.test(value)) {
@@ -272,13 +275,16 @@ export function envToken(env: NodeJS.ProcessEnv = process.env): string | undefin
  * @returns The reason, as the end of a sentence ("is not set"), or undefined when it may.
  */
 export function describeWeakSecret(secret: string | undefined): string | undefined {
-  if (secret === undefined || secret === '') {
+  const isUnset = secret === undefined || secret === '';
+  if (isUnset) {
     return 'is not set';
   }
-  if (secret === DEV_SECRET || secret === PLACEHOLDER_SECRET) {
+  const isKnownSecret = secret === DEV_SECRET || secret === PLACEHOLDER_SECRET;
+  if (isKnownSecret) {
     return 'is a published default';
   }
-  if (secret.length < SECRET_DEFAULTS.minSecretLength) {
+  const isTooShort = secret.length < SECRET_DEFAULTS.minSecretLength;
+  if (isTooShort) {
     return `is shorter than ${SECRET_DEFAULTS.minSecretLength} characters`;
   }
   return undefined;
@@ -330,7 +336,8 @@ export function oidcConfig(env: NodeJS.ProcessEnv = process.env): OidcConfig | n
   const issuer = env.OIDC_ISSUER?.trim() ?? '';
   const clientId = env.OIDC_CLIENT_ID?.trim() ?? '';
   const clientSecret = env.OIDC_CLIENT_SECRET?.trim() ?? '';
-  if (issuer === '' || clientId === '' || clientSecret === '') {
+  const isIncomplete = issuer === '' || clientId === '' || clientSecret === '';
+  if (isIncomplete) {
     return null;
   }
   const clientAuth = env.OIDC_CLIENT_AUTH?.trim();
@@ -379,7 +386,8 @@ export function databaseUrl(env: NodeJS.ProcessEnv = process.env): string {
         'postgres://mcp_router:secret@postgres:5432/mcp_router (docker-compose.yml runs one beside the router).',
     );
   }
-  if (POSTGRES_URL.test(url) === false) {
+  const isOtherScheme = POSTGRES_URL.test(url) === false;
+  if (isOtherScheme) {
     // The scheme only: the rest may hold a password.
     const scheme = url.includes('://') ? `${url.split('://')[0]}://` : 'a path';
     throw new Error(
@@ -434,12 +442,14 @@ export function refuseBadAuthConfig(env: NodeJS.ProcessEnv = process.env): void 
         'or none. A public client, with no secret, is not supported: make it a confidential one at the provider.',
     );
   }
-  if (issuer !== '' && URL.canParse(issuer) === false) {
+  const isBadIssuer = issuer !== '' && URL.canParse(issuer) === false;
+  if (isBadIssuer) {
     throw new Error(`OIDC_ISSUER is not a URL: ${issuer}`);
   }
   const clientAuth = env.OIDC_CLIENT_AUTH?.trim() ?? '';
   const isKnownClientAuth = OIDC_CLIENT_AUTH_METHODS.some((method) => method === clientAuth);
-  if (clientAuth !== '' && isKnownClientAuth === false) {
+  const isUnknownClientAuth = clientAuth !== '' && isKnownClientAuth === false;
+  if (isUnknownClientAuth) {
     throw new Error(`OIDC_CLIENT_AUTH must be one of ${OIDC_CLIENT_AUTH_METHODS.join(', ')}.`);
   }
 }

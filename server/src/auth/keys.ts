@@ -218,7 +218,8 @@ export async function revokeKey(db: DB, id: string, { userId, isAdmin }: KeyAcce
     .delete(apikeys)
     .where(and(eq(apikeys.id, id), isTheirs))
     .returning({ id: apikeys.id });
-  if (deleted.length === 0) {
+  const isUnknown = deleted.length === 0;
+  if (isUnknown) {
     throw notFound(`No API key with id "${id}".`);
   }
 }

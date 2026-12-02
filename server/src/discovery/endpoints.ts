@@ -45,7 +45,8 @@ const AUTH_HEADER: KeyValueInput = {
  */
 function cardText(text: string): string {
   const trimmed = text.trim();
-  if (trimmed.length <= CARD_TEXT_MAX_LENGTH) {
+  const fits = trimmed.length <= CARD_TEXT_MAX_LENGTH;
+  if (fits) {
     return trimmed;
   }
   return `${trimmed.slice(0, CARD_TEXT_MAX_LENGTH - 1).trimEnd()}…`;

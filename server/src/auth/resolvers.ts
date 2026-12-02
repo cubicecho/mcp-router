@@ -326,7 +326,8 @@ export function authMutations(): GraphQLFieldConfigMap<unknown, Context> {
           { ...args, canManage: args.canManage ?? false },
           'API key',
         );
-        if (input.canManage && ctx.role !== Role.Admin) {
+        const grantsBeyondRole = input.canManage && ctx.role !== Role.Admin;
+        if (grantsBeyondRole) {
           throw forbidden('Only an admin can make a key that manages servers.');
         }
         return createKey(ctx.db, ctx.auth, { userId, ...input });

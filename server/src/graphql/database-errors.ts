@@ -72,7 +72,8 @@ export function constraintError(error: unknown): GraphQLError | undefined {
   const name = pgError?.constraint_name ?? pgError?.constraint;
   const constraint = typeof name === 'string' ? name : '';
   const uniqueMessage = UNIQUE_MESSAGES[constraint];
-  if (pgError?.code === PG_UNIQUE_VIOLATION && uniqueMessage !== undefined) {
+  const isKnownDuplicate = pgError?.code === PG_UNIQUE_VIOLATION && uniqueMessage !== undefined;
+  if (isKnownDuplicate) {
     return conflict(uniqueMessage);
   }
   if (pgError?.code === PG_FOREIGN_KEY_VIOLATION) {

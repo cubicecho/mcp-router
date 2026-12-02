@@ -150,7 +150,8 @@ async function writeWorkspace(ctx: Context, input: SaveWorkspace & { slug: strin
         throw notFound(`Unknown workspace "${id}".`);
       }
       await tx.delete(workspaceMembers).where(eq(workspaceMembers.workspaceId, written.id));
-      if (members.length > 0) {
+      const hasMembers = members.length > 0;
+      if (hasMembers) {
         const memberRows = members.map(({ serverId, ...member }) => ({
           ...memberToRow(member),
           workspaceId: written.id,
