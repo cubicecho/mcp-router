@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { discoveryMiddleware } from '@cubicecho/mcp-discovery';
 import { createRateLimiter, type RateLimiter } from '@cubicecho/server-kit/auth';
-import { checkHealth, mountAuthRedirects } from '@cubicecho/server-kit/http';
+import { checkHealth, createStaticHandler, mountAuthRedirects } from '@cubicecho/server-kit/http';
 import { HttpStatus } from '@mcp-router/shared';
 import express, { type Express } from 'express';
 import type { Auth } from '../auth/better-auth.ts';
@@ -64,7 +64,7 @@ export interface BuiltApp {
 /** The path the router's own management schema is served at as MCP tools. Beside /mcp, which proxies servers. */
 export const ADMIN_MCP_PATH = '/admin/mcp';
 
-/** The paths the backend answers under, which the SPA fallback never serves the UI's page for. */
+/** The paths the backend answers under, which the UI's page never answers for. */
 const BACKEND_PATH_PREFIXES: readonly string[] = Object.freeze([
   GRAPHQL_PATH,
   ADMIN_MCP_PATH,
@@ -151,18 +151,18 @@ export function createApp(deps: AppDeps): BuiltApp {
   const adminMcp = createAdminMcpHandler(schema, contextFor);
   app.all(ADMIN_MCP_PATH, originGuard, createCallerMiddleware(auth), adminMcp);
 
-  // Production: serve the built web UI, with an SPA fallback for every GET the backend does not answer.
+  // Production: serve the built web UI, whose page answers every GET the backend does not, except under a backend
+  // path, where a miss stays a miss.
   const appDist = deps.appDistDir ?? path.resolve(import.meta.dirname, '../../../app/dist');
   if (existsSync(appDist)) {
-    app.use(express.static(appDist));
+    const serveApp = createStaticHandler(appDist);
     app.use((req, res, next) => {
       const isBackendPath = BACKEND_PATH_PREFIXES.some((prefix) => isUnder(req.path, prefix));
-      if (req.method === 'GET' && isBackendPath === false) {
-        // From `root`, so a dot-folder above the build (a checkout under .claude/, say) is not refused as a dotfile.
-        res.sendFile('index.html', { root: appDist });
+      if (isBackendPath) {
+        next();
         return;
       }
-      next();
+      serveApp(req, res);
     });
   }
 
