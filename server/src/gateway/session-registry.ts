@@ -9,6 +9,11 @@ import { badInput, notFound, sendError } from '../core/errors.ts';
 import { BoundedEventStore } from './event-store.ts';
 import { type StandaloneStream, watchStream } from './standalone-stream.ts';
 
+/** The header a streamable-HTTP request names its MCP session in (lower-cased, as Node hands headers over). */
+const SESSION_ID_HEADER = 'mcp-session-id';
+/** The HTTP method a client opens a session's standalone SSE stream with. */
+const STREAM_METHOD = 'GET';
+
 /** Wire a session's proxy Server to relay downstream notifications; returns an unsubscribe. */
 export type WireRelay = (server: Server) => () => void;
 
@@ -35,7 +40,7 @@ interface Session {
  * @returns The `mcp-session-id` header (the first, if repeated), or undefined when there is none.
  */
 const sessionId = (req: Request): string | undefined => {
-  const raw = req.headers['mcp-session-id'];
+  const raw = req.headers[SESSION_ID_HEADER];
   return Array.isArray(raw) ? raw[0] : raw;
 };
 
@@ -124,7 +129,7 @@ export class SessionRegistry {
       return true;
     }
     session.lastActivity = Date.now();
-    if (req.method !== 'GET') {
+    if (req.method !== STREAM_METHOD) {
       await session.transport.handleRequest(req, res, req.body);
       return true;
     }

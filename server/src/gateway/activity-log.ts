@@ -2,6 +2,9 @@ import type { ActivityEntry } from '@mcp-router/shared';
 import { ACTIVITY_DEFAULTS } from '../core/defaults.ts';
 import type { InstanceKey } from './instance-key.ts';
 
+/** What the log keeps in place of a value that cannot be serialized. */
+const UNSERIALIZABLE_MARKER = '[unserializable]';
+
 /** The UTF-16 code units that open a surrogate pair. */
 const HIGH_SURROGATE_FIRST = 0xd800;
 const HIGH_SURROGATE_LAST = 0xdbff;
@@ -43,7 +46,7 @@ function snapshotValue(value: unknown): unknown {
   try {
     serialized = JSON.stringify(value);
   } catch {
-    return '[unserializable]';
+    return UNSERIALIZABLE_MARKER;
   }
   if (serialized === undefined) {
     return undefined; // functions / symbols serialize to nothing
