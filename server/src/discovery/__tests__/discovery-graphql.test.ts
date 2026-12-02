@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createServerCard } from '@cubicecho/mcp-discovery';
 import { type ServerWatchHandlers, toMcpHost } from '@cubicecho/mcp-discovery/mdns';
+import { ErrorCode } from '@mcp-router/shared';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestAuth, mintTestKey, signInTestOperator } from '../../auth/__tests__/test-auth.ts';
@@ -104,7 +105,7 @@ describe('LAN discovery over /graphql', () => {
 
   it('lists what was found, behind the token', async () => {
     const anonymous = await request(app).post('/graphql').send({ query: LAN_SERVERS });
-    expect(anonymous.body.errors[0].extensions.code).toBe('UNAUTHENTICATED');
+    expect(anonymous.body.errors[0].extensions.code).toBe(ErrorCode.Unauthenticated);
     const { lanServers } = await gql(LAN_SERVERS);
     expect(lanServers).toMatchObject({
       enabled: true,
@@ -147,7 +148,7 @@ describe('LAN discovery over /graphql', () => {
     const edit =
       'mutation { updateSetting(set: { lanAdvertise: true }, where: { id: { eq: 1 } }) { lanAdvertise lanDiscovery } }';
     const { errors } = (await request(app).post('/graphql').set('x-api-key', token).send({ query: edit })).body;
-    expect(errors[0].extensions.code).toBe('FORBIDDEN');
+    expect(errors[0].extensions.code).toBe(ErrorCode.Forbidden);
     const { token: session } = await signInTestOperator(database.db, auth);
     const asOperator = await request(app)
       .post('/graphql')

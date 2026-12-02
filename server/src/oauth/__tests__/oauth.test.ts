@@ -53,11 +53,11 @@ async function startUpstream(): Promise<Upstream> {
   const server: Server = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', base);
     if (url.pathname.startsWith('/.well-known/oauth-protected-resource')) {
-      json(res, 200, { resource: `${base}/mcp`, authorization_servers: [base] });
+      json(res, HttpStatus.Ok, { resource: `${base}/mcp`, authorization_servers: [base] });
       return;
     }
     if (url.pathname === '/.well-known/oauth-authorization-server') {
-      json(res, 200, {
+      json(res, HttpStatus.Ok, {
         issuer: base,
         authorization_endpoint: `${base}/authorize`,
         token_endpoint: `${base}/token`,
@@ -76,7 +76,7 @@ async function startUpstream(): Promise<Upstream> {
         refreshes += 1;
         const access = `at-refreshed-${refreshes}`;
         state.valid.add(access);
-        json(res, 200, { access_token: access, token_type: 'Bearer', expires_in: 3600 });
+        json(res, HttpStatus.Ok, { access_token: access, token_type: 'Bearer', expires_in: 3600 });
         return;
       }
       const issued = state.codes.get(form.code ?? '');
@@ -90,18 +90,18 @@ async function startUpstream(): Promise<Upstream> {
         issued.redirectUri !== form.redirect_uri ||
         issued.clientId !== form.client_id
       ) {
-        json(res, 400, { error: 'invalid_grant' });
+        json(res, HttpStatus.BadRequest, { error: 'invalid_grant' });
         return;
       }
       state.valid.add('at-1');
-      json(res, 200, { access_token: 'at-1', token_type: 'Bearer', expires_in: 3600, refresh_token: 'rt-1' });
+      json(res, HttpStatus.Ok, { access_token: 'at-1', token_type: 'Bearer', expires_in: 3600, refresh_token: 'rt-1' });
       return;
     }
     if (url.pathname === '/mcp') {
       const bearer = req.headers.authorization?.replace(/^Bearer /, '');
       if (!bearer || state.valid.has(bearer) === false) {
         res
-          .writeHead(401, {
+          .writeHead(HttpStatus.Unauthorized, {
             'www-authenticate': `Bearer resource_metadata="${base}/.well-known/oauth-protected-resource/mcp"`,
           })
           .end();
@@ -116,7 +116,7 @@ async function startUpstream(): Promise<Upstream> {
       await transport.handleRequest(req, res, raw ? JSON.parse(raw) : undefined);
       return;
     }
-    res.writeHead(404).end();
+    res.writeHead(HttpStatus.NotFound).end();
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -263,7 +263,7 @@ describe('remote OAuth sign-in', () => {
     expect(params.get('resource')).toBe(upstream.url);
 
     const callback = await request(app).get('/oauth/callback').query({ code, state });
-    expect(callback.status).toBe(200);
+    expect(callback.status).toBe(HttpStatus.Ok);
     expect(callback.text).toContain('postMessage');
     expect(callback.text).toContain('"http://router.test"');
 
@@ -302,9 +302,11 @@ describe('remote OAuth sign-in', () => {
     const started = await startSignIn('ha', 'http://router.test');
     const { code, state } = login(upstream, started.data.startServerOAuth.authorizationUrl);
 
-    expect((await request(app).get('/oauth/callback').query({ code, state: 'forged' })).status).toBe(400);
-    expect((await request(app).get('/oauth/callback').query({ code, state })).status).toBe(200);
-    expect((await request(app).get('/oauth/callback').query({ code, state })).status).toBe(400);
+    expect((await request(app).get('/oauth/callback').query({ code, state: 'forged' })).status).toBe(
+      HttpStatus.BadRequest,
+    );
+    expect((await request(app).get('/oauth/callback').query({ code, state })).status).toBe(HttpStatus.Ok);
+    expect((await request(app).get('/oauth/callback').query({ code, state })).status).toBe(HttpStatus.BadRequest);
   });
 
   it('refuses a callback once the sign-in has outlived its time', async () => {
@@ -325,7 +327,7 @@ describe('remote OAuth sign-in', () => {
 
     const res = await request(app).get('/oauth/callback').query({ state, error: 'access_denied' });
 
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(HttpStatus.BadRequest);
     expect(res.text).toContain('access_denied');
     expect(res.text).toContain('"ok":false');
     expect(store.getServer('ha')?.oauth?.tokens).toBeUndefined();
@@ -346,7 +348,7 @@ describe('remote OAuth sign-in', () => {
 
     const res = await request(app).get('/oauth/client-metadata.json');
 
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(HttpStatus.Ok);
     expect(res.body).toMatchObject({
       client_id: 'https://router.example.com/oauth/client-metadata.json',
       redirect_uris: ['https://router.example.com/oauth/callback'],

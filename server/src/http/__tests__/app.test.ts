@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { ErrorCode, HttpStatus, serverConfigSchema } from '@mcp-router/shared';
+import { CallVia, ErrorCode, HttpStatus, serverConfigSchema } from '@mcp-router/shared';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { FetchLike } from '@modelcontextprotocol/sdk/shared/transport.js';
@@ -25,6 +25,7 @@ import type { Database } from '../../db/client.ts';
 import { ECHO_INSTRUCTIONS } from '../../gateway/__tests__/fixtures/echo-instructions.ts';
 import { workspaceInstanceKey } from '../../gateway/instance-key.ts';
 import { GatewayManager } from '../../gateway/manager.ts';
+import { McpMethod } from '../../gateway/mcp-method.ts';
 import { type BuiltApp, createApp } from '../app.ts';
 
 /** Stand a stub in for a server's downstream client, at the one door a resolver sends a request through. */
@@ -110,8 +111,8 @@ describe('the management API over /graphql', () => {
   it('requires a credential on /graphql and /mcp, and serves no /api', async () => {
     const anonymous = await request(app).post('/graphql').send({ query: '{ routerStatus { version } }' });
     expect(anonymous.body.errors[0].extensions.code).toBe(ErrorCode.Unauthenticated);
-    expect((await request(app).post('/mcp').send({})).status).toBe(401);
-    expect((await authed(request(app).get('/api/servers'))).status).toBe(404);
+    expect((await request(app).post('/mcp').send({})).status).toBe(HttpStatus.Unauthorized);
+    expect((await authed(request(app).get('/api/servers'))).status).toBe(HttpStatus.NotFound);
   });
 
   it('refuses a body over the cap on /graphql, /mcp and /admin/mcp', async () => {
@@ -124,7 +125,7 @@ describe('the management API over /graphql', () => {
 
   it('answers /healthz without a token', async () => {
     const res = await request(app).get('/healthz');
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(HttpStatus.Ok);
     expect(res.body).toEqual({ ok: true, version: SERVER_VERSION });
   });
 
@@ -132,7 +133,7 @@ describe('the management API over /graphql', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const execute = vi.spyOn(database.db, 'execute').mockRejectedValueOnce(new Error('connect ECONNREFUSED db.lan'));
     const res = await request(app).get('/healthz');
-    expect(res.status).toBe(503);
+    expect(res.status).toBe(HttpStatus.ServiceUnavailable);
     expect(res.body).toEqual({ ok: false, version: SERVER_VERSION });
     expect(error).toHaveBeenCalled();
     execute.mockRestore();
@@ -148,8 +149,8 @@ describe('the management API over /graphql', () => {
     await addHosted();
     const { errors } = await gql('mutation { updateServer(name: "hosted", input: { enabled: false }) { enabled } }');
     expect(errors).toBeUndefined();
-    expect((await authed(request(app).post('/mcp/hosted')).send({})).status).toBe(404);
-    expect((await authed(request(app).post('/mcp/nope')).send({})).status).toBe(404);
+    expect((await authed(request(app).post('/mcp/hosted')).send({})).status).toBe(HttpStatus.NotFound);
+    expect((await authed(request(app).post('/mcp/nope')).send({})).status).toBe(HttpStatus.NotFound);
   });
 
   it('passes a connect failure and its backoff through with distinct codes', async () => {
@@ -235,7 +236,7 @@ describe('the management API over /graphql', () => {
 
     // Both UI invocations land in the activity log, newest first.
     const entries = manager.getActivity('hosted');
-    expect(entries.map((entry) => entry.method)).toEqual(['prompts/get', 'resources/read']);
+    expect(entries.map((entry) => entry.method)).toEqual([McpMethod.PromptsGet, McpMethod.ResourcesRead]);
     expect(entries.every((entry) => entry.via === 'ui' && entry.ok)).toBe(true);
   });
 
@@ -251,7 +252,7 @@ describe('the management API over /graphql', () => {
     expect(manager.getActivity('hosted')).toMatchObject([
       {
         via: 'ui',
-        method: 'tools/call',
+        method: McpMethod.ToolsCall,
         target: 'echo',
         ok: false,
         error: 'Failed to connect to server "hosted": stderr tail',
@@ -279,14 +280,14 @@ describe('the management API over /graphql', () => {
 
     const created = await save({ name: 'Acme Backend', members });
     expect(created.slug).toBe('acme-backend');
-    expect((await authed(request(app).post('/mcp/w/acme-backend')).send({})).status).not.toBe(404);
+    expect((await authed(request(app).post('/mcp/w/acme-backend')).send({})).status).not.toBe(HttpStatus.NotFound);
 
     await save({ id: created.id, name: 'Renamed', slug: 'renamed', members });
     expect(store.getWorkspace('acme-backend')).toBeUndefined();
-    expect((await authed(request(app).post('/mcp/w/acme-backend')).send({})).status).toBe(404);
+    expect((await authed(request(app).post('/mcp/w/acme-backend')).send({})).status).toBe(HttpStatus.NotFound);
 
     await save({ id: created.id, name: 'Renamed', slug: 'renamed', enabled: false, members });
-    expect((await authed(request(app).post('/mcp/w/renamed')).send({})).status).toBe(404);
+    expect((await authed(request(app).post('/mcp/w/renamed')).send({})).status).toBe(HttpStatus.NotFound);
     expect(store.getWorkspace('renamed')?.enabled).toBe(false);
   });
 
@@ -329,8 +330,8 @@ describe('the management API over /graphql', () => {
 
     const activity = await gql('{ workspaceActivity(slug: "team") { via method target ok error } }');
     expect(activity.data.workspaceActivity).toMatchObject([
-      { via: 'UI', method: 'resources/read', target: 'file:///a.txt', ok: false, error: 'down' },
-      { via: 'UI', method: 'tools/call', target: 'echo', ok: false, error: 'boom' },
+      { via: 'UI', method: McpMethod.ResourcesRead, target: 'file:///a.txt', ok: false, error: 'down' },
+      { via: 'UI', method: McpMethod.ToolsCall, target: 'echo', ok: false, error: 'boom' },
     ]);
     expect(manager.getActivity(memberKey)).toHaveLength(2);
     expect(manager.getActivity('hosted')).toEqual([]);
@@ -366,7 +367,7 @@ describe('the built web UI', () => {
   it("serves the UI's page for its own routes, /api included, and never for a backend path", async () => {
     for (const route of ['/', '/servers/docs', '/api/servers']) {
       const res = await request(app).get(route);
-      expect(res.status).toBe(200);
+      expect(res.status).toBe(HttpStatus.Ok);
       expect(res.text).toContain('<title>MCP Router</title>');
     }
     for (const route of ['/graphql', '/admin/mcp', '/mcp', '/mcp/docs', '/oauth/callback']) {
@@ -730,16 +731,16 @@ describe('MCP session lifecycle', () => {
     const res = await asEventStream(authed(request(app).post('/mcp'))).send({
       jsonrpc: '2.0',
       id: 1,
-      method: 'tools/list',
+      method: McpMethod.ToolsList,
     });
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(HttpStatus.BadRequest);
   });
 
   it('404s a request bearing an unknown or expired session id', async () => {
     const res = await asEventStream(authed(request(app).post('/mcp')))
       .set('mcp-session-id', 'does-not-exist')
-      .send({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
-    expect(res.status).toBe(404);
+      .send({ jsonrpc: '2.0', id: 1, method: McpMethod.ToolsList });
+    expect(res.status).toBe(HttpStatus.NotFound);
   });
 
   const initBody = {
@@ -752,7 +753,7 @@ describe('MCP session lifecycle', () => {
   /** Mint a session over HTTP and return its id from the response header. */
   const initSession = async (): Promise<string> => {
     const res = await asEventStream(authed(request(app).post('/mcp'))).send(initBody);
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(HttpStatus.Ok);
     const id = res.headers['mcp-session-id'];
     expect(id).toBeTruthy();
     return id as string;
@@ -762,7 +763,7 @@ describe('MCP session lifecycle', () => {
   const listWithSession = (id: string) =>
     asEventStream(authed(request(app).post('/mcp')))
       .set('mcp-session-id', id)
-      .send({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
+      .send({ jsonrpc: '2.0', id: 2, method: McpMethod.ToolsList });
 
   it('picks up a workspace member added after the session was initialized', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -803,7 +804,7 @@ describe('MCP session lifecycle', () => {
 
       expect((await client.listTools()).tools).toEqual([]);
       expect(manager.getActivity(workspaceInstanceKey('later', 'unreachable'))).toMatchObject([
-        { method: 'tools/list', via: 'aggregate', ok: false },
+        { method: McpMethod.ToolsList, via: CallVia.Aggregate, ok: false },
       ]);
     } finally {
       await client.close();
@@ -817,10 +818,10 @@ describe('MCP session lifecycle', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     try {
       const id = await initSession();
-      expect((await listWithSession(id)).status).toBe(200);
+      expect((await listWithSession(id)).status).toBe(HttpStatus.Ok);
       // Jump past the TTL; the next request's opportunistic sweep reclaims the idle session.
       vi.setSystemTime(Date.now() + 61_000);
-      expect((await listWithSession(id)).status).toBe(404);
+      expect((await listWithSession(id)).status).toBe(HttpStatus.NotFound);
     } finally {
       vi.useRealTimers();
     }
@@ -840,17 +841,17 @@ describe('MCP session lifecycle', () => {
         headers: { Authorization: `Bearer ${token}`, Accept: 'text/event-stream', 'mcp-session-id': id },
         signal: stream.signal,
       });
-      expect(sse.status).toBe(200);
+      expect(sse.status).toBe(HttpStatus.Ok);
 
       // A long lull between tool calls, with the stream still open: the client is still here.
       vi.setSystemTime(Date.now() + 61_000);
-      expect((await listWithSession(id)).status).toBe(200);
+      expect((await listWithSession(id)).status).toBe(HttpStatus.Ok);
 
       // Once the client stops listening, the TTL runs from then.
       stream.abort();
       await vi.waitFor(async () => {
         vi.setSystemTime(Date.now() + 61_000);
-        expect((await listWithSession(id)).status).toBe(404);
+        expect((await listWithSession(id)).status).toBe(HttpStatus.NotFound);
       });
     } finally {
       vi.useRealTimers();
@@ -865,8 +866,8 @@ describe('MCP session lifecycle', () => {
     const first = await initSession();
     // Initializing a second session while at the cap evicts the first.
     const second = await initSession();
-    expect((await listWithSession(first)).status).toBe(404);
-    expect((await listWithSession(second)).status).toBe(200);
+    expect((await listWithSession(first)).status).toBe(HttpStatus.NotFound);
+    expect((await listWithSession(second)).status).toBe(HttpStatus.Ok);
   });
 
   it("relays a downstream notification only to the endpoints that expose its instance, under that endpoint's names", async () => {

@@ -2,6 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { cardConnection, parseAiCatalog, parseServerCard } from '@cubicecho/mcp-discovery';
+import { HttpStatus } from '@mcp-router/shared';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestAuth } from '../../auth/__tests__/test-auth.ts';
@@ -70,7 +71,7 @@ describe('discovery documents', () => {
 
   it('lists the aggregate, every enabled server and every enabled workspace, without a token', async () => {
     const response = await request(app).get('/.well-known/ai-catalog.json');
-    expect(response.status).toBe(200);
+    expect(response.status).toBe(HttpStatus.Ok);
     const catalog = parseAiCatalog(response.body, 'test');
     expect(catalog.entries.map((entry) => new URL(entry.url ?? '').pathname)).toEqual([
       '/mcp/server-card',
@@ -100,6 +101,6 @@ describe('discovery documents', () => {
   });
 
   it('keeps /mcp itself behind an API key', async () => {
-    expect((await request(app).post('/mcp').send({})).status).toBe(401);
+    expect((await request(app).post('/mcp').send({})).status).toBe(HttpStatus.Unauthorized);
   });
 });

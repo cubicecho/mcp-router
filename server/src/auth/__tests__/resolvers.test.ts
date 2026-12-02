@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createRateLimiter, createSetupGate } from '@cubicecho/server-kit/auth';
-import { ErrorCode } from '@mcp-router/shared';
+import { ErrorCode, HttpStatus } from '@mcp-router/shared';
 import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -228,8 +228,8 @@ describe('signing in and API keys', () => {
     const key = await mintTestKey(database.db, auth);
     expect((await gql(STATUS, bearer(key))).data.routerStatus).toEqual({ serverCount: 0 });
     expect((await gql(STATUS, { 'x-api-key': key })).data.routerStatus).toEqual({ serverCount: 0 });
-    expect((await request(app).post('/mcp').set(bearer(key)).send({})).status).not.toBe(401);
-    expect((await request(app).post('/mcp').set('x-api-key', key).send({})).status).not.toBe(401);
+    expect((await request(app).post('/mcp').set(bearer(key)).send({})).status).not.toBe(HttpStatus.Unauthorized);
+    expect((await request(app).post('/mcp').set('x-api-key', key).send({})).status).not.toBe(HttpStatus.Unauthorized);
     // The key records its use.
     const { token } = await signInTestOperator(database.db, auth);
     const [listed] = (await gql(KEYS, bearer(token))).data.apiKeys;
@@ -252,7 +252,7 @@ describe('signing in and API keys', () => {
 
   it('refuses /mcp to a session: MCP clients carry keys', async () => {
     const { token } = await signInTestOperator(database.db, auth);
-    expect((await request(app).post('/mcp').set(bearer(token)).send({})).status).toBe(401);
+    expect((await request(app).post('/mcp').set(bearer(token)).send({})).status).toBe(HttpStatus.Unauthorized);
   });
 
   it('revokes a key, which stops working on its next request', async () => {
@@ -260,7 +260,7 @@ describe('signing in and API keys', () => {
     const { token } = await signInTestOperator(database.db, auth);
     const [listed] = (await gql(KEYS, bearer(token))).data.apiKeys;
     expect((await gql(REVOKE_KEY, bearer(token), { id: listed.id })).data.revokeApiKey).toBe(true);
-    expect((await request(app).post('/mcp').set(bearer(key)).send({})).status).toBe(401);
+    expect((await request(app).post('/mcp').set(bearer(key)).send({})).status).toBe(HttpStatus.Unauthorized);
     expect((await gql(STATUS, bearer(key))).errors[0].extensions.code).toBe(ErrorCode.Unauthenticated);
     const again = await gql(REVOKE_KEY, bearer(token), { id: listed.id });
     expect(again.errors[0].extensions.code).toBe(ErrorCode.NotFound);

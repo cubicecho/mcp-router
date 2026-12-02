@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import type { Registry } from '@mcp-router/shared';
+import { HttpStatus, type Registry } from '@mcp-router/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { HttpError } from '../../core/errors.ts';
 import { RegistryClient } from '../client.ts';
@@ -11,7 +11,10 @@ const detailFixture = JSON.parse(readFileSync(path.join(FIXTURES, 'registry-deta
 
 const registry: Registry = { name: 'official', url: 'https://registry.modelcontextprotocol.io' };
 
-function clientReturning(body: unknown, status = 200): { client: RegistryClient; fetchMock: ReturnType<typeof vi.fn> } {
+function clientReturning(
+  body: unknown,
+  status: number = HttpStatus.Ok,
+): { client: RegistryClient; fetchMock: ReturnType<typeof vi.fn> } {
   const fetchMock = vi
     .fn()
     .mockResolvedValue(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
@@ -73,7 +76,7 @@ describe('RegistryClient.listServers', () => {
     const fetchMock = vi.fn().mockRejectedValue(new TypeError('fetch failed'));
     const client = new RegistryClient(fetchMock as unknown as typeof fetch);
     await expect(client.listServers(registry)).rejects.toMatchObject({
-      status: 502,
+      status: HttpStatus.BadGateway,
       message: 'Registry "official" is unreachable',
     });
   });
@@ -85,7 +88,7 @@ describe('RegistryClient.listServers', () => {
       });
     const client = new RegistryClient(neverAnswers, 10);
     await expect(client.listServers(registry)).rejects.toMatchObject({
-      status: 504,
+      status: HttpStatus.GatewayTimeout,
       message: 'Registry "official" did not answer within 10 ms',
     });
   });
@@ -93,14 +96,14 @@ describe('RegistryClient.listServers', () => {
   it('wraps unexpected response shapes in a friendly 502', async () => {
     const { client } = clientReturning({ nope: true });
     await expect(client.listServers(registry)).rejects.toMatchObject({
-      status: 502,
+      status: HttpStatus.BadGateway,
       message: expect.stringContaining('unexpected response shape'),
     });
   });
 
   it('surfaces non-2xx registry responses as 502', async () => {
-    const { client } = clientReturning({ error: 'boom' }, 500);
-    await expect(client.listServers(registry)).rejects.toMatchObject({ status: 502 });
+    const { client } = clientReturning({ error: 'boom' }, HttpStatus.InternalServerError);
+    await expect(client.listServers(registry)).rejects.toMatchObject({ status: HttpStatus.BadGateway });
   });
 });
 
@@ -116,9 +119,9 @@ describe('RegistryClient.getServer', () => {
   });
 
   it('maps 404 to a friendly not-found error', async () => {
-    const { client } = clientReturning({ title: 'Not Found', status: 404 }, 404);
+    const { client } = clientReturning({ title: 'Not Found', status: HttpStatus.NotFound }, HttpStatus.NotFound);
     await expect(client.getServer(registry, 'nope/nope')).rejects.toMatchObject({
-      status: 404,
+      status: HttpStatus.NotFound,
       message: 'Server "nope/nope" not found in registry "official"',
     });
     await expect(client.getServer(registry, 'nope/nope')).rejects.toBeInstanceOf(HttpError);

@@ -107,8 +107,8 @@ async function startDcr(): Promise<FakeDcr> {
     answer: 'created',
     registrations: [],
     deletions: [],
-    deleteStatus: 204,
-    manageStatus: 200,
+    deleteStatus: HttpStatus.NoContent,
+    manageStatus: HttpStatus.Ok,
     moves: [],
     close: () => close(server),
   };
@@ -125,18 +125,20 @@ async function startDcr(): Promise<FakeDcr> {
   app.post('/oidc/reg', express.json(), (req, res) => {
     fake.registrations.push({ body: req.body, authorization: req.headers.authorization });
     if (req.headers.authorization !== `Bearer ${TOKEN}`) {
-      res.status(401).json({ error: 'invalid_token', error_description: 'invalid token provided' });
+      res.status(HttpStatus.Unauthorized).json({ error: 'invalid_token', error_description: 'invalid token provided' });
       return;
     }
     if (fake.answer === 'rateLimited') {
-      res.status(429).json({ error: 'too_many_requests' });
+      res.status(HttpStatus.TooManyRequests).json({ error: 'too_many_requests' });
       return;
     }
     if (fake.answer === 'badRedirect') {
-      res.status(400).json({ error: 'invalid_redirect_uri', error_description: 'redirect_uris must use https' });
+      res
+        .status(HttpStatus.BadRequest)
+        .json({ error: 'invalid_redirect_uri', error_description: 'redirect_uris must use https' });
       return;
     }
-    res.status(201).json({
+    res.status(HttpStatus.Created).json({
       ...req.body,
       client_id: CLIENT_ID,
       client_secret: CLIENT_SECRET,
@@ -523,7 +525,7 @@ describe('unpairSso', () => {
   it('counts a client the provider already removed as gone', async () => {
     const admin = await makeAdmin('admin@example.com');
     await client(admin).expectOk(PAIR, { url: setupUrl() });
-    dcr.deleteStatus = 401;
+    dcr.deleteStatus = HttpStatus.Unauthorized;
     await client(admin).expectOk(UNPAIR, { id: PROVIDER_ID });
     expect(await keptProviders()).toEqual([]);
   });
@@ -532,7 +534,7 @@ describe('unpairSso', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const admin = await makeAdmin('admin@example.com');
     await client(admin).expectOk(PAIR, { url: setupUrl() });
-    dcr.deleteStatus = 500;
+    dcr.deleteStatus = HttpStatus.InternalServerError;
     await client(admin).expectOk(UNPAIR, { id: PROVIDER_ID });
     expect(await keptProviders()).toEqual([]);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('[auth]'));
