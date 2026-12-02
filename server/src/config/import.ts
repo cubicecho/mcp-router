@@ -80,7 +80,8 @@ function recordValues(value: unknown): unknown[] {
  * @typeParam T - The validated shape.
  * @param file - The file's path, named in the error.
  * @param parse - Validates the parsed JSON, and says whether it held unknown keys; throws to reject it.
- * @returns The file. Throws an Error naming the file when the JSON or the validation fails.
+ * @returns The file.
+ * @throws An Error naming the file when the JSON or the validation fails.
  */
 async function readConfigFile<T>(
   file: string,
@@ -139,7 +140,8 @@ const MEMBER_KEYS = Object.keys(workspaceMemberSchema.shape);
  * Reads every config file under a config dir.
  *
  * @param configDir - `DATA_DIR/config`.
- * @returns What was found. Throws when settings.json or registries.json is invalid.
+ * @returns What was found.
+ * @throws When settings.json or registries.json is invalid.
  */
 async function readConfigDir(configDir: string): Promise<ConfigFiles> {
   const settingsFile = path.join(configDir, 'settings.json');
@@ -185,7 +187,8 @@ async function readConfigDir(configDir: string): Promise<ConfigFiles> {
  *
  * @param db - A migrated database with no settings row.
  * @param configDir - `DATA_DIR/config`; missing is the same as empty.
- * @returns What was imported. Throws, storing nothing, when settings.json or registries.json is invalid.
+ * @returns What was imported.
+ * @throws When settings.json or registries.json is invalid, having stored nothing.
  */
 export async function seedDatabase(db: DB, configDir: string): Promise<ImportSummary> {
   const found = await readConfigDir(configDir);

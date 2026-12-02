@@ -76,7 +76,8 @@ export async function uninstall(dataDir: string, name: string): Promise<void> {
  * Derive a valid local server name from a package or registry server name.
  *
  * @param raw - The package or registry server name.
- * @returns The derived name. Throws a 400 when nothing valid can be derived.
+ * @returns The derived name.
+ * @throws A 400 when nothing valid can be derived.
  */
 export function deriveServerName(raw: string): string {
   const result = serverNameSchema.safeParse(suggestServerName(raw));
@@ -91,7 +92,8 @@ export function deriveServerName(raw: string): string {
  *
  * @param request.name - The name asked for; used as is when given.
  * @param request.source - Where the server comes from; a registry or package source has a name to derive from.
- * @returns The name. Throws a 400 for an unnamed remote server, which has nothing to derive one from.
+ * @returns The name.
+ * @throws A 400 for an unnamed remote server, which has nothing to derive one from.
  */
 export function resolveServerName({ name, source }: Pick<InstallRequest, 'name' | 'source'>): string {
   if (name !== undefined) {
@@ -111,7 +113,8 @@ export function resolveServerName({ name, source }: Pick<InstallRequest, 'name' 
  *
  * @param packageName - The package's name; its part after the last '/' picks among several bins.
  * @param bin - The `bin` field as read: a string is used directly; of an object, the matching entry or the first.
- * @returns The bin's path, relative to the package. Throws a 500 when there is no usable entry.
+ * @returns The bin's path, relative to the package.
+ * @throws A 500 when there is no usable entry.
  */
 export function resolveBinEntry(packageName: string, bin: unknown): string {
   if (typeof bin === 'string' && bin.length > 0) {
@@ -188,8 +191,8 @@ export function envFromRegistry(vars: RegistryKeyValueInput[] | undefined): {
  * @param entry - The registry entry.
  * @param selector - `<index>` into packages[] or `remote:<index>`; undefined picks the first npm package, else the
  * first pypi one, else the first remote.
- * @returns The chosen package or remote. Throws a 400 when the selector is malformed or matches nothing, or the
- * entry has nothing installable.
+ * @returns The chosen package or remote.
+ * @throws A 400 when the selector is malformed or matches nothing, or the entry has nothing installable.
  */
 export function selectFromEntry(
   entry: RegistryServerEntry,
@@ -237,8 +240,8 @@ export function selectFromEntry(
  * @param packageName - The npm package, scope included.
  * @param version - The version or tag; undefined installs `latest`.
  * @param [extraArgs] - Appended after the bin path.
- * @returns A transport that runs the bin with `node`. Throws a 504 when npm times out, and a 500 when it fails or
- * the package has no readable package.json or bin.
+ * @returns A transport that runs the bin with `node`.
+ * @throws A 504 when npm times out, and a 500 when it fails or the package has no readable package.json or bin.
  */
 async function installNpmPackage(
   deps: InstallerDeps,
@@ -342,8 +345,9 @@ type RegistrySource = Extract<InstallRequest['source'], { type: typeof SourceTyp
  * @param source - Names the registry, the entry and an optional version that wins over the entry's.
  * @param name - The server's local name, which names an npm install dir.
  * @param deps - Reaches the registry and runs npm.
- * @returns The parts. Throws a 404 for an unknown registry or entry, and a 400 for a remote that is not
- * streamable-http or a package that is neither npm nor pypi.
+ * @returns The parts.
+ * @throws A 404 for an unknown registry or entry, and a 400 for a remote that is not streamable-http or a package that
+ * is neither npm nor pypi.
  */
 async function registryParts(
   request: InstallRequest,
@@ -389,7 +393,8 @@ async function registryParts(
  * @param request - The install request; a remote source takes its `transport` from here.
  * @param name - The server's local name.
  * @param deps - Reaches the registry and runs npm.
- * @returns The parts. Throws a 400 for a remote source with no transport.
+ * @returns The parts.
+ * @throws A 400 for a remote source with no transport.
  */
 async function sourceParts(request: InstallRequest, name: string, deps: InstallerDeps): Promise<SourceParts> {
   const { source } = request;

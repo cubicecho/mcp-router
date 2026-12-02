@@ -146,7 +146,8 @@ async function promptResult(ctx: Context, locate: LocateUiCall, args: PromptArgs
  *
  * @param ctx - The request.
  * @param name - The server's name.
- * @returns The locator. Throws NOT_FOUND for an unknown server.
+ * @returns The locator.
+ * @throws NOT_FOUND for an unknown server.
  */
 const onServer = (ctx: Context, name: string): LocateUiCall => locateOnServer(requireServerName(ctx, name));
 
@@ -155,7 +156,8 @@ const onServer = (ctx: Context, name: string): LocateUiCall => locateOnServer(re
  *
  * @param ctx - The request.
  * @param slug - The workspace's slug.
- * @returns The locator. Throws NOT_FOUND for an unknown workspace.
+ * @returns The locator.
+ * @throws NOT_FOUND for an unknown workspace.
  */
 const inWorkspace = (ctx: Context, slug: string): LocateUiCall =>
   locateInWorkspace(requireWorkspace(ctx, slug), ctx.store);

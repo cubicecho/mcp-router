@@ -218,7 +218,7 @@ export class OAuthService implements OAuthBackend, RemoteAuth {
    * @param serverName - A streamable-http server.
    * @param uiOrigin - The UI's origin; the router's address too, when `PUBLIC_URL` is unset.
    * @returns The login page to open, or `signedIn` when the stored sign-in turned out to still work.
-   * Throws a 400 for a stdio server or one that does not ask for a login, and a 502 when its login cannot be reached.
+   * @throws A 400 for a stdio server or one that does not ask for a login, and a 502 when its login cannot be reached.
    */
   async start(serverName: string, uiOrigin: string): Promise<{ authorizationUrl?: string; signedIn: boolean }> {
     const url = this.remoteUrl(serverName);
@@ -293,8 +293,8 @@ export class OAuthService implements OAuthBackend, RemoteAuth {
    *
    * @param state - The `state` the login echoed; it must name a flow this process started and that has not expired.
    * @param code - The authorization code.
-   * @returns Which server signed in, and where the UI is. Throws a 400 for an unknown or expired `state`, and a 502
-   * when the exchange fails.
+   * @returns Which server signed in, and where the UI is.
+   * @throws A 400 for an unknown or expired `state`, and a 502 when the exchange fails.
    */
   async finish(state: string, code: string): Promise<FinishedFlow> {
     const flow = this.take(state);
@@ -355,7 +355,8 @@ export class OAuthService implements OAuthBackend, RemoteAuth {
    * The flow a callback names, removed so a `state` works once.
    *
    * @param state - From the callback.
-   * @returns The flow. Throws a 400 when there is none, or it is older than `OAUTH_DEFAULTS.flowTtlMinutes`.
+   * @returns The flow.
+   * @throws A 400 when there is none, or it is older than `OAUTH_DEFAULTS.flowTtlMinutes`.
    */
   private take(state: string): PendingFlow {
     const flow = this.pending.get(state);
@@ -380,7 +381,8 @@ export class OAuthService implements OAuthBackend, RemoteAuth {
    * A server's URL, for a server that can sign in at all.
    *
    * @param serverName - The server.
-   * @returns Its streamable-http URL. Throws a 400 for an unknown or stdio server.
+   * @returns Its streamable-http URL.
+   * @throws A 400 for an unknown or stdio server.
    */
   private remoteUrl(serverName: string): string {
     const config = this.store.getServer(serverName);
@@ -395,8 +397,8 @@ export class OAuthService implements OAuthBackend, RemoteAuth {
    *
    * @param serverName - For the messages.
    * @param url - The server's URL.
-   * @returns The `WWW-Authenticate` hints: where its resource metadata is, which scopes it wants. Throws a 400 when it
-   * answers without asking for a login, and a 502 when it cannot be reached.
+   * @returns The `WWW-Authenticate` hints: where its resource metadata is, which scopes it wants.
+   * @throws A 400 when it answers without asking for a login, and a 502 when it cannot be reached.
    */
   private async challenge(serverName: string, url: string): Promise<{ resourceMetadataUrl?: URL; scope?: string }> {
     let response: Response;
@@ -421,7 +423,8 @@ export class OAuthService implements OAuthBackend, RemoteAuth {
    * @param serverName - Whose configured headers to send.
    * @param url - Where.
    * @param [signal] - Aborts the request.
-   * @returns The response, its body already discarded. Rejects when the server cannot be reached.
+   * @returns The response, its body already discarded.
+   * @throws When the server cannot be reached.
    */
   private async knock(serverName: string, url: string, signal?: AbortSignal): Promise<Response> {
     const transport = this.store.getServer(serverName)?.transport;
