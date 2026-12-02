@@ -88,6 +88,29 @@ function namespacedName(serverName: string, name?: string): { name?: string } {
   return name === undefined ? {} : { name: namespaceName(serverName, name) };
 }
 
+/** What a namespaced name names, as a refusal words it. */
+export const NameKind = {
+  Tool: 'tool',
+  Resource: 'resource',
+  Prompt: 'prompt',
+  CompletionRef: 'completion ref',
+} as const;
+/** One of the {@link NameKind} values. */
+export type NameKind = (typeof NameKind)[keyof typeof NameKind];
+
+/**
+ * Words the refusal of a namespaced name that no exposed server owns.
+ *
+ * @param kind - What the name names.
+ * @param full - The name or URI as the caller sent it.
+ * @param serverNames - The servers the name could have belonged to.
+ * @returns One sentence naming the expected shape and the servers that would have matched.
+ */
+export function unknownNamespacedNameMessage(kind: NameKind, full: string, serverNames: readonly string[]): string {
+  const known = serverNames.length === 0 ? 'none is exposed here' : `one of ${[...serverNames].sort().join(', ')}`;
+  return `Unknown ${kind} "${full}": expected <server>__<name>, where <server> is ${known}.`;
+}
+
 /** A namespaced name taken apart. */
 export interface NamespacedName {
   serverName: string;

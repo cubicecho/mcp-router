@@ -23,11 +23,13 @@ import { emptyOnMissing, PROXY_CAPABILITIES } from './capability.ts';
 import { collectFrom } from './fan-out.ts';
 import { McpMethod } from './mcp-method.ts';
 import {
+  NameKind,
   namespacePrompt,
   namespaceResource,
   namespaceResourceTemplate,
   namespaceTool,
   splitNamespacedName,
+  unknownNamespacedNameMessage,
 } from './naming.ts';
 import { namespaceResultLinks } from './tool-result.ts';
 import { EMPTY_COMPLETION, type ProxyDeps, track } from './track.ts';
@@ -64,10 +66,11 @@ export function createAggregateServer(deps: AggregateDeps, instructions?: string
   const collect = <T>(method: string, fn: (client: Client, name: string) => Promise<T[]>): Promise<T[]> =>
     collectFrom(deps.serverNames(), method, { ...deps, session: server }, fn);
 
-  const route = (full: string, kind: string) => {
-    const split = splitNamespacedName(full, deps.serverNames());
+  const route = (full: string, kind: NameKind) => {
+    const names = deps.serverNames();
+    const split = splitNamespacedName(full, names);
     if (!split) {
-      throw new McpError(ErrorCode.InvalidParams, `Unknown ${kind} "${full}" (expected <server>__<name>)`);
+      throw new McpError(ErrorCode.InvalidParams, unknownNamespacedNameMessage(kind, full, names));
     }
     return split;
   };
@@ -76,7 +79,7 @@ export function createAggregateServer(deps: AggregateDeps, instructions?: string
    * Route a namespaced name to its owning server and run the call there with the prefix stripped.
    *
    * @param method - The MCP method, as recorded.
-   * @param kind - What is being named ("tool", "resource", "prompt"), for the error message.
+   * @param kind - What is being named, for the error message.
    * @param full - The namespaced name or URI as the client sent it.
    * @param strip - Rebuilds the request params around the un-prefixed name.
    * @param run - The call, given the owning client, the rebuilt params and the owning server's name.
@@ -88,7 +91,7 @@ export function createAggregateServer(deps: AggregateDeps, instructions?: string
    */
   const routedCall = <P, R>(
     method: string,
-    kind: string,
+    kind: NameKind,
     full: string,
     strip: (name: string) => P,
     run: (client: Client, params: P, serverName: string) => Promise<R>,
@@ -118,7 +121,7 @@ export function createAggregateServer(deps: AggregateDeps, instructions?: string
   server.setRequestHandler(CallToolRequestSchema, async (req, extra) =>
     routedCall(
       McpMethod.ToolsCall,
-      'tool',
+      NameKind.Tool,
       req.params.name,
       (name) => ({ ...req.params, name }),
       async (client, params, serverName) =>
@@ -148,7 +151,7 @@ export function createAggregateServer(deps: AggregateDeps, instructions?: string
   server.setRequestHandler(ReadResourceRequestSchema, async (req) =>
     routedCall(
       McpMethod.ResourcesRead,
-      'resource',
+      NameKind.Resource,
       req.params.uri,
       (uri) => ({ ...req.params, uri }),
       (client, params) => client.readResource(params),
@@ -166,7 +169,7 @@ export function createAggregateServer(deps: AggregateDeps, instructions?: string
   server.setRequestHandler(GetPromptRequestSchema, async (req) =>
     routedCall(
       McpMethod.PromptsGet,
-      'prompt',
+      NameKind.Prompt,
       req.params.name,
       (name) => ({ ...req.params, name }),
       (client, params) => client.getPrompt(params),
@@ -179,7 +182,7 @@ export function createAggregateServer(deps: AggregateDeps, instructions?: string
   server.setRequestHandler(CompleteRequestSchema, async (req) => {
     const ref = req.params.ref;
     const full = ref.type === 'ref/prompt' ? ref.name : ref.uri;
-    const { serverName, name } = route(full, 'completion ref');
+    const { serverName, name } = route(full, NameKind.CompletionRef);
     const strippedRef = ref.type === 'ref/prompt' ? { ...ref, name } : { ...ref, uri: name };
     const params = { ...req.params, ref: strippedRef };
     return track(
@@ -198,7 +201,7 @@ export function createAggregateServer(deps: AggregateDeps, instructions?: string
   server.setRequestHandler(SubscribeRequestSchema, async (req) =>
     routedCall(
       McpMethod.ResourcesSubscribe,
-      'resource',
+      NameKind.Resource,
       req.params.uri,
       (uri) => ({ ...req.params, uri }),
       async (client, params, serverName) => {
@@ -212,7 +215,7 @@ export function createAggregateServer(deps: AggregateDeps, instructions?: string
   server.setRequestHandler(UnsubscribeRequestSchema, async (req) =>
     routedCall(
       McpMethod.ResourcesUnsubscribe,
-      'resource',
+      NameKind.Resource,
       req.params.uri,
       (uri) => ({ ...req.params, uri }),
       // Answered here while another session still holds the URI: the downstream
