@@ -8,32 +8,27 @@ import { useToasts } from '@/lib/toast';
 /** What the snippets carry where the client's API key goes. */
 const API_KEY_PLACEHOLDER = '<YOUR_API_KEY>';
 
+/** What `ConnectCard` is given. */
+export interface ConnectCardProps {
+  /** Absolute URL of the endpoint. */
+  endpoint: string;
+  /** Name the snippets register the endpoint under. */
+  label: string;
+  /** Line under the card title. */
+  description: string;
+  /** Heading rank of the card title: `2` under a page title, `3` inside a dialog. */
+  level?: 2 | 3;
+}
+
 /**
  * Ready-to-paste client configuration for an MCP endpoint.
- *
- * @param props.endpoint - Absolute URL of the endpoint.
- * @param props.label - Name the snippets register the endpoint under.
- * @param props.description - Line under the card title.
- * @param [props.level] - Heading rank of the card title: `2` under a page title, `3` inside a dialog.
- * @returns The card.
  *
  * @remarks
  * The snippets send a placeholder API key for the reader to replace with one from Settings → API keys: `/mcp*` takes
  * only API keys, unless an admin opened it in Settings. The UI's own session is never put
  * in them; it does not open `/mcp`.
  */
-export function ConnectCard({
-  endpoint,
-  label,
-  description,
-  level = 2,
-}: {
-  endpoint: string;
-  label: string;
-  description: string;
-  /** Heading rank of the card title: `2` under a page title, `3` inside a dialog. */
-  level?: 2 | 3;
-}) {
+export function ConnectCard({ endpoint, label, description, level = 2 }: ConnectCardProps) {
   const toasts = useToasts();
   const token = API_KEY_PLACEHOLDER;
 

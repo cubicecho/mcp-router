@@ -35,11 +35,7 @@ export const Route = createFileRoute('/servers/$name')({
   component: ServerDetailPage,
 });
 
-/**
- * The page of one server: overview and actions, env editor for a stdio server, and the capability tabs.
- *
- * @returns The page.
- */
+/** The page of one server: overview and actions, env editor for a stdio server, and the capability tabs. */
 function ServerDetailPage() {
   const toasts = useToasts();
   const canManage = useCanManage();

@@ -32,8 +32,6 @@ export const Route = createFileRoute('/')({
 /**
  * The Servers page: servers found on the network, the installed servers, the aggregate endpoint's connect card and
  * the add-server dialog.
- *
- * @returns The page.
  */
 function ServersPage() {
   const servers = useServers();

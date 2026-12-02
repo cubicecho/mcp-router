@@ -32,11 +32,6 @@ export interface RegistrySearchProps {
 /**
  * Registry picker, search box and paged result cards.
  *
- * @param props.onInstalled - Called with the local name of a server installed from a result.
- * @param [props.view] - The registry and search, when the caller keeps them; left out, the panel keeps its own.
- * @param [props.onViewChange] - Called with the new view.
- * @returns The search panel.
- *
  * @remarks
  * A search runs on submit rather than per keystroke. Until one is picked, the registry is "official", else the first
  * configured.

@@ -24,11 +24,7 @@ export const Route = createFileRoute('/workspaces')({
 /** create → the New button; edit → a specific workspace; null → closed. */
 type DialogState = { mode: 'create' } | { mode: 'edit'; workspace: WorkspaceView } | null;
 
-/**
- * The Workspaces page: every workspace with its URL and enabled-member count, and the create/edit dialog.
- *
- * @returns The page.
- */
+/** The Workspaces page: every workspace with its URL and enabled-member count, and the create/edit dialog. */
 function WorkspacesPage() {
   const toasts = useToasts();
   const workspaces = useWorkspaces();

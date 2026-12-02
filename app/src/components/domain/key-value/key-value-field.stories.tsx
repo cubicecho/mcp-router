@@ -4,14 +4,16 @@ import { useAppForm } from '@/components/app-form';
 import type { KeyValueRow } from '@/lib/key-value';
 import { KeyValueField } from './key-value-field.tsx';
 
-/**
- * A form holding one list of rows, so typing, adding and removing go through the bound field.
- *
- * @param props.rows - The rows the form starts with.
- * @param props.onRowsChange - Told of the rows after every change.
- * @returns The field inside its form.
- */
-function Form({ rows, onRowsChange }: { rows: KeyValueRow[]; onRowsChange: (rows: KeyValueRow[]) => void }) {
+/** What `Form` is given. */
+interface FormProps {
+  /** The rows the form starts with. */
+  rows: KeyValueRow[];
+  /** Told of the rows after every change. */
+  onRowsChange: (rows: KeyValueRow[]) => void;
+}
+
+/** A form holding one list of rows, so typing, adding and removing go through the bound field. */
+function Form({ rows, onRowsChange }: FormProps) {
   const form = useAppForm({ defaultValues: { env: rows } });
   return (
     <div className="max-w-xl p-6">

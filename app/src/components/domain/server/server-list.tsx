@@ -23,17 +23,21 @@ import { formatSource } from '@/lib/server-source';
 import { useToasts } from '@/lib/toast';
 import { useCanManage } from '@/lib/viewer';
 
+/** What `ServerRow` is given. */
+interface ServerRowProps {
+  /** The server's config and runtime status. */
+  server: InstalledServer;
+  /** Called with the server when Edit is picked from the menu. */
+  onEdit: (server: InstalledServer) => void;
+}
+
 /**
  * Table row for one installed server: state, usage, the enable switch and the actions menu.
- *
- * @param props.server - The server's config and runtime status.
- * @param props.onEdit - Called with the server when Edit is picked from the menu.
- * @returns The row.
  *
  * @remarks
  * A click anywhere but on the row's own controls opens the server's page.
  */
-function ServerRow({ server, onEdit }: { server: InstalledServer; onEdit: (server: InstalledServer) => void }) {
+function ServerRow({ server, onEdit }: ServerRowProps) {
   const toasts = useToasts();
   const navigate = useNavigate();
   const update = useUpdateServer();
@@ -179,14 +183,7 @@ export interface ServerListProps {
   onFilterChange?: ((filter: string) => void) | undefined;
 }
 
-/**
- * Table of installed servers, with a filter box once there are enough of them, and the edit dialog.
- *
- * @param props.servers - Every installed server; the filter matches name, display name and source, ignoring case.
- * @param [props.filter] - The filter text, when the caller keeps it; left out, the list keeps its own.
- * @param [props.onFilterChange] - Called with the new filter text.
- * @returns The table.
- */
+/** Table of installed servers, with a filter box once there are enough of them, and the edit dialog. */
 export function ServerList(props: ServerListProps) {
   const { servers } = props;
   const [editing, setEditing] = useState<InstalledServer | null>(null);

@@ -33,20 +33,16 @@ const COPY: Record<Ecosystem, { title: string; description: string; packagePlace
  */
 const effectiveName = (name: string, pkg: string) => name || suggestServerName(pkg);
 
-/**
- * Card with a form that installs a package straight from npm or PyPI.
- *
- * @param props.ecosystem - Which package index to install from; picks the copy and the source type.
- * @param [props.onInstalled] - Called with the installed server's local name.
- * @returns The card.
- */
-export function PackageInstallCard({
-  ecosystem,
-  onInstalled,
-}: {
+/** What `PackageInstallCard` is given. */
+export interface PackageInstallCardProps {
+  /** Which package index to install from; picks the copy and the source type. */
   ecosystem: Ecosystem;
+  /** Called with the installed server's local name. */
   onInstalled?: (name: string) => void;
-}) {
+}
+
+/** Card with a form that installs a package straight from npm or PyPI. */
+export function PackageInstallCard({ ecosystem, onInstalled }: PackageInstallCardProps) {
   const toasts = useToasts();
   const copy = COPY[ecosystem];
   const install = useInstallServer();

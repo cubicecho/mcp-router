@@ -3,6 +3,7 @@ import { FormField } from '@/components/form-field';
 import { KeyValueEditor, type KeyValueEditorProps } from '@/components/ui/key-value-editor';
 import type { KeyValueRow } from '@/lib/key-value';
 
+/** What `KeyValueField` is given. */
 type KeyValueFieldProps = FieldProps &
   Omit<
     KeyValueEditorProps,
@@ -21,7 +22,6 @@ type KeyValueFieldProps = FieldProps &
  * cubeui's `KeyValueEditor` inside a `FormField`, reading and writing the bound field's rows.
  *
  * @param props - The field's label, description and the like, and the editor's own labels.
- * @returns The labelled group of rows with its add button.
  *
  * @remarks
  * cubeui's own `KeyValueField` binds through `@cubeui/form`; this app's forms are `@cubeui/app-form`, so the editor

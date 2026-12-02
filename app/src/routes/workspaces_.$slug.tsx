@@ -27,11 +27,7 @@ export const Route = createFileRoute('/workspaces_/$slug')({
   component: WorkspaceDetailPage,
 });
 
-/**
- * The page of one workspace: overview and actions, its member servers, and the capability tabs.
- *
- * @returns The page.
- */
+/** The page of one workspace: overview and actions, its member servers, and the capability tabs. */
 function WorkspaceDetailPage() {
   const toasts = useToasts();
   const canManage = useCanManage();

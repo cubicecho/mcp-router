@@ -27,11 +27,7 @@ function registryFieldError(field: 'name' | 'url', value: string): string | unde
   return result.success ? undefined : result.error.issues[0]?.message;
 }
 
-/**
- * Card with the name and URL form that adds a registry.
- *
- * @returns The card.
- */
+/** Card with the name and URL form that adds a registry. */
 function AddRegistryForm() {
   const toasts = useToasts();
   const create = useCreateRegistry();
@@ -87,11 +83,7 @@ function AddRegistryForm() {
   );
 }
 
-/**
- * The Registries page: the configured registries, each deletable, and the add form.
- *
- * @returns The page.
- */
+/** The Registries page: the configured registries, each deletable, and the add form. */
 function RegistriesPage() {
   const toasts = useToasts();
   const registries = useRegistries();

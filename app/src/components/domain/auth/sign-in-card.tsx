@@ -43,13 +43,14 @@ function noneHint({ canPair }: SsoSetup) {
     : 'None yet. Only the admin can connect one.';
 }
 
-/**
- * Disconnects one paired provider, after asking.
- *
- * @param props.provider - The provider.
- * @returns The button.
- */
-function DisconnectButton({ provider: { providerId, name } }: { provider: Provider }) {
+/** What `DisconnectButton` is given. */
+interface DisconnectButtonProps {
+  /** The provider. */
+  provider: Provider;
+}
+
+/** Disconnects one paired provider, after asking. */
+function DisconnectButton({ provider: { providerId, name } }: DisconnectButtonProps) {
   const toasts = useToasts();
   const unpair = useUnpairSso();
   return (
@@ -67,8 +68,6 @@ function DisconnectButton({ provider: { providerId, name } }: { provider: Provid
 /**
  * The Sign-in card of Settings: which OIDC providers people sign in with, where each comes from, and the redirect URI to
  * register with a provider by hand. Pairs a provider, or disconnects a paired one, where the caller may.
- *
- * @returns The card.
  */
 export function SignInCard() {
   const toasts = useToasts();

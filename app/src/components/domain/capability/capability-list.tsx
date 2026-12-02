@@ -11,8 +11,11 @@ interface ListQuery {
   refetch: () => unknown;
 }
 
+/** What `CapabilityList` is given. */
 interface CapabilityListProps {
+  /** Card heading. */
   title: string;
+  /** Line under the heading. */
   description: string;
   /** The listing's query: its first load draws the skeleton, and its error the retry banner. */
   query: ListQuery;
@@ -26,14 +29,6 @@ interface CapabilityListProps {
 
 /**
  * Shared card shell for a downstream capability listing (tools, resources, prompts).
- *
- * @param props.title - Card heading.
- * @param props.description - Line under the heading.
- * @param props.query - The listing's query: its first load draws the skeleton, and its error the retry banner.
- * @param props.what - What failed to load, for the error banner, e.g. "resources".
- * @param props.emptySlot - What the card says when the server reports none.
- * @param props.contentSlot - One row per capability; an empty list renders `emptySlot`.
- * @returns The card.
  *
  * @remarks
  * A failed background refetch shows the error banner above the last-loaded list rather than blanking it.

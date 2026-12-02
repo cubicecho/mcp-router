@@ -58,13 +58,14 @@ const OUTCOME_FILTER_OPTIONS = [
 /** The method filter's value that shows every method. */
 const ALL_METHODS = 'all';
 
-/**
- * Collapsible row for one recorded MCP call.
- *
- * @param props.entry - The call; its params, result and error are what the row expands to.
- * @returns The row.
- */
-function ActivityRow({ entry }: { entry: ActivityEntry }) {
+/** What `ActivityRow` is given. */
+interface ActivityRowProps {
+  /** The call; its params, result and error are what the row expands to. */
+  entry: ActivityEntry;
+}
+
+/** Collapsible row for one recorded MCP call. */
+function ActivityRow({ entry }: ActivityRowProps) {
   const [open, setOpen] = useState(false);
   const outcome = entry.ok ? CALL_SUCCEEDED : CALL_FAILED;
   const hasDetail = entry.params !== null || entry.result !== null || entry.error !== null;
@@ -108,14 +109,7 @@ export interface ActivityCardProps {
   onFiltersChange?: ((filters: ActivityFilters) => void) | undefined;
 }
 
-/**
- * Card listing the recent MCP calls of a server or workspace, filterable by outcome and method.
- *
- * @param props.scope - The server or workspace whose activity log is shown and cleared.
- * @param [props.filters] - The filters, when the caller keeps them; left out, the card keeps its own.
- * @param [props.onFiltersChange] - Called with the new filters.
- * @returns The card.
- */
+/** Card listing the recent MCP calls of a server or workspace, filterable by outcome and method. */
 export function ActivityCard(props: ActivityCardProps) {
   const { scope } = props;
   const toasts = useToasts();

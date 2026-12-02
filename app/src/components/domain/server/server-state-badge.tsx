@@ -12,14 +12,16 @@ const BADGE_BY_STATE = {
   [ServerRuntimeState.NeedsAuth]: { variant: 'warning', label: 'needs sign-in' },
 } as const satisfies Record<ServerRuntimeState, { variant: BadgeVariant; label: string }>;
 
-/**
- * Badge naming a server's runtime state, coloured by it.
- *
- * @param props.state - The runtime state; `starting` adds a spinner.
- * @param [props.lastError] - Opened from the badge, which becomes a button, in the error state only.
- * @returns The badge.
- */
-export function ServerStateBadge({ state, lastError }: { state: ServerRuntimeState; lastError?: string | null }) {
+/** What `ServerStateBadge` is given. */
+export interface ServerStateBadgeProps {
+  /** The runtime state; `starting` adds a spinner. */
+  state: ServerRuntimeState;
+  /** Opened from the badge, which becomes a button, in the error state only. */
+  lastError?: string | null;
+}
+
+/** Badge naming a server's runtime state, coloured by it. */
+export function ServerStateBadge({ state, lastError }: ServerStateBadgeProps) {
   const { variant, label } = BADGE_BY_STATE[state];
   const badge = (
     <Badge variant={variant}>

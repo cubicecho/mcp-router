@@ -41,14 +41,16 @@ function parseArguments(text: string): { args: ToolArguments } | { error: string
   return { error: 'Arguments must be a JSON object' };
 }
 
-/**
- * JSON arguments editor and Run button for one tool.
- *
- * @param props.tool - The tool; its input schema seeds the editor.
- * @param props.onRun - Called with the parsed arguments; never called when the text is not a JSON object.
- * @returns The form.
- */
-function ToolArgsForm({ tool, onRun }: { tool: McpTool; onRun: (args: ToolArguments) => Promise<void> }) {
+/** What `ToolArgsForm` is given. */
+interface ToolArgsFormProps {
+  /** The tool; its input schema seeds the editor. */
+  tool: McpTool;
+  /** Called with the parsed arguments; never called when the text is not a JSON object. */
+  onRun: (args: ToolArguments) => Promise<void>;
+}
+
+/** JSON arguments editor and Run button for one tool. */
+function ToolArgsForm({ tool, onRun }: ToolArgsFormProps) {
   const form = useAppForm({
     defaultValues: { argsText: argsTemplate(tool.inputSchema) },
     onSubmit: async ({ value }) => {
@@ -91,14 +93,16 @@ function ToolArgsForm({ tool, onRun }: { tool: McpTool; onRun: (args: ToolArgume
   );
 }
 
-/**
- * Collapsible row for one tool, with its arguments form and the last call's result.
- *
- * @param props.scope - The server or workspace the tool is called through.
- * @param props.tool - The tool to show and call.
- * @returns The row.
- */
-function ToolRow({ scope, tool }: { scope: CapabilityScope; tool: McpTool }) {
+/** What `ToolRow` is given. */
+interface ToolRowProps {
+  /** The server or workspace the tool is called through. */
+  scope: CapabilityScope;
+  /** The tool to show and call. */
+  tool: McpTool;
+}
+
+/** Collapsible row for one tool, with its arguments form and the last call's result. */
+function ToolRow({ scope, tool }: ToolRowProps) {
   const call = useCallTool(scope);
   const { result, run } = useCapabilityRun(call);
 
@@ -128,13 +132,14 @@ function ToolRow({ scope, tool }: { scope: CapabilityScope; tool: McpTool }) {
   );
 }
 
-/**
- * Card listing the tools of a server or workspace.
- *
- * @param props.scope - The server or workspace whose tools are listed.
- * @returns The card.
- */
-export function ToolsCard({ scope }: { scope: CapabilityScope }) {
+/** What `ToolsCard` is given. */
+export interface ToolsCardProps {
+  /** The server or workspace whose tools are listed. */
+  scope: CapabilityScope;
+}
+
+/** Card listing the tools of a server or workspace. */
+export function ToolsCard({ scope }: ToolsCardProps) {
   const query = useCapabilityTools(scope);
   const { data } = query;
   const tools = data?.tools ?? [];

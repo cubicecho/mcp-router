@@ -24,7 +24,8 @@ export const Route = createFileRoute('/auth/sso')({
 /**
  * Spends the callback's one-time token for a session, then opens the app.
  *
- * @returns A spinner while it does, or what to do when the token could not be spent.
+ * @remarks
+ * Shows a spinner while it does, or what to do when the token could not be spent.
  */
 function SsoPage() {
   const navigate = useNavigate();

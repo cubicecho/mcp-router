@@ -2,25 +2,19 @@ import { type ReactNode, useState } from 'react';
 import { CollapsibleRow } from '@/components/collapsible-row';
 import type { SlotNode } from '@/lib/utils';
 
+/** What `CapabilityRow` is given. */
 interface CapabilityRowProps {
   /** The capability's name, drawn in monospace. */
   title: string;
   /** Short facts beside the name, e.g. a resource's MIME type. */
   meta?: ReactNode;
+  /** The capability's own description, under the name. */
   description?: ReactNode;
   /** Revealed when expanded: inputs, a `RunForm`, and a `ResultBlock`. */
   contentSlot: SlotNode;
 }
 
-/**
- * Shared collapsible row for one capability (tool, resource, prompt).
- *
- * @param props.title - The capability's name, drawn in monospace.
- * @param [props.meta] - Short facts beside the name, e.g. a resource's MIME type.
- * @param [props.description] - The capability's own description, under the name.
- * @param props.contentSlot - Revealed when expanded: inputs, a run form and its result.
- * @returns The row, collapsed at first.
- */
+/** Shared collapsible row for one capability (tool, resource, prompt), collapsed at first. */
 export function CapabilityRow({ title, meta, description, contentSlot }: CapabilityRowProps) {
   const [open, setOpen] = useState(false);
   return (
