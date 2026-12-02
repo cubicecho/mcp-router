@@ -17,7 +17,7 @@ import { collectFrom } from './fan-out.ts';
 import type { GatewayManager } from './manager.ts';
 import { McpMethod } from './mcp-method.ts';
 import { enabledMembers, existingMembers, type ServerLookup } from './members.ts';
-import { namespaceName } from './naming.ts';
+import { namespacePrompt, namespaceResource, namespaceResourceTemplate, namespaceTool } from './naming.ts';
 
 // What the management doors (/graphql and /admin/mcp) list from a server or a workspace, written once for both.
 
@@ -134,9 +134,10 @@ export function listWorkspaceTools(
 ): Promise<ListedTool[]> {
   const scope = workspaceEndpointScope(workspace, servers);
   return collectFromMembers(manager, scope, workspace.slug, McpMethod.ToolsList, async (client, name) => {
+    // Unlike the aggregate's tools/list, a member without tools is skipped by collectFrom and keeps its earlier count.
     const all = await listAllTools(client);
     manager.recordToolCount(scope.keyFor(name), all.length);
-    return all.map((tool) => ({ ...tool, name: namespaceName(name, tool.name) }));
+    return all.map((tool) => namespaceTool(name, tool));
   });
 }
 
@@ -157,19 +158,11 @@ export async function listWorkspaceResources(
   const [resources, resourceTemplates] = await Promise.all([
     collectFromMembers(manager, scope, workspace.slug, McpMethod.ResourcesList, async (client, name) => {
       const all = await emptyOnMissing(() => listAllResources(client));
-      return (all ?? []).map((resource) => ({
-        ...resource,
-        uri: namespaceName(name, resource.uri),
-        name: resource.name === undefined ? undefined : namespaceName(name, resource.name),
-      }));
+      return (all ?? []).map((resource) => namespaceResource(name, resource));
     }),
     collectFromMembers(manager, scope, workspace.slug, McpMethod.ResourceTemplatesList, async (client, name) => {
       const all = await emptyOnMissing(() => listAllResourceTemplates(client));
-      return (all ?? []).map((template) => ({
-        ...template,
-        uriTemplate: namespaceName(name, template.uriTemplate),
-        name: template.name === undefined ? undefined : namespaceName(name, template.name),
-      }));
+      return (all ?? []).map((template) => namespaceResourceTemplate(name, template));
     }),
   ]);
   return { resources, resourceTemplates };
@@ -191,7 +184,7 @@ export function listWorkspacePrompts(
   const scope = workspaceEndpointScope(workspace, servers);
   return collectFromMembers(manager, scope, workspace.slug, McpMethod.PromptsList, async (client, name) => {
     const all = await emptyOnMissing(() => listAllPrompts(client));
-    return (all ?? []).map((prompt) => ({ ...prompt, name: namespaceName(name, prompt.name) }));
+    return (all ?? []).map((prompt) => namespacePrompt(name, prompt));
   });
 }
 

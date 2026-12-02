@@ -1,4 +1,7 @@
+import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import type { EmptyResult, SubscribeRequest, UnsubscribeRequest } from '@modelcontextprotocol/sdk/types.js';
 import type { InstanceKey } from './instance-key.ts';
+import type { ProxyDeps } from './track.ts';
 
 /** A downstream subscription some session no longer shares with anyone. */
 export interface FreedSubscription {
@@ -96,4 +99,48 @@ export class SubscriptionLedger {
   forget(key: InstanceKey): void {
     this.holders.delete(key);
   }
+}
+
+/** What a proxy's subscribe and unsubscribe need: the ledger, and the session that holds the subscription. */
+export interface HeldSubscription {
+  deps: Pick<ProxyDeps, 'holdSubscription' | 'releaseSubscription'>;
+  /** The server the URI belongs to, by the name the endpoint exposes it under. */
+  name: string;
+  /** The upstream session subscribing. */
+  session: object;
+}
+
+/**
+ * Forwards a subscribe downstream, then notes that the session holds it.
+ *
+ * @param held - The ledger, the server and the session.
+ * @param client - The server's client.
+ * @param params - The request, with the URI as the downstream knows it.
+ * @returns The downstream's answer.
+ */
+export async function subscribeHeld(
+  held: HeldSubscription,
+  client: Client,
+  params: SubscribeRequest['params'],
+): Promise<EmptyResult> {
+  const result = await client.subscribeResource(params);
+  held.deps.holdSubscription(held.name, params.uri, held.session);
+  return result;
+}
+
+/**
+ * Lets go of the session's subscription, forwarding the unsubscribe only when no other session still holds the URI.
+ *
+ * @param held - The ledger, the server and the session.
+ * @param client - The server's client.
+ * @param params - The request, with the URI as the downstream knows it.
+ * @returns The downstream's answer, or an empty result answered here while another session holds the URI.
+ */
+export async function unsubscribeHeld(
+  held: HeldSubscription,
+  client: Client,
+  params: UnsubscribeRequest['params'],
+): Promise<EmptyResult> {
+  const isLastHolder = held.deps.releaseSubscription(held.name, params.uri, held.session);
+  return isLastHolder ? client.unsubscribeResource(params) : {};
 }

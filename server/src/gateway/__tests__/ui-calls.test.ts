@@ -3,7 +3,8 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import { workspaceInstanceKey } from '../instance-key.ts';
 import { McpMethod } from '../mcp-method.ts';
-import { callUiTool, getUiPrompt, locateInWorkspace, locateOnServer, readUiResource, UiCallKind } from '../ui-calls.ts';
+import { NameKind } from '../naming.ts';
+import { callUiTool, getUiPrompt, locateInWorkspace, locateOnServer, readUiResource } from '../ui-calls.ts';
 import { type GatewayHarness, remoteConfig, startGateway, UNREACHABLE_URL } from './fixtures/gateway-harness.ts';
 
 /**
@@ -37,7 +38,7 @@ afterEach(async () => {
 
 describe('locateOnServer', () => {
   it('places every call on the server, under the name as given', () => {
-    expect(locateOnServer('a')(UiCallKind.Tool, 'b__echo')).toEqual({ key: 'a', target: 'b__echo' });
+    expect(locateOnServer('a')(NameKind.Tool, 'b__echo')).toEqual({ key: 'a', target: 'b__echo' });
   });
 });
 
@@ -47,7 +48,7 @@ describe('locateInWorkspace', () => {
   it("places a prefixed name on that member's workspace instance, with the prefix removed", () => {
     const locate = locateInWorkspace(acme({ a: {} }), servers);
 
-    expect(locate(UiCallKind.Resource, 'a__note://a')).toEqual({
+    expect(locate(NameKind.Resource, 'a__note://a')).toEqual({
       key: workspaceInstanceKey('acme', 'a'),
       target: 'note://a',
     });
@@ -57,7 +58,7 @@ describe('locateInWorkspace', () => {
     const locate = locateInWorkspace(acme({ a: {}, off: { enabled: false } }), servers);
 
     for (const requested of ['off__echo', 'echo', 'a__']) {
-      expect(() => locate(UiCallKind.Tool, requested)).toThrow(
+      expect(() => locate(NameKind.Tool, requested)).toThrow(
         expect.objectContaining({
           code: ErrorCode.BadUserInput,
           message: expect.stringContaining(`tool "${requested}"`),
