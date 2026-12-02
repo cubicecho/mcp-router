@@ -7,7 +7,7 @@ import { oidcRedirectUri, stopOnSignals } from '@cubicecho/server-kit/http';
 import type { ReleaseLock } from '@cubicecho/server-kit/lock';
 import { TRANSPORT_STREAMABLE_HTTP } from '@mcp-router/shared';
 import { retireLocalAdmin } from './auth/admin.ts';
-import { type AuthHost, createAuthHost } from './auth/auth-host.ts';
+import { type Auth, createAuth } from './auth/better-auth.ts';
 import { ImportedFrom } from './auth/keys.ts';
 import { carryOverRouterTokens } from './auth/router-token.ts';
 import {
@@ -89,13 +89,13 @@ async function main(): Promise<void> {
   }
   const pinned = oidcConfig();
   await moveOldPairing(database.db, appUrl, pinned !== null);
-  const authHost = createAuthHost(database.db, {
+  const auth = createAuth(database.db, {
     baseUrl: appUrl,
     pinned,
     setupGate: createSetupGate({ code: setupCode(), open: openSetup(), startedAt }),
   });
   // Writes the environment's provider's row, so a bad table stops the boot and not the first sign-in.
-  const { providers } = await authHost.current().api.listOidcProviders({ headers: new Headers() });
+  const { providers } = await auth.api.listOidcProviders({ headers: new Headers() });
 
   const oauth = new OAuthService(store);
   const manager = new GatewayManager(() => store.getSettings(), oauth);
@@ -145,11 +145,11 @@ async function main(): Promise<void> {
     oauth,
     lanServers,
     db: database.db,
-    authHost,
+    auth,
   });
   const onListen = () => {
     console.log(`[server] listening on http://${host ?? 'localhost'}:${port} (data dir: ${dataDir})`);
-    void logSignIn(authHost, pinned, providers.length > 0);
+    void logSignIn(auth, pinned, providers.length > 0);
     // After listen, so whoever finds the announcement can already read the catalog.
     void advertiser.sync();
     void lanServers.sync();
@@ -226,18 +226,17 @@ async function moveOldPairing(db: DB, baseUrl: string, hasEnvProvider: boolean):
 /**
  * Says at boot how people sign in to the UI, how a new router is set up, and warns when nobody can sign in.
  *
- * @param authHost - Where the auth instance is.
+ * @param auth - The auth instance.
  * @param pinned - The environment's provider, or null.
  * @param hasProvider - Whether there is any provider to sign in with.
  */
-async function logSignIn(authHost: AuthHost, pinned: OidcConfig | null, hasProvider: boolean): Promise<void> {
-  const baseUrl = authHost.baseUrl();
+async function logSignIn(auth: Auth, pinned: OidcConfig | null, hasProvider: boolean): Promise<void> {
+  const baseUrl = auth.options.baseURL;
   console.log(`[auth] router address ${baseUrl}; MCP clients and agents send an API key, made in Settings`);
   if (pinned !== null) {
     const redirectUri = oidcRedirectUri(baseUrl, OIDC_PROVIDER_ID);
     console.log(`[auth] sign-in with ${pinned.name} (${pinned.issuer}); redirect URI ${redirectUri}`);
   }
-  const auth = authHost.current();
   if ((await isSetUp(auth)) === false) {
     console.log(`[setup] ${setupNotice(auth.setupGate)}`);
     return;

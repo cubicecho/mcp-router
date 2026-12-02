@@ -9,8 +9,8 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createTestAuthHost, mintTestKey } from '../../auth/__tests__/test-auth.ts';
-import type { AuthHost } from '../../auth/auth-host.ts';
+import { createTestAuth, mintTestKey } from '../../auth/__tests__/test-auth.ts';
+import type { Auth } from '../../auth/better-auth.ts';
 import type { ConfigStore } from '../../config/store.ts';
 import { createTestDb, createTestStore, resetTestDb } from '../../db/__tests__/test-db.ts';
 import type { Database } from '../../db/client.ts';
@@ -146,7 +146,7 @@ describe('remote OAuth sign-in', () => {
   let manager: GatewayManager;
   let upstream: Upstream;
   let token: string;
-  let authHost: AuthHost;
+  let auth: Auth;
   let app: BuiltApp['app'];
 
   beforeAll(async () => {
@@ -162,8 +162,8 @@ describe('remote OAuth sign-in', () => {
     dataDir = await mkdtemp(path.join(tmpdir(), 'mcp-router-oauth-'));
     await resetTestDb(database);
     store = await createTestStore(database, dataDir);
-    authHost = createTestAuthHost(database.db);
-    token = await mintTestKey(database.db, authHost);
+    auth = createTestAuth(database.db);
+    token = await mintTestKey(database.db, auth);
     upstream = await startUpstream();
     oauth = new OAuthService(store);
     manager = new GatewayManager(() => store.getSettings(), oauth);
@@ -171,7 +171,7 @@ describe('remote OAuth sign-in', () => {
     await manager.reconcile(store.getServers());
     ({ app } = createApp({
       db: database.db,
-      authHost,
+      auth,
       store,
       manager,
       oauth,

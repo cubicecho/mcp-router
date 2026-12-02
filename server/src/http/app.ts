@@ -5,7 +5,7 @@ import { createRateLimiter, type RateLimiter } from '@cubicecho/server-kit/auth'
 import { checkHealth, mountAuthRedirects } from '@cubicecho/server-kit/http';
 import { HttpStatus } from '@mcp-router/shared';
 import express, { type Express } from 'express';
-import type { AuthHost } from '../auth/auth-host.ts';
+import type { Auth } from '../auth/better-auth.ts';
 import { createApiKeyMiddleware, createCallerMiddleware, createOriginMiddleware } from '../auth/middleware.ts';
 import { isMcpOpen, trustProxy } from '../config/env.ts';
 import type { ConfigStore } from '../config/store.ts';
@@ -40,8 +40,8 @@ export interface AppDeps {
   lanServers?: LanServers;
   /** The router's tables, the ones `store` reads: /graphql and /admin/mcp query and write them directly. */
   db: DB;
-  /** Where the current better-auth instance is: sessions, API keys and the OIDC sign-in. */
-  authHost: AuthHost;
+  /** The better-auth instance: sessions, API keys and the OIDC sign-in. */
+  auth: Auth;
   /**
    * Sign-in throttle.
    * @defaultValue `createRateLimiter()`
@@ -87,12 +87,12 @@ function isUnder(requestPath: string, prefix: string): boolean {
 /**
  * Build the Express app (separate from listen() so tests can drive it with supertest).
  *
- * @param deps - The store, the gateway and the auth host, plus the test overrides.
+ * @param deps - The store, the gateway and the auth instance, plus the test overrides.
  * @returns The app: /healthz, the discovery documents, /oauth, the OIDC sign-in's two legs, /mcp, /graphql,
  * /admin/mcp, and the built web UI when its directory exists. Beside it, what ends its MCP sessions.
  */
 export function createApp(deps: AppDeps): BuiltApp {
-  const { store, manager, authHost } = deps;
+  const { store, manager, auth } = deps;
   const limiter = deps.limiter ?? createRateLimiter();
   const registryClient = deps.registryClient ?? new RegistryClient();
   const oauth = deps.oauth ?? new OAuthService(store, { onChange: (name) => manager.resetServer(name) });
@@ -122,18 +122,7 @@ export function createApp(deps: AppDeps): BuiltApp {
 
   // The two legs of the operator's OIDC sign-in a browser is redirected through. Mounted always: a provider can be
   // paired while the router runs.
-  // Getters, read on each request, so a test's host can hand them another instance.
-  mountAuthRedirects(app, {
-    get auth() {
-      return authHost.current();
-    },
-    get serverUrl() {
-      return authHost.baseUrl();
-    },
-    get appUrl() {
-      return authHost.baseUrl();
-    },
-  });
+  mountAuthRedirects(app, { auth, serverUrl: auth.options.baseURL, appUrl: auth.options.baseURL });
 
   const lanServers = deps.lanServers ?? idleLanServers();
   const sessions = new SessionRegistry(() => store.getSettings());
@@ -141,7 +130,7 @@ export function createApp(deps: AppDeps): BuiltApp {
   app.use(
     '/mcp',
     originGuard,
-    createApiKeyMiddleware(authHost, { isOpen: () => isMcpOpen(store.getSettings()) }),
+    createApiKeyMiddleware(auth, { isOpen: () => isMcpOpen(store.getSettings()) }),
     createMcpRouter({ store, manager, sessions }),
   );
 
@@ -154,13 +143,13 @@ export function createApp(deps: AppDeps): BuiltApp {
     ...contextDeps,
     db: deps.db,
     startedAt: Date.now(),
-    authHost,
+    auth,
     limiter,
   });
   const yoga = createGraphQLHandler(schema, contextFor);
   app.all(GRAPHQL_PATH, (req, res) => yoga(req, res));
   const adminMcp = createAdminMcpHandler(schema, contextFor);
-  app.all(ADMIN_MCP_PATH, originGuard, createCallerMiddleware(authHost), adminMcp);
+  app.all(ADMIN_MCP_PATH, originGuard, createCallerMiddleware(auth), adminMcp);
 
   // Production: serve the built web UI, with an SPA fallback for every GET the backend does not answer.
   const appDist = deps.appDistDir ?? path.resolve(import.meta.dirname, '../../../app/dist');

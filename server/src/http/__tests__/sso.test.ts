@@ -9,7 +9,7 @@ import { eq } from 'drizzle-orm';
 import express from 'express';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { type AuthHost, createAuthHost } from '../../auth/auth-host.ts';
+import { type Auth, createAuth } from '../../auth/better-auth.ts';
 import { oidcConfig } from '../../config/env.ts';
 import { createTestDb, createTestStore, resetTestDb } from '../../db/__tests__/test-db.ts';
 import type { Database } from '../../db/client.ts';
@@ -156,7 +156,7 @@ async function startProvider(): Promise<FakeProvider> {
 
 let database: Database;
 let provider: FakeProvider;
-let authHost: AuthHost;
+let auth: Auth;
 let manager: GatewayManager;
 let dataDir: string;
 let router: Server;
@@ -183,13 +183,11 @@ beforeEach(async () => {
   vi.stubEnv('OIDC_CLIENT_ID', CLIENT_ID);
   vi.stubEnv('OIDC_CLIENT_SECRET', CLIENT_SECRET);
   vi.stubEnv('OIDC_NAME', 'heautou');
-  authHost = createAuthHost(database.db, { baseUrl: appUrl, secret: TEST_SECRET, pinned: oidcConfig() });
+  auth = createAuth(database.db, { baseUrl: appUrl, secret: TEST_SECRET, pinned: oidcConfig() });
   dataDir = await mkdtemp(path.join(tmpdir(), 'mcp-router-sso-'));
   const store = await createTestStore(database, dataDir);
   manager = new GatewayManager(() => store.getSettings());
-  outer.use(
-    createApp({ db: database.db, authHost, store, manager, appDistDir: path.join(dataDir, 'no-such-dist') }).app,
-  );
+  outer.use(createApp({ db: database.db, auth, store, manager, appDistDir: path.join(dataDir, 'no-such-dist') }).app);
 });
 
 afterEach(async () => {
@@ -271,9 +269,7 @@ function verify(token: string) {
  * @returns The user id, or undefined for no session.
  */
 async function sessionUserId(token: string): Promise<string | undefined> {
-  const session = await authHost
-    .current()
-    .api.getSession({ headers: new Headers({ authorization: `Bearer ${token}` }) });
+  const session = await auth.api.getSession({ headers: new Headers({ authorization: `Bearer ${token}` }) });
   return session?.user.id;
 }
 
