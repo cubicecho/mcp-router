@@ -282,7 +282,6 @@ export function routerStatus(overrides: Partial<RouterStatus> = {}): RouterStatu
     serverCount: 2,
     runningCount: 1,
     idleTimeoutMs: 300_000,
-    publicUrl: null,
     instanceId: 'nas',
     mcpOpen: false,
     openMcp: false,
@@ -793,7 +792,6 @@ export function promptGetResult(overrides: Partial<PromptGetResult> = {}): Promp
 export function settingsResult(overrides: Partial<SavedSettings> = {}): SavedSettings {
   return {
     idleTimeoutMs: 300_000,
-    publicUrl: null,
     openMcp: false,
     lanAdvertise: false,
     lanDiscovery: true,

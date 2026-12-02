@@ -23,7 +23,7 @@ const TEST_SECRET = 'test-secret-for-the-router-tests-only-0123456789';
  */
 export function createTestAuthHost(db: DB, baseUrl: string = TEST_ROUTER_URL): AuthHost {
   return createAuthHost(db, {
-    baseUrl: () => baseUrl,
+    baseUrl,
     secret: TEST_SECRET,
     // Open, so a test makes accounts as a provider's sign-in would.
     setupGate: createSetupGate({ open: true, startedAt: new Date() }),

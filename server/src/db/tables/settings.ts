@@ -27,8 +27,6 @@ export const settings = pgTable(
     maxSessions: integer('max_sessions').notNull().default(SETTINGS_DEFAULTS.maxSessions),
     connectTimeoutMs: integer('connect_timeout_ms').notNull().default(SETTINGS_DEFAULTS.connectTimeoutMs),
     callTimeoutMs: integer('call_timeout_ms').notNull().default(SETTINGS_DEFAULTS.callTimeoutMs),
-    /** The router's address as a browser reaches it. Null uses the UI's origin. */
-    publicUrl: text('public_url'),
     /** The router's network name. Null until first run writes one from the hostname. */
     instanceId: text('instance_id'),
     /** Whether /mcp takes clients without a key, at a private address. */

@@ -20,7 +20,7 @@ or the `/admin/mcp` MCP endpoint over it. There are no config files to edit.
 | --- | --- | --- |
 | `BETTER_AUTH_SECRET` | dev secret | Signs UI sessions. Required in production (`NODE_ENV=production`, as in the image): boot refuses one that is unset, shorter than 32 characters or a published placeholder. `openssl rand -hex 32` |
 | `SETUP_CODE` | made up at each start | The code the sign-in page's setup form asks for while the router has no account. At least 16 characters: `openssl rand -hex 16`. When unset, the router makes one up at each start and prints it in its log, on a line starting `[setup]`. Does nothing once an account exists |
-| `OPEN_SETUP` | off | `true` lets anyone who can reach the router set it up, with no code, for 15 minutes after it starts. Boot refuses it when `publicUrl` is a public address (anything but localhost, a dotless name, an RFC 1918 or link-local address, `.lan`, `.local`, `.internal`, `.home.arpa`, ...). Does nothing once an account exists |
+| `OPEN_SETUP` | off | `true` lets anyone who can reach the router set it up, with no code, for 15 minutes after it starts. Boot refuses it when `PUBLIC_URL` is a public address (anything but localhost, a dotless name, an RFC 1918 or link-local address, `.lan`, `.local`, `.internal`, `.home.arpa`, ...). Does nothing once an account exists |
 | `OIDC_ISSUER` | unset | Sign the UI in through this OpenID Connect provider. As its discovery document names it, trailing slash included. Set it with `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET`, or none of them. Can't be changed from the UI; providers paired there are offered beside it |
 | `OIDC_CLIENT_ID` | unset | The router's client id at the provider |
 | `OIDC_CLIENT_SECRET` | unset | The client secret. Required: a public client is not supported |
@@ -28,6 +28,7 @@ or the `/admin/mcp` MCP endpoint over it. There are no config files to edit.
 | `OIDC_NAME` | `SSO` | What the login page's button calls the provider |
 | `TRUST_PROXY` | off | How far to believe `X-Forwarded-For`, as Express's `trust proxy` takes it: a hop count (`1`), `true`, or `loopback` / a subnet. Sign-in attempts are throttled per client address, so behind a reverse proxy set it, or every client shares the proxy's budget |
 | `MCP_ROUTER_TOKEN` | unset | The old router token. Imported on boot as an API key with this value (named `MCP_ROUTER_TOKEN`), so clients configured with it keep working. The placeholder `change-me` is refused. A revoked one comes back on the next boot while the variable is set |
+| `PUBLIC_URL` | `http://localhost:<port>` | The router's address as your browser and a remote server's login reach it, e.g. `https://mcp.example.com`. The OIDC sign-in starts, returns and lands here (redirect URI `<PUBLIC_URL>/api/auth/sso/callback/oidc`), and a remote server's OAuth sign-in comes back to `<PUBLIC_URL>/oauth/callback`. Unset, sign-in uses localhost and a remote server's login the address the UI is open at. `OPEN_SETUP` and `openMcp` work only while it is a private address. Boot refuses one that is not an http(s) URL |
 | `PORT` | `3000` | HTTP port. Wins over the stored `port` |
 | `HOST` | all interfaces | Interface to bind. Wins over the stored `host`. `127.0.0.1` restricts it to localhost |
 | `DATABASE_URL` | required | The `postgres://` (or `postgresql://`) URL of the Postgres that holds the config. Boot refuses to start, with a `[db]` message, when it is unset or anything else |
@@ -41,7 +42,7 @@ Run from source, `npm start` and `npm run dev` also load a `.env` file from the 
 
 **Signing in.** A router with no account shows a setup form on its sign-in page: an email address and the setup
 code. Whoever submits it gets the first account, which is the admin. The OIDC redirect URI to register with a
-provider by hand is `<publicUrl>/api/auth/sso/callback/oidc` (the boot log prints it). Without `OIDC_ISSUER`, a
+provider by hand is `<PUBLIC_URL>/api/auth/sso/callback/oidc` (the boot log prints it). Without `OIDC_ISSUER`, a
 provider can be paired by pasting its setup URL on the login page of a router with no accounts yet (with the setup
 code), or in Settings as the admin. Signing in through a provider on a router with no account also makes the first
 account. A signed-in person can sign in on another device with a one-time link from **Settings → Sign-in**. When
@@ -89,7 +90,7 @@ against, written as JSON: the form the API and GraphQL take, and the form the ol
 
 ### Settings
 
-One row. The Settings page and GraphQL's `updateSetting` change the timeouts and session limits, `publicUrl`,
+One row. The Settings page and GraphQL's `updateSetting` change the timeouts and session limits,
 `openMcp` and the network discovery options; only an admin's session may, never an API key. The rest (the port, the address,
 the router's network name, the origins `/mcp` trusts) guards the router itself or needs a restart, so it is set where the
 router is deployed: through the environment variables above, or by editing the `settings` table directly and
@@ -130,15 +131,8 @@ restarting.
   // in milliseconds. Per-server callTimeoutMs overrides this. Long by default:
   // the client's own timeout and its cancellation both reach the server.
   "callTimeoutMs": 600000,
-  // The router's address as your browser and a remote server's login reach it.
-  // The OIDC sign-in starts, returns and lands here (its redirect URI is
-  // <publicUrl>/api/auth/sso/callback/oidc), and a remote server's OAuth sign-in comes
-  // back here. Omit to use http://localhost:<port> for sign-in, and the address the
-  // web UI is open at for a remote server's login. openMcp takes effect only while
-  // this (or localhost, when it is unset) is a private address.
-  "publicUrl": "https://router.example.com",
   // Open the proxied /mcp endpoints to MCP clients without a key ("Open /mcp without a
-  // key" in Settings → General). Off by default. Refused at a public address, and it closes
+  // key" in Settings → General). Off by default. Refused at a public address (PUBLIC_URL), and it closes
   // by itself when the router moves to one. /graphql and /admin/mcp always need a credential.
   "openMcp": false,
   // This router's name on the network, in its Server Cards and mDNS announcement.

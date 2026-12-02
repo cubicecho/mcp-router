@@ -189,7 +189,7 @@ beforeEach(async () => {
   router = createServer(app);
   // The router's address: the redirect URI registered with the provider, and the login page, are under it.
   appUrl = await listen(router);
-  host = createAuthHost(database.db, { baseUrl: () => appUrl, secret: TEST_SECRET, pinned: null, setupGate: OPEN });
+  host = createAuthHost(database.db, { baseUrl: appUrl, secret: TEST_SECRET, pinned: null, setupGate: OPEN });
   mountAuthRedirects(app, { auth: host.current(), serverUrl: appUrl, appUrl });
   harness = await createHarness(database, { authHost: host });
 });
@@ -416,7 +416,7 @@ describe('who may pair', () => {
   it('is only whoever has the code on a new router that needs one', async () => {
     const code = 'test-setup-code-0123456789';
     host = createAuthHost(database.db, {
-      baseUrl: () => appUrl,
+      baseUrl: appUrl,
       secret: TEST_SECRET,
       pinned: null,
       setupGate: createSetupGate({ code, open: false, startedAt: new Date() }),
@@ -454,7 +454,7 @@ describe('who may pair', () => {
 
   it('lists the environment’s provider, which cannot be unpaired', async () => {
     host = createAuthHost(database.db, {
-      baseUrl: () => appUrl,
+      baseUrl: appUrl,
       secret: TEST_SECRET,
       setupGate: OPEN,
       pinned: {

@@ -137,7 +137,7 @@ which deletes its data.
 
 ### Upgrading from 3.x: OIDC sign-in
 
-- **Register the new redirect URI** when you set `OIDC_ISSUER`: `<publicUrl>/api/auth/sso/callback/oidc` (it was
+- **Register the new redirect URI** when you set `OIDC_ISSUER`: `<PUBLIC_URL>/api/auth/sso/callback/oidc` (it was
   `/api/auth/callback/oidc`). Until then the provider refuses the sign-in. Boot prints it.
 - **`OIDC_CLIENT_SECRET` is required** with `OIDC_ISSUER`. Make a public client a confidential one at the provider.
 - **`OIDC_ISSUER` is used as written.** Give it the trailing slash if the provider's discovery document has one.
@@ -171,7 +171,7 @@ The single bearer token is replaced by a sign-in for the UI and API keys for MCP
 - **Set `BETTER_AUTH_SECRET`.** The image runs with `NODE_ENV=production`, where the router refuses to start
   without a strong secret: `openssl rand -hex 32`.
 - **Sign in to the UI** through an OIDC provider, or set the router up with its setup code. The UI no longer
-  asks for the token. For OIDC, set `publicUrl` in Settings (or before, from the API) to the address your
+  asks for the token. For OIDC, set `PUBLIC_URL` to the address your
   browser uses.
 - **`/graphql` and `/admin/mcp` take a session or an API key.** `/mcp` opens without a key only when an admin
   turns on **Open /mcp without a key** in Settings.
@@ -185,7 +185,7 @@ The single bearer token is replaced by a sign-in for the UI and API keys for MCP
 address (asked twice) and a setup code. Whoever submits it gets the first account, which is the admin. The code is
 `SETUP_CODE` (16 characters or more: `openssl rand -hex 16`). When it is unset, the router makes one up at each
 start and prints it in its log, on a line starting `[setup]`. `OPEN_SETUP=true` instead lets anyone who can reach
-the router set it up for 15 minutes after it starts, with no code; boot refuses it when `publicUrl` is a public
+the router set it up for 15 minutes after it starts, with no code; boot refuses it when `PUBLIC_URL` is a public
 address. Both do nothing once an account exists. A provider can also be paired from the sign-in page before setup,
 with the code, and signing in through a provider on a router with no account also makes the first account.
 
@@ -195,8 +195,8 @@ After setup, people sign in two ways:
   `OIDC_CLIENT_SECRET` (plus `OIDC_CLIENT_AUTH`, and `OIDC_NAME` for the button), or leave
   them unset and paste a setup URL from your provider on the login page (on a new router, with the setup code) or in Settings (as
   the admin): the router registers itself with the provider by Dynamic Client Registration. Several can be
-  used side by side, and the environment's can't be changed from the UI. Its redirect URI is `<publicUrl>/api/auth/sso/callback/oidc`, so set
-  `publicUrl` in Settings to the address your browser uses. On a router with no account, the first person to
+  used side by side, and the environment's can't be changed from the UI. Its redirect URI is `<PUBLIC_URL>/api/auth/sso/callback/oidc`, so set
+  `PUBLIC_URL` to the address your browser uses. On a router with no account, the first person to
   sign in this way becomes the admin, the only one who may pair or disconnect the provider afterwards.
 - **A sign-in link.** On a device where you are signed in, **Settings → Sign-in → Your account → Make a sign-in
   link** gives a link (`<router>/auth/link#token=...`) that signs whoever opens it in as you, once, within 15
@@ -214,7 +214,7 @@ Sessions are signed with `BETTER_AUTH_SECRET`, which production requires (at lea
 Send it as `Authorization: Bearer <api-key>` or `x-api-key: <api-key>`. The proxied MCP endpoints (`/mcp`,
 `/mcp/<name>`, `/mcp/w/<slug>`) take a key and nothing else (a UI session never opens them). An admin can open
 them without a key with **Settings → General → Open /mcp without a key**. It is off by default, and only takes
-effect while the router's address (`publicUrl`, or localhost) is a private one: turning it on at a public address
+effect while the router's address (`PUBLIC_URL`, or localhost) is a private one: turning it on at a public address
 is refused, and a router moved to a public address closes it by itself. `/graphql` and `/admin/mcp` always need a
 session or a key. On `/graphql` and
 `/admin/mcp` a key is an agent: it reads and uses what is there, and manages
@@ -306,7 +306,7 @@ the web UI) and refreshes them on its own. **Sign out** on the server's page for
 
 The login sends your browser back to `<router>/oauth/callback`. Servers that identify clients by URL (Home
 Assistant does) fetch `<router>/oauth/client-metadata.json`. Both are served without a credential. The
-server must be able to reach that address, so set `publicUrl` on the Settings page when
+server must be able to reach that address, so set `PUBLIC_URL` when
 the router is reached by a different name than the one in your browser. Home Assistant's login also checks
 that the URL you use for it matches its configured Internal or External URL.
 

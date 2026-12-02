@@ -33,6 +33,10 @@ services:
       # Unset, the router makes one up and prints it in its log. 16 characters or
       # more: `openssl rand -hex 16`.
       SETUP_CODE: ${SETUP_CODE:-}
+      # The address your browser reaches the router at, e.g. https://mcp.example.com.
+      # The OIDC redirect URI and a remote server's OAuth callback are built on it.
+      # Unset, sign-in uses http://localhost:<port>.
+      PUBLIC_URL: ${PUBLIC_URL:-}
       # true: anyone who can reach the router may set it up, for 15 minutes after
       # it starts. Only on a network nobody else can reach.
       OPEN_SETUP: ${OPEN_SETUP:-false}

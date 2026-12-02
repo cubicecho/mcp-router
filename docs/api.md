@@ -95,7 +95,7 @@ them.
 
 All three speak streamable HTTP and take an API key, as `Authorization: Bearer <api-key>` or `x-api-key`, and nothing
 else: a UI session never opens them. When an admin turns on `openMcp` (**Open /mcp without a key** in Settings) they
-are open without a key, but only while the router's address (`publicUrl`, or localhost) is a private one;
+are open without a key, but only while the router's address (`PUBLIC_URL`, or localhost) is a private one;
 `routerStatus.mcpOpen` says whether it is in effect. Otherwise no key or a dead one is a `401`, two different keys a
 `400`. `/graphql` and `/admin/mcp` always need a session or a key.
 

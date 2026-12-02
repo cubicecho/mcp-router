@@ -143,7 +143,6 @@ export const EDITABLE_SETTINGS: ReadonlySet<string> = new Set([
   'maxSessions',
   'connectTimeoutMs',
   'callTimeoutMs',
-  'publicUrl',
   'openMcp',
   'lanAdvertise',
   'lanDiscovery',

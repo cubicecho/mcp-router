@@ -105,11 +105,11 @@ export function createApp(deps: AppDeps): express.Express {
 
   // Also public: a server's login fetches the client metadata and sends the browser back with no key. The callback is
   // held to the `state` of a sign-in started through `startServerOAuth` instead.
-  app.use(createOAuthRoutes({ store, oauth }));
+  app.use(createOAuthRoutes({ oauth }));
 
   // The two legs of the operator's OIDC sign-in a browser is redirected through. Mounted always: a provider can be
   // paired while the router runs.
-  // Getters, read on each request: a new `publicUrl` swaps the instance and the address.
+  // Getters, read on each request, so a test's host can hand them another instance.
   mountAuthRedirects(app, {
     get auth() {
       return authHost.current();

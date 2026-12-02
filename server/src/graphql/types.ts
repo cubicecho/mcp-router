@@ -75,7 +75,6 @@ export const RouterStatusType = new GraphQLObjectType({
     serverCount: { type: required(GraphQLInt) },
     runningCount: { type: required(GraphQLInt) },
     idleTimeoutMs: { type: required(GraphQLFloat), description: 'Default idle shutdown for stdio children, in ms.' },
-    publicUrl: { type: GraphQLString },
     instanceId: { type: required(GraphQLString), description: "This router's name on the network." },
     mcpOpen: {
       type: required(GraphQLBoolean),

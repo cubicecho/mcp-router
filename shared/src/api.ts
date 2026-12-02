@@ -75,7 +75,7 @@ export type OAuthClientRequest = z.infer<typeof oauthClientRequestSchema>;
 /** What `startServerOAuth` takes. */
 export const oauthStartRequestSchema = z.object({
   /** The UI's own origin. The sign-in window reports back to it, and it is the router's address
-   *  when the settings have no `publicUrl`. */
+   *  when `PUBLIC_URL` is unset. */
   origin: z.url(),
 });
 
@@ -192,8 +192,6 @@ const routerStatusSchema = z.object({
   runningCount: z.number(),
   /** Default idle shutdown for stdio child processes, ms (per-server override wins). */
   idleTimeoutMs: z.number(),
-  /** The stored `publicUrl`, when set. */
-  publicUrl: z.string().optional(),
   /** This router's network name, from the stored `instanceId`. */
   instanceId: z.string(),
   /** Whether the proxied /mcp endpoints take clients without a key now: the setting, at a private address. */

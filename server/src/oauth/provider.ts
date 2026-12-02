@@ -15,7 +15,7 @@ export interface PendingFlow {
   /** The OAuth `state`: the key the callback is matched by, and its CSRF check. */
   state: string;
   serverName: string;
-  /** The router's address for this sign-in: `publicUrl`, else the UI's origin. */
+  /** The router's address for this sign-in: `PUBLIC_URL`, else the UI's origin. */
   base: string;
   /** The UI's origin; the sign-in window posts its result there. */
   uiOrigin: string;
@@ -51,7 +51,7 @@ export class NeedsSignInError extends Error {
 /**
  * The router's redirect URI under an address.
  *
- * @param base - `publicUrl` or the UI's origin, with or without a trailing slash.
+ * @param base - `PUBLIC_URL` or the UI's origin, with or without a trailing slash.
  * @returns `<base>/oauth/callback`.
  */
 export function callbackUrl(base: string): string {
@@ -61,7 +61,7 @@ export function callbackUrl(base: string): string {
 /**
  * The router's client metadata document URL under an address, which is also its client id at a login that takes one.
  *
- * @param base - `publicUrl` or the UI's origin.
+ * @param base - `PUBLIC_URL` or the UI's origin.
  * @returns `<base>/oauth/client-metadata.json`.
  */
 export function clientMetadataUrl(base: string): string {
