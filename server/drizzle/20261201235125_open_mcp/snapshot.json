@@ -1,0 +1,33 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "128e0653-fe3c-47d2-8258-2361480dffdb",
+  "prevIds": ["16ce1f05-24ee-486a-8cfc-39338ade6a5e"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "settings", "open_mcp"],
+      "writes": ["s|col|public.settings.open_mcp", "n|col|public.settings.open_mcp", "e|col|public.settings.open_mcp"],
+      "reads": ["n|tbl|public.settings", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "settings",
+        "name": "open_mcp",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

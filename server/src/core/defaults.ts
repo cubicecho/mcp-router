@@ -28,8 +28,8 @@ export const HTTP_DEFAULTS: Readonly<HttpSettings> = Object.freeze({
 export interface AuthSettings {
   /** Shortest signing secret production accepts, in characters. `openssl rand -hex 32` gives twice this. */
   minSecretLength: number;
-  /** Whether opening the UI signs in as the local admin. `SECURE_LOCAL_NET` overrides it. */
-  secureLocalNet: boolean;
+  /** Whether anyone who can reach a new instance may set it up for a while after it starts. `OPEN_SETUP` overrides it. */
+  openSetup: boolean;
   /** What the login page's OIDC button calls the provider. `OIDC_NAME` overrides it. */
   oidcName: string;
   /** How a confidential OIDC client sends its secret. `OIDC_CLIENT_AUTH` overrides it. */
@@ -41,7 +41,7 @@ export interface AuthSettings {
 /** The fixed sign-in settings this build ships with. */
 export const AUTH_DEFAULTS: Readonly<AuthSettings> = Object.freeze({
   minSecretLength: 32,
-  secureLocalNet: false,
+  openSetup: false,
   oidcName: 'SSO',
   // The default the OIDC spec names.
   oidcClientAuth: 'client_secret_basic',

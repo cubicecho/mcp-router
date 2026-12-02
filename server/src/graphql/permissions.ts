@@ -162,7 +162,10 @@ export const permissions: PermissionsMap = {
     setLanServerDismissed: isManager,
     // Signing in.
     verifyOidcSignIn: notAKey,
-    signInOnTrustedNetwork: notAKey,
+    setUp: notAKey,
+    spendSignInLink: notAKey,
+    createSignInLink: isOperator,
+    changeEmail: isOperator,
     // mayChangeSignIn decides who: the admin, or anyone while there are no accounts.
     pairSso: notAKey,
     unpairSso: notAKey,

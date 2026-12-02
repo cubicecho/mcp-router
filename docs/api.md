@@ -42,14 +42,23 @@ curl -s http://localhost:3000/graphql \
 
 | To | Use | Who |
 | --- | --- | --- |
-| How people sign in (trusted network, the OIDC buttons) | `authConfig` | anyone but an API key, signed out too |
+| How people sign in (the setup form, the OIDC buttons) | `authConfig` | anyone but an API key, signed out too |
 | How OIDC is set up, and whether the caller may pair | `ssoSetup` | anyone but an API key, signed out too |
-| Sign the UI in as the local admin under `SECURE_LOCAL_NET` | `signInOnTrustedNetwork` | anyone but an API key |
+| Set up a router with no account: make the first one, an admin, and sign it in | `setUp(email, code)` | anyone but an API key, while there is no account |
+| Make a link that signs another device in as you, once, for 15 minutes | `createSignInLink` | a session |
+| Sign in with such a link, or one from the recovery command | `spendSignInLink(token)` | anyone but an API key |
+| Change your address while nothing has verified it | `changeEmail(newEmail)` | a session |
 | Swap the OIDC callback's one-time token for a session | `verifyOidcSignIn(token)` | anyone but an API key |
-| Pair or disconnect an OIDC provider from a setup URL | `pairSso(setupUrl)`, `unpairSso(providerId)` | the admin, or anyone on a router with no accounts |
+| Pair or disconnect an OIDC provider from a setup URL | `pairSso(setupUrl, setupCode)`, `unpairSso(providerId)` | the admin, or on a router with no accounts whoever has the setup code |
 | The signed-in person | `me` | a session |
 | Sessions | `getSession`, `listSessions`, `signOut`, `revokeSession(token)`, `revokeSessions`, `revokeOtherSessions` | a session |
 | API keys | `apiKeys`, `createApiKey(name, expiresInDays)`, `revokeApiKey(id)` | a session |
+
+`setUp` and `spendSignInLink` answer `{ token, userId }`: `token` is the new session's bearer token. `setUp` needs
+the setup code (`SETUP_CODE`, or the one in the boot log) unless `OPEN_SETUP` is on. `authConfig.setup` is
+`{ needsCode, codeIsInLog, endsAt }` while the router has no account, and null after; it never holds the code.
+`createSignInLink` answers `{ token, expiresAt }`; the link is `<router>/auth/link#token=<token>`. Setting up, pairing signed out and
+spending a link are throttled per address.
 
 `createApiKey` answers `{ key, apiKey }`: `key` is the whole key, shown this once; only its hash is kept. A key
 that is left out `expiresInDays` never expires.
@@ -85,8 +94,10 @@ them.
 ## MCP endpoints
 
 All three speak streamable HTTP and take an API key, as `Authorization: Bearer <api-key>` or `x-api-key`, and nothing
-else: a UI session never opens them. Under `SECURE_LOCAL_NET` they are open without a key, as before keys. Otherwise
-no key or a dead one is a `401`, two different keys a `400`.
+else: a UI session never opens them. When an admin turns on `openMcp` (**Open /mcp without a key** in Settings) they
+are open without a key, but only while the router's address (`publicUrl`, or localhost) is a private one;
+`routerStatus.mcpOpen` says whether it is in effect. Otherwise no key or a dead one is a `401`, two different keys a
+`400`. `/graphql` and `/admin/mcp` always need a session or a key.
 
 | Endpoint | Purpose |
 | --- | --- |

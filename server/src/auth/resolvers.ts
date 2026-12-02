@@ -1,3 +1,4 @@
+import { claimInstance, createSignInLink, isSetUp, spendSignInLink, throttle } from '@cubicecho/server-kit/auth';
 import { oidcSignInUrl } from '@cubicecho/server-kit/http';
 import { createApiKeyRequestSchema } from '@mcp-router/shared';
 import { GraphQLDateTime, GraphQLUUID } from '@vantreeseba/drizzle-graphql';
@@ -13,21 +14,21 @@ import {
   GraphQLObjectType,
   GraphQLString,
 } from 'graphql';
-import { secureLocalNet } from '../config/env.ts';
+import { z } from 'zod';
 import type { Context } from '../core/context.ts';
-import { forbidden, notFound, unauthenticated } from '../core/errors.ts';
+import { badInput, forbidden, notFound, unauthenticated } from '../core/errors.ts';
 import { parseOrThrow } from '../core/validation.ts';
 import { Role, users } from '../db/tables/users.ts';
 import { handField } from '../graphql/hand-field.ts';
 import { setUserRole } from './admin.ts';
+import { AuthFlow } from './flows.ts';
 import { type ApiKeySummary, createKey, type KeyAccess, listKeys, revokeKey } from './keys.ts';
-import { signInLocalAdmin } from './trusted-network.ts';
 
 // Signing in to the UI, the signed-in person, and the API keys machine callers use. better-auth's own endpoints (the
 // last leg of an OIDC sign-in, sessions, signing out) are served beside these by endpoints.ts.
 
-/** What a sign-in on an untrusted network is told. */
-const NOT_TRUSTED = 'This router is not on a trusted network (SECURE_LOCAL_NET). Sign in with its OIDC provider.';
+/** What a link that can't be spent is told, whichever way it is wrong. */
+const BAD_LINK = 'This sign-in link has been used, has expired, or was never made. Make another.';
 
 /**
  * Wraps a type as non-null.
@@ -50,13 +51,38 @@ const SsoProviderType = new GraphQLObjectType({
   },
 });
 
+const InstanceSetupType = new GraphQLObjectType({
+  name: 'InstanceSetup',
+  description: 'How a router with no account is set up. Whoever sets it up owns it.',
+  fields: {
+    needsCode: {
+      type: required(GraphQLBoolean),
+      description: 'Whether the setup code is needed: SETUP_CODE, or one the server made up. False under OPEN_SETUP.',
+    },
+    codeIsInLog: {
+      type: required(GraphQLBoolean),
+      description: 'Whether the code is one the server made up, which is in its boot log. Never the code itself.',
+    },
+    endsAt: { type: GraphQLDateTime, description: 'When an open setup closes. Null when a code is needed.' },
+  },
+});
+
+const SignInLinkType = new GraphQLObjectType({
+  name: 'SignInLink',
+  description: 'A link that signs its holder in once, as the person who made it.',
+  fields: {
+    token: { type: required(GraphQLString), description: 'Goes in the link: `<router>/auth/link#token=<token>`.' },
+    expiresAt: { type: required(GraphQLDateTime) },
+  },
+});
+
 const AuthConfigType = new GraphQLObjectType({
   name: 'AuthConfig',
   description: 'How people sign in to this router, so the sign-in page offers only that.',
   fields: {
-    trustedNetwork: {
-      type: required(GraphQLBoolean),
-      description: 'Whoever opens the UI is signed in as the local admin (SECURE_LOCAL_NET). Private networks only.',
+    setup: {
+      type: InstanceSetupType,
+      description: 'How this router is set up, while it has no account. Null once it has one.',
     },
     ssoProviders: {
       type: required(new GraphQLList(required(SsoProviderType))),
@@ -140,6 +166,20 @@ interface CreateArgs {
   canManage?: boolean | null;
 }
 
+/** The arguments of `setUp`. */
+interface SetUpArgs {
+  email: string;
+  code?: string | null;
+}
+
+/** The arguments of `spendSignInLink`. */
+interface SpendArgs {
+  token: string;
+}
+
+/** An address to set a router up with. */
+const setupEmailSchema = z.string().trim().toLowerCase().pipe(z.email());
+
 /** The arguments of `revokeApiKey`. */
 interface RevokeArgs {
   id: string;
@@ -195,7 +235,10 @@ export function authQueries(): GraphQLFieldConfigMap<unknown, Context> {
           name,
           signInUrl: oidcSignInUrl(ctx.authHost.baseUrl(), providerId),
         }));
-        return { trustedNetwork: secureLocalNet(), ssoProviders };
+        const isNew = (await isSetUp(ctx.auth)) === false;
+        const { needsCode, generatedCode, endsAt } = ctx.auth.setupGate;
+        const setup = isNew ? { needsCode, codeIsInLog: generatedCode !== null, endsAt } : null;
+        return { setup, ssoProviders };
       },
     }),
     me: handField<Record<string, never>>({
@@ -230,16 +273,39 @@ export function authQueries(): GraphQLFieldConfigMap<unknown, Context> {
  */
 export function authMutations(): GraphQLFieldConfigMap<unknown, Context> {
   return {
-    signInOnTrustedNetwork: handField<Record<string, never>>({
+    setUp: handField<SetUpArgs>({
       type: required(IssuedSessionType),
       description:
-        'On a trusted network (SECURE_LOCAL_NET), signs whoever opened the UI in as the local admin. FORBIDDEN anywhere else.',
-      // Not throttled: there is nothing to guess, and the kit's throttle would count every opening of the UI.
-      resolve: async (_args, ctx) => {
-        if (secureLocalNet() === false) {
-          throw forbidden(NOT_TRUSTED);
+        'Sets up a router with no account: makes the first one, an admin, and signs it in. Needs the setup code unless ' +
+        'OPEN_SETUP is on. The address is not checked; change it in Settings until a provider vouches for it.',
+      args: {
+        email: { type: required(GraphQLString) },
+        code: { type: GraphQLString, description: 'SETUP_CODE, or the one in the boot log.' },
+      },
+      resolve: async ({ email, code }, ctx) => {
+        throttle(ctx, AuthFlow.SetUp);
+        const address = parseOrThrow(setupEmailSchema, email, 'Email');
+        const claim = { code: code?.trim() || null, email: address, name: address.split('@')[0] ?? address };
+        return claimInstance(ctx.auth, ctx.auth.setupGate, claim);
+      },
+    }),
+    createSignInLink: handField<Record<string, never>>({
+      type: required(SignInLinkType),
+      description:
+        'Makes a link that signs another device in as you, once, for a few minutes. Only from a session. Show it once.',
+      resolve: async (_args, ctx) => createSignInLink(ctx.auth, requireOperator(ctx)),
+    }),
+    spendSignInLink: handField<SpendArgs>({
+      type: required(IssuedSessionType),
+      description: 'Signs in with a link from another device or the recovery command, and uses it up.',
+      args: { token: { type: required(GraphQLString) } },
+      resolve: async ({ token }, ctx) => {
+        throttle(ctx, AuthFlow.SpendSignInLink);
+        const signedIn = await spendSignInLink(ctx.auth, token);
+        if (signedIn === null) {
+          throw badInput(BAD_LINK);
         }
-        return signInLocalAdmin(ctx.db, ctx.auth);
+        return signedIn;
       },
     }),
     createApiKey: handField<CreateArgs>({

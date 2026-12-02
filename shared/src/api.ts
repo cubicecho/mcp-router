@@ -196,6 +196,10 @@ const routerStatusSchema = z.object({
   publicUrl: z.string().optional(),
   /** This router's network name, from the stored `instanceId`. */
   instanceId: z.string(),
+  /** Whether the proxied /mcp endpoints take clients without a key now: the setting, at a private address. */
+  mcpOpen: z.boolean(),
+  /** The setting itself. */
+  openMcp: z.boolean(),
   /** Whether the router announces itself on the local network. */
   lanAdvertise: z.boolean(),
   /** Whether the router watches the local network for servers to offer. */

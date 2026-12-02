@@ -15,8 +15,9 @@ The router keeps its config in Postgres, which it needs to start: the compose fi
 (`postgres:18`, its data in a named volume or a NAS folder), and the single-container templates take a
 `DATABASE_URL` pointing at one you already run. Installed server packages and caches go in a data folder
 mounted at `/data`. Either way the router ends up on port 3000. Open
-`http://<host>:3000` and sign in: as the local admin with `SECURE_LOCAL_NET=true`, or through your OIDC provider
-(see [Authentication](../README.md#authentication)). Install servers from the **Browse** page, and make an API key
+`http://<host>:3000` and set it up with your email address and the setup code (`SETUP_CODE`, or the code on the
+log's `[setup]` line when it is unset), or sign in through your OIDC provider
+(see [Authentication](../README.md#authentication)). The first account is the admin. Install servers from the **Browse** page, and make an API key
 for each MCP client under **Settings → API keys**. Every file needs `BETTER_AUTH_SECRET`, which signs sessions:
 the image runs in production, where the router refuses to start without a strong one.
 
@@ -28,7 +29,7 @@ mkdir -p mcp-router/data && cd mcp-router
 sudo chown 1000:1000 data
 curl -O https://raw.githubusercontent.com/cubicecho/mcp-router/main/deploy/docker-compose.yml
 echo "BETTER_AUTH_SECRET=$(openssl rand -hex 32)" > .env
-echo "SECURE_LOCAL_NET=true" >> .env   # on a private network; or set OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET
+echo "SETUP_CODE=$(openssl rand -hex 16)" >> .env   # you enter it to set the router up (cat .env)
 echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)" >> .env
 docker compose up -d
 ```
@@ -43,7 +44,8 @@ The file reads these from the environment or a `.env` beside it:
 | `MCP_ROUTER_PORT` | `3000` | Host port |
 | `MCP_ROUTER_DATA` | `./data` | Host folder mounted at `/data` for installed server packages and caches, writable by uid 1000 |
 | `MCP_ROUTER_VERSION` | `latest` | Image tag, e.g. `1.4.0` to pin a release |
-| `SECURE_LOCAL_NET` | `false` | `true` signs whoever opens the UI in as the local admin. Only on a network you trust. MCP clients still need an API key |
+| `SETUP_CODE` | made up at each start | The code that sets up the first account (16+ characters). Unset, the router makes one up and prints it in its log, on a line starting `[setup]` |
+| `OPEN_SETUP` | `false` | `true` lets anyone who can reach the router set it up, with no code, for 15 minutes after it starts. Refused when `publicUrl` is a public address |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | unset | Sign in through an OIDC provider. Or leave them unset and paste the provider's setup URL on the login page |
 | `MCP_ROUTER_TOKEN` | unset | Upgrading: the old router token, imported as an API key with the same value |
 

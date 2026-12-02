@@ -30,7 +30,7 @@ describe('the credential guards', () => {
 
   beforeEach(async () => {
     await resetTestDb(database);
-    authHost = await createTestAuthHost(database.db);
+    authHost = createTestAuthHost(database.db);
     key = await mintTestKey(database.db, authHost);
   });
 
@@ -76,13 +76,17 @@ describe('the credential guards', () => {
     expect((await request(appWith()).post('/admin/mcp')).status).toBe(401);
   });
 
-  it('opens /mcp without a key on a trusted network, and leaves /admin/mcp guarded', async () => {
+  it('opens /mcp without a key while the setting is on, and leaves /admin/mcp guarded', async () => {
+    let isOpen = true;
     const app = express();
-    app.use('/mcp', createApiKeyMiddleware(authHost, { trustedNetwork: true }), (_req, res) => res.json({ ok: true }));
+    app.use('/mcp', createApiKeyMiddleware(authHost, { isOpen: () => isOpen }), (_req, res) => res.json({ ok: true }));
     app.use('/admin/mcp', createCallerMiddleware(authHost), (_req, res) => res.json({ ok: true }));
     expect((await request(app).post('/mcp')).status).toBe(200);
     expect((await request(app).post('/mcp/echo')).status).toBe(200);
     expect((await request(app).post('/admin/mcp')).status).toBe(401);
+    // Read on every request: turning it off closes it at once.
+    isOpen = false;
+    expect((await request(app).post('/mcp')).status).toBe(401);
   });
 });
 

@@ -5,7 +5,7 @@ import {
   PairingFailure,
   ProviderSource,
 } from '@cubicecho/better-auth-oidc-pairing';
-import { throttle } from '@cubicecho/server-kit/auth';
+import { isSetUp, throttle } from '@cubicecho/server-kit/auth';
 import { oidcRedirectUri } from '@cubicecho/server-kit/http';
 import { ErrorCode } from '@mcp-router/shared';
 import { isAPIError } from 'better-auth/api';
@@ -54,6 +54,8 @@ const REFUSAL_CODES: Readonly<Partial<Record<string, ErrorCode>>> = {
 
 /** What a caller who may not pair is told. */
 const ADMIN_ONLY = 'Only the admin can change how people sign in.';
+/** What someone pairing a router with no account is told without the right code. */
+const SETUP_ONLY = 'Give the setup code to pair a provider before the router is set up.';
 
 const SsoSourceType = new GraphQLEnumType({
   name: 'SsoSource',
@@ -103,6 +105,7 @@ const SsoSetupType = new GraphQLObjectType({
 /** The arguments of `pairSso`. */
 interface PairArgs {
   setupUrl: string;
+  setupCode?: string | null;
 }
 
 /** The arguments of `unpairSso`. */
@@ -139,7 +142,7 @@ async function ssoSetup(ctx: Context) {
  * @param error - What the plugin threw.
  * @returns The API error, or `error` itself when it is no refusal.
  */
-function pairingError(error: unknown): unknown {
+function pairingError(error: unknown, notAllowed = ADMIN_ONLY): unknown {
   if (isAPIError(error) === false) {
     return error;
   }
@@ -152,7 +155,7 @@ function pairingError(error: unknown): unknown {
   if (code === undefined) {
     return error;
   }
-  const message = reason === OidcPairingErrorCode.NotAllowed ? ADMIN_ONLY : (error.body?.message ?? error.message);
+  const message = reason === OidcPairingErrorCode.NotAllowed ? notAllowed : (error.body?.message ?? error.message);
   return new GraphQLError(message, { extensions: { code, reason } });
 }
 
@@ -183,19 +186,30 @@ export function ssoMutations(): GraphQLFieldConfigMap<unknown, Context> {
       type: new GraphQLNonNull(SsoSetupType),
       description:
         'Pairs with the provider a setup URL names (`<issuer>#setup=<token>&name=<name>`), beside any already paired. ' +
-        'The admin, or anyone on a router with no accounts. A refusal says why in `extensions.reason`.',
-      args: { setupUrl: { type: new GraphQLNonNull(GraphQLString) } },
+        'The admin, or, on a router with no account, whoever has the setup code. A refusal says why in `extensions.reason`.',
+      args: {
+        setupUrl: { type: new GraphQLNonNull(GraphQLString) },
+        setupCode: {
+          type: GraphQLString,
+          description: 'On a router with no account, the setup code, unless OPEN_SETUP is on.',
+        },
+      },
       resolve: async (args, ctx) => {
         // Each try calls out to an address the caller chose, and may be signed out.
-        throttle(ctx, AuthFlow.PairSso);
+        // Signed out, it is another place to guess the setup code, so it shares that budget.
+        throttle(ctx, ctx.caller === null ? AuthFlow.SetUp : AuthFlow.PairSso);
         const setupUrl = args.setupUrl.trim();
         if (setupUrl === '') {
           throw badInput('Paste the setup URL your provider gave you.');
         }
         try {
-          await ctx.auth.api.pairOidcProvider({ body: { setupUrl }, headers: ctx.headers });
+          const code = args.setupCode?.trim() || null;
+          await ctx.auth.setupGate.as(code, () =>
+            ctx.auth.api.pairOidcProvider({ body: { setupUrl }, headers: ctx.headers }),
+          );
         } catch (error) {
-          throw pairingError(error);
+          const isNew = (await isSetUp(ctx.auth)) === false;
+          throw pairingError(error, isNew ? SETUP_ONLY : ADMIN_ONLY);
         }
         return ssoSetup(ctx);
       },

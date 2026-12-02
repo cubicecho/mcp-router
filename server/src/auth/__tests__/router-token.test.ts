@@ -43,7 +43,7 @@ describe('carrying the old router token over', () => {
     // What an upgraded router finds: the token it generated before, still in its settings row.
     await store.updateSettings({ authToken: OLD_TOKEN });
     manager = new GatewayManager(() => store.getSettings());
-    authHost = await createTestAuthHost(database.db);
+    authHost = createTestAuthHost(database.db);
     app = createApp({ db: database.db, authHost, store, manager, appDistDir: path.join(dataDir, 'no-such-dist') });
   });
 

@@ -527,14 +527,52 @@ export function useAuthConfig() {
 }
 
 /**
- * Signs in on a trusted network and keeps the session.
+ * Sets up a router with no account, and keeps the session.
  *
- * @returns The mutation; takes nothing, and keeps the session token it yields.
+ * @returns The mutation; takes the address and the code, and keeps the session token it yields.
  */
-export function useSignInOnTrustedNetwork() {
+export function useSetUp() {
+  const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: () => api.signInOnTrustedNetwork(),
-    onSuccess: (token) => keepSession(token),
+    mutationFn: ({ email, code }: { email: string; code: string | null }) => api.setUp(email, code),
+    onSuccess: (token) => {
+      keepSession(token);
+      invalidate(queryKeys.auth);
+    },
+  });
+}
+
+/**
+ * Makes a link for another device.
+ *
+ * @returns The mutation; takes nothing, yields the link's token.
+ */
+export function useCreateSignInLink() {
+  return useMutation({ mutationFn: () => api.createSignInLink() });
+}
+
+/**
+ * Spends a link for this device, and keeps the session.
+ *
+ * @returns The mutation; takes the link's token, and keeps the session token it yields.
+ */
+export function useSpendSignInLink() {
+  return useMutation({
+    mutationFn: (token: string) => api.spendSignInLink(token),
+    onSuccess: (session) => keepSession(session),
+  });
+}
+
+/**
+ * Changes the signed-in person's address.
+ *
+ * @returns The mutation; takes the new address, and invalidates who is signed in.
+ */
+export function useChangeEmail() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (newEmail: string) => api.changeEmail(newEmail),
+    onSuccess: () => invalidate(queryKeys.me),
   });
 }
 
@@ -588,12 +626,13 @@ export function useSsoSetup() {
 /**
  * Pairs the router with an OIDC provider from its setup URL.
  *
- * @returns The mutation; takes the setup URL, yields the new setup, and invalidates every sign-in query.
+ * @returns The mutation; takes the setup URL and, on a new router, the setup code, yields the new setup, and invalidates every sign-in query.
  */
 export function usePairSso() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: (setupUrl: string) => api.pairSso(setupUrl),
+    mutationFn: ({ setupUrl, setupCode = null }: { setupUrl: string; setupCode?: string | null }) =>
+      api.pairSso(setupUrl, setupCode),
     onSuccess: () => invalidate(queryKeys.auth),
   });
 }

@@ -18,7 +18,7 @@ export const Route = createRootRoute({
 });
 
 /** The pages a signed-out browser may open: sign-in, and where a provider sign-in lands. */
-const SIGN_IN_PATHS: ReadonlySet<string> = new Set(['/login', '/auth/sso']);
+const SIGN_IN_PATHS: ReadonlySet<string> = new Set(['/login', '/auth/sso', '/auth/link']);
 
 /**
  * The places of the app. `footer` ones sit at the foot of the sidebar, as cubeui apps put Settings; the

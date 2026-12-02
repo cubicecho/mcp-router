@@ -80,18 +80,17 @@ function credentialGuard(authHost: AuthHost, read: ReadIdentity, refusal: string
 /** How the proxied MCP endpoints' guard treats requests. */
 export interface ApiKeyGuardOptions {
   /**
-   * The router is on a trusted network (SECURE_LOCAL_NET): the endpoints are open to anyone who can reach them, as
-   * before API keys, so keyless MCP clients on a home network keep working.
-   * @defaultValue false
+   * Whether the endpoints take clients without a key, read on every request (the `openMcp` setting).
+   * @defaultValue never
    */
-  trustedNetwork?: boolean;
+  isOpen?: () => boolean;
 }
 
 /**
  * Builds the API-key guard for the proxied MCP endpoints (/mcp, /mcp/<name>, /mcp/w/<slug>).
  *
  * @param authHost - Where the current auth instance is, whose api-key plugin checks the key.
- * @param [options] - Whether the router is on a trusted network.
+ * @param [options] - Whether the endpoints are open.
  * @returns Middleware that passes a request with a live API key, in `Authorization: Bearer` or `x-api-key`, and answers
  * anything else with the JSON error envelope: 401 for no key or a dead one, 400 for two different keys. On a trusted
  * network it passes every request.
@@ -101,10 +100,9 @@ export interface ApiKeyGuardOptions {
  * key.
  */
 export function createApiKeyMiddleware(authHost: AuthHost, options: ApiKeyGuardOptions = {}): RequestHandler {
-  if (options.trustedNetwork === true) {
-    return (_req, _res, next) => next();
-  }
-  return credentialGuard(authHost, readKeyCaller, NEEDS_KEY);
+  const guard = credentialGuard(authHost, readKeyCaller, NEEDS_KEY);
+  const { isOpen = () => false } = options;
+  return (req, res, next) => (isOpen() ? next() : guard(req, res, next));
 }
 
 /**
