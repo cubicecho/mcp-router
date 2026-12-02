@@ -9,10 +9,16 @@ on:
     workflows: [CI]
     branches: [main]
     types: [completed]
+  # Publishes the images of a version that is already released, without cutting one: for an image build that failed.
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The released version to build and push the images of, such as 4.0.0
+        required: true
 
 jobs:
   release:
-    if: github.event.workflow_run.conclusion == 'success'
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -25,9 +31,12 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+          # By hand, the released tag, whose package.json carries the version /healthz reports.
+          ref: ${{ inputs.version && format('v{0}', inputs.version) || '' }}
 
       - name: Semantic Release
         id: semantic
+        if: github.event_name == 'workflow_run'
         uses: cycjimmy/semantic-release-action@v8
         with:
           # @semantic-release/git is not a bundled plugin; install it so it can
@@ -37,8 +46,24 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      # What to publish: the version semantic-release just cut, or the one asked for by hand.
+      - name: Version
+        id: release
+        env:
+          CUT: ${{ steps.semantic.outputs.new_release_published }}
+          CUT_VERSION: ${{ steps.release.outputs.version }}
+          ASKED: ${{ inputs.version }}
+        run: |
+          if [ -n "$ASKED" ]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+            echo "version=$ASKED" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=${CUT:-false}" >> "$GITHUB_OUTPUT"
+            echo "version=$CUT_VERSION" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Log in to GitHub Container Registry
-        if: steps.semantic.outputs.new_release_published == 'true'
+        if: steps.release.outputs.publish == 'true'
         uses: docker/login-action@v4
         with:
           registry: ghcr.io
@@ -46,7 +71,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Log in to Docker Hub
-        if: steps.semantic.outputs.new_release_published == 'true'
+        if: steps.release.outputs.publish == 'true'
         uses: docker/login-action@v4
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
@@ -54,15 +79,15 @@ jobs:
 
       # Emulates arm64 for the runtime stage of the multi-arch build.
       - name: Set up QEMU
-        if: steps.semantic.outputs.new_release_published == 'true'
+        if: steps.release.outputs.publish == 'true'
         uses: docker/setup-qemu-action@v4
 
       - name: Set up Docker Buildx
-        if: steps.semantic.outputs.new_release_published == 'true'
+        if: steps.release.outputs.publish == 'true'
         uses: docker/setup-buildx-action@v4
 
       - name: Build and push Docker image
-        if: steps.semantic.outputs.new_release_published == 'true'
+        if: steps.release.outputs.publish == 'true'
         uses: docker/build-push-action@v7
         with:
           context: .
@@ -70,8 +95,8 @@ jobs:
           push: true
           tags: |
             ghcr.io/${{ github.repository }}:latest
-            ghcr.io/${{ github.repository }}:${{ steps.semantic.outputs.new_release_version }}
+            ghcr.io/${{ github.repository }}:${{ steps.release.outputs.version }}
             ${{ secrets.DOCKERHUB_USERNAME }}/mcp-router:latest
-            ${{ secrets.DOCKERHUB_USERNAME }}/mcp-router:${{ steps.semantic.outputs.new_release_version }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/mcp-router:${{ steps.release.outputs.version }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
