@@ -21,10 +21,7 @@ export function DismissedServersCard({ servers, loading }: DismissedServersCardP
   const setDismissed = useSetDismissed();
 
   const offerAgain = (server: LanServer, title: string) => {
-    setDismissed.mutate(
-      { key: server.key, dismissed: false },
-      { onSuccess: () => toasts.success(`${title} is offered again`), onError: toasts.apiError },
-    );
+    setDismissed.mutate({ key: server.key, dismissed: false }, toasts.outcome(`${title} is offered again`));
   };
 
   return (

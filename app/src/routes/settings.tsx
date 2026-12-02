@@ -109,10 +109,7 @@ function OpenMcpRow({ status }: { status: RouterStatus }) {
           onCheckedChange={(openMcp) =>
             update.mutate(
               { openMcp },
-              {
-                onSuccess: () => toasts.success(openMcp ? 'Opened /mcp without a key' : '/mcp takes keys only again'),
-                onError: toasts.apiError,
-              },
+              toasts.outcome(openMcp ? 'Opened /mcp without a key' : '/mcp takes keys only again'),
             )
           }
         />
@@ -132,7 +129,7 @@ function NetworkDiscoveryCard({ status }: { status: RouterStatus }) {
   const update = useUpdateSettings();
 
   const toggle = (patch: { lanAdvertise: boolean } | { lanDiscovery: boolean }, message: string) => {
-    update.mutate(patch, { onSuccess: () => toasts.success(message), onError: toasts.apiError });
+    update.mutate(patch, toasts.outcome(message));
   };
 
   return (
@@ -201,10 +198,10 @@ function SettingsPage() {
   const port = window.location.port || (window.location.protocol === 'https:' ? '443' : '80');
 
   const handleReload = () => {
-    reload.mutate(undefined, {
-      onSuccess: () => toasts.success('Configuration reloaded', { description: 'Running servers were reconciled.' }),
-      onError: toasts.apiError,
-    });
+    reload.mutate(
+      undefined,
+      toasts.outcome('Configuration reloaded', { description: 'Running servers were reconciled.' }),
+    );
   };
 
   return (

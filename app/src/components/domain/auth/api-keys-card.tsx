@@ -113,12 +113,7 @@ export function ApiKeysCard() {
                       title={`Revoke ${key.name}?`}
                       description="A client sending this key is refused from now on. This can't be undone; the client needs a new key."
                       confirmLabel="Revoke key"
-                      onConfirm={() =>
-                        revoke.mutate(key.id, {
-                          onSuccess: () => toasts.success(`Revoked ${key.name}`),
-                          onError: toasts.apiError,
-                        })
-                      }
+                      onConfirm={() => revoke.mutate(key.id, toasts.outcome(`Revoked ${key.name}`))}
                       iconSlot={<Trash2 className="text-negative" />}
                     />
                   }

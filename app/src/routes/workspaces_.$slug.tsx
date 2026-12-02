@@ -152,11 +152,7 @@ function WorkspaceDetailPage() {
                           onCheckedChange={(enabled) =>
                             update.mutate(
                               { ...workspaceSaveOf(workspace), enabled },
-                              {
-                                onSuccess: () =>
-                                  toasts.success(`${enabled ? 'Enabled' : 'Disabled'} ${workspace.name}`),
-                                onError: toasts.apiError,
-                              },
+                              toasts.outcome(`${enabled ? 'Enabled' : 'Disabled'} ${workspace.name}`),
                             )
                           }
                         />

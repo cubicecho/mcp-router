@@ -55,10 +55,10 @@ export function MembersCard({ workspace }: { workspace: WorkspaceView }) {
       ...workspace.members,
       [name]: { ...member, enabled: on },
     };
-    update.mutate(workspaceSaveOf({ ...workspace, members }), {
-      onSuccess: () => toasts.success(`${on ? 'Enabled' : 'Disabled'} ${name} in ${workspace.name}`),
-      onError: toasts.apiError,
-    });
+    update.mutate(
+      workspaceSaveOf({ ...workspace, members }),
+      toasts.outcome(`${on ? 'Enabled' : 'Disabled'} ${name} in ${workspace.name}`),
+    );
   };
 
   return (

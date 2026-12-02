@@ -124,10 +124,7 @@ function ServerRow({ server, onEdit }: { server: InstalledServer; onEdit: (serve
           onCheckedChange={(enabled) =>
             update.mutate(
               { name: config.name, enabled },
-              {
-                onSuccess: () => toasts.success(`${enabled ? 'Enabled' : 'Disabled'} ${config.name}`),
-                onError: toasts.apiError,
-              },
+              toasts.outcome(`${enabled ? 'Enabled' : 'Disabled'} ${config.name}`),
             )
           }
         />
@@ -151,12 +148,7 @@ function ServerRow({ server, onEdit }: { server: InstalledServer; onEdit: (serve
                 <MenuItem
                   iconSlot={<RotateCwIcon />}
                   label="Restart"
-                  onSelect={() =>
-                    restart.mutate(config.name, {
-                      onSuccess: () => toasts.success(`Restarted ${config.name}`),
-                      onError: toasts.apiError,
-                    })
-                  }
+                  onSelect={() => restart.mutate(config.name, toasts.outcome(`Restarted ${config.name}`))}
                 />
                 <MenuSeparator />
                 <MenuItem iconSlot={<Trash2 />} label="Delete" destructive onSelect={() => setConfirmingDelete(true)} />
@@ -170,12 +162,7 @@ function ServerRow({ server, onEdit }: { server: InstalledServer; onEdit: (serve
           title={`Delete ${config.name}?`}
           description="This stops the server, deletes its config file, and removes its install directory."
           confirmLabel="Delete server"
-          onConfirm={() =>
-            remove.mutate(config.name, {
-              onSuccess: () => toasts.success(`Deleted ${config.name}`),
-              onError: toasts.apiError,
-            })
-          }
+          onConfirm={() => remove.mutate(config.name, toasts.outcome(`Deleted ${config.name}`))}
         />
       </TableCell>
     </TableRow>

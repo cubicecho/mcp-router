@@ -8,6 +8,14 @@ export interface ToastExtras extends ToastOptions {
   description?: string;
 }
 
+/** A mutation's callbacks that report how it went: the message on success, the API's error on failure. */
+export interface MutationToasts {
+  /** Shows the success message. */
+  onSuccess: () => void;
+  /** Shows what the request failed with. */
+  onError: (error: unknown) => void;
+}
+
 /**
  * Joins a message and its description into the one block of text a toast draws.
  *
@@ -35,20 +43,25 @@ function apiErrorMessage(error: unknown): string {
 /**
  * Gives a component the app's toasts.
  *
- * @returns `success` for a confirmation, `error` for a plain failure, `apiError` for a failed request, and
- * `copyError` for a `CopyButton` whose clipboard write was refused.
+ * @returns `success` for a confirmation, `error` for a plain failure, `apiError` for a failed request, `copyError`
+ * for a `CopyButton` whose clipboard write was refused, and `outcome` for a mutation's callbacks.
  */
 export function useToasts() {
   const show = useToast();
-  return useMemo(
-    () => ({
-      success: (message: string, { description, ...options }: ToastExtras = {}) =>
-        show(withDescription(message, description), 'positive', options),
+  return useMemo(() => {
+    const success = (message: string, { description, ...options }: ToastExtras = {}) =>
+      show(withDescription(message, description), 'positive', options);
+    const apiError = (error: unknown) => show(apiErrorMessage(error));
+    return {
+      success,
       error: (message: string, { description, ...options }: ToastExtras = {}) =>
         show(withDescription(message, description), 'negative', options),
-      apiError: (error: unknown) => show(apiErrorMessage(error)),
+      apiError,
       copyError: () => show('Failed to copy to clipboard'),
-    }),
-    [show],
-  );
+      outcome: (message: string, extras?: ToastExtras): MutationToasts => ({
+        onSuccess: () => success(message, extras),
+        onError: apiError,
+      }),
+    };
+  }, [show]);
 }

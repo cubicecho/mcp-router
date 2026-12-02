@@ -65,17 +65,11 @@ function ServerDetailPage() {
   };
 
   const handleRestart = () => {
-    restart.mutate(name, {
-      onSuccess: () => toasts.success(`Restarted ${name}`),
-      onError: toasts.apiError,
-    });
+    restart.mutate(name, toasts.outcome(`Restarted ${name}`));
   };
 
   const handleSignOut = () => {
-    signOut.mutate(name, {
-      onSuccess: () => toasts.success(`Signed out of ${name}`),
-      onError: toasts.apiError,
-    });
+    signOut.mutate(name, toasts.outcome(`Signed out of ${name}`));
   };
 
   const handleSaveEnv = async (env: Record<string, string>) => {
@@ -254,10 +248,7 @@ function ServerDetailPage() {
                           onCheckedChange={(enabled) =>
                             update.mutate(
                               { name, enabled },
-                              {
-                                onSuccess: () => toasts.success(`${enabled ? 'Enabled' : 'Disabled'} ${name}`),
-                                onError: toasts.apiError,
-                              },
+                              toasts.outcome(`${enabled ? 'Enabled' : 'Disabled'} ${name}`),
                             )
                           }
                         />

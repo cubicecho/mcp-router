@@ -57,12 +57,7 @@ function DisconnectButton({ provider: { providerId, name } }: { provider: Provid
       description={`The sign-in page stops offering ${name}, and the router's client there is deleted.`}
       confirmLabel="Disconnect provider"
       loading={unpair.isPending}
-      onConfirm={() =>
-        unpair.mutate(providerId, {
-          onSuccess: () => toasts.success(`Disconnected ${name}`),
-          onError: toasts.apiError,
-        })
-      }
+      onConfirm={() => unpair.mutate(providerId, toasts.outcome(`Disconnected ${name}`))}
       content={`Disconnect ${name}`}
     />
   );

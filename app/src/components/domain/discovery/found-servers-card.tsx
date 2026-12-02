@@ -25,13 +25,9 @@ export function FoundServersCard({ servers }: FoundServersCardProps) {
   const dismiss = (server: LanServer) => {
     setDismissed.mutate(
       { key: server.key, dismissed: true },
-      {
-        onSuccess: () =>
-          toasts.success(`Dismissed ${server.title ?? server.cardName}`, {
-            description: 'Offer it again from Settings, on the Network tab.',
-          }),
-        onError: toasts.apiError,
-      },
+      toasts.outcome(`Dismissed ${server.title ?? server.cardName}`, {
+        description: 'Offer it again from Settings, on the Network tab.',
+      }),
     );
   };
 

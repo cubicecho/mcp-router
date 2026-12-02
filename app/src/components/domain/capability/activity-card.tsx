@@ -135,10 +135,7 @@ export function ActivityCard({ scope }: { scope: CapabilityScope }) {
   const endpoint = endpointPath(scope);
 
   const handleClear = () => {
-    clear.mutate(undefined, {
-      onSuccess: () => toasts.success('Activity cleared'),
-      onError: toasts.apiError,
-    });
+    clear.mutate(undefined, toasts.outcome('Activity cleared'));
   };
 
   return (
