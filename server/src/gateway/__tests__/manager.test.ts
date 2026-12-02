@@ -6,12 +6,14 @@ import { serverConfigSchema, settingsFileSchema, workspaceConfigSchema } from '@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { describe, expect, it } from 'vitest';
+import { ACTIVITY_DEFAULTS } from '../../core/defaults.ts';
 import { SERVER_VERSION } from '../../core/version.ts';
 import { workspaceInstanceKey } from '../instance-key.ts';
 import { GatewayManager } from '../manager.ts';
 import { ECHO_INSTRUCTIONS } from './fixtures/echo-instructions.ts';
 
 const settings = settingsFileSchema.parse({});
+const { maxEntries, valueMaxChars } = ACTIVITY_DEFAULTS;
 const remoteConfig = (name: string) =>
   serverConfigSchema.parse({
     name,
@@ -69,20 +71,21 @@ describe('GatewayManager activity log', () => {
     expect(manager.status('a')?.callCount).toBe(0);
   });
 
-  it('bounds the log to the newest 200 entries, newest first', async () => {
+  it('bounds the log to the newest entries, newest first', async () => {
     const manager = await newManager(['a']);
-    for (let i = 0; i < 250; i += 1) {
+    const recorded = maxEntries + 50;
+    for (let i = 0; i < recorded; i += 1) {
       manager.recordActivity('a', { ...baseEntry, target: `t${i}` });
     }
     const log = manager.getActivity('a');
-    expect(log).toHaveLength(200);
-    expect(log[0]?.target).toBe('t249');
-    expect(log[199]?.target).toBe('t50');
+    expect(log).toHaveLength(maxEntries);
+    expect(log[0]?.target).toBe(`t${recorded - 1}`);
+    expect(log.at(-1)?.target).toBe(`t${recorded - maxEntries}`);
   });
 
   it('truncates an over-large payload to a marker string', async () => {
     const manager = await newManager(['a']);
-    manager.recordActivity('a', { ...baseEntry, result: { big: 'x'.repeat(20_000) } });
+    manager.recordActivity('a', { ...baseEntry, result: { big: 'x'.repeat(valueMaxChars * 2) } });
     const stored = manager.getActivity('a')[0]?.result;
     expect(typeof stored).toBe('string');
     expect(stored).toContain('[truncated');
@@ -90,24 +93,23 @@ describe('GatewayManager activity log', () => {
 
   it('bounds over-large error and target strings too', async () => {
     const manager = await newManager(['a']);
-    manager.recordActivity('a', {
-      ...baseEntry,
-      ok: false,
-      target: `data:application/octet-stream;base64,${'A'.repeat(20_000)}`,
-      error: `downstream failed: ${'x'.repeat(20_000)}`,
-    });
+    const target = `data:application/octet-stream;base64,${'A'.repeat(valueMaxChars * 2)}`;
+    const error = `downstream failed: ${'x'.repeat(valueMaxChars * 2)}`;
+    manager.recordActivity('a', { ...baseEntry, ok: false, target, error });
     const entry = manager.getActivity('a')[0];
-    expect(entry?.error?.length).toBeLessThan(9_000);
+    expect(entry?.error?.slice(0, valueMaxChars)).toBe(error.slice(0, valueMaxChars));
+    expect(entry?.error?.length).toBeLessThan(error.length);
     expect(entry?.error).toContain('[truncated');
-    expect(entry?.target?.length).toBeLessThan(9_000);
+    expect(entry?.target?.slice(0, valueMaxChars)).toBe(target.slice(0, valueMaxChars));
+    expect(entry?.target?.length).toBeLessThan(target.length);
     expect(entry?.target).toContain('[truncated');
   });
 
   it('never truncates in the middle of a surrogate pair', async () => {
     const manager = await newManager(['a']);
-    // Serialized form is `{"big":"…"}` — the 8-char prefix puts the emoji's high
-    // surrogate exactly at the truncation index.
-    manager.recordActivity('a', { ...baseEntry, result: { big: `${'x'.repeat(7_991)}😀${'y'.repeat(100)}` } });
+    // Serialized as `{"big":"…"}`: the padding puts the emoji's high surrogate exactly at the truncation index.
+    const padding = 'x'.repeat(valueMaxChars - '{"big":"'.length - 1);
+    manager.recordActivity('a', { ...baseEntry, result: { big: `${padding}😀${'y'.repeat(100)}` } });
     const stored = manager.getActivity('a')[0]?.result;
     expect(typeof stored).toBe('string');
     // No high surrogate left without its low half.
