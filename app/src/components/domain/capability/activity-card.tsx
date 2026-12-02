@@ -9,7 +9,7 @@ import { EmptyState } from '@/components/empty-state';
 import { List } from '@/components/list';
 import { LoadError } from '@/components/load-state';
 import { Alert } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
+import { Badge, type BadgeVariant } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Trash2 } from '@/components/ui/icons';
 import { type ActivityEntry, type CapabilityScope, SCOPE_SERVER } from '@/lib/api';
@@ -20,12 +20,25 @@ import { useToasts } from '@/lib/toast';
 import { useCanManage } from '@/lib/viewer';
 import { DataBlock } from './json-view.tsx';
 
+/** How a call's outcome is drawn. */
+interface OutcomeBadge {
+  /** The badge's colour. */
+  variant: BadgeVariant;
+  /** The word it reads as. */
+  label: string;
+}
+
 /** What each door a call came in by reads as. */
 const VIA_LABELS = {
   [CallVia.Direct]: 'direct',
   [CallVia.Aggregate]: 'aggregate',
   [CallVia.Ui]: 'ui',
 } as const satisfies Record<CallVia, string>;
+
+/** How a call that succeeded is drawn: the badge's colour and the word it reads as. */
+const CALL_SUCCEEDED = { variant: 'secondary', label: 'ok' } as const satisfies OutcomeBadge;
+/** How a call that failed is drawn. */
+const CALL_FAILED = { variant: 'destructive', label: 'error' } as const satisfies OutcomeBadge;
 
 /** Which outcomes the activity list shows. */
 const OutcomeFilter = { All: 'all', Ok: 'ok', Error: 'error' } as const;
@@ -66,6 +79,7 @@ function isOutcomeFilter(value: string): value is OutcomeFilter {
  */
 function ActivityRow({ entry }: { entry: ActivityEntry }) {
   const [open, setOpen] = useState(false);
+  const outcome = entry.ok ? CALL_SUCCEEDED : CALL_FAILED;
   const hasDetail = entry.params !== null || entry.result !== null || entry.error !== null;
 
   return (
@@ -76,7 +90,7 @@ function ActivityRow({ entry }: { entry: ActivityEntry }) {
       description={entry.target ? <span className="break-all font-mono text-xs">{entry.target}</span> : undefined}
       actionSlot={
         <>
-          <Badge variant={entry.ok ? 'secondary' : 'destructive'}>{entry.ok ? 'ok' : 'error'}</Badge>
+          <Badge variant={outcome.variant}>{outcome.label}</Badge>
           {entry.via !== CallVia.Direct && <Badge variant="outline">{VIA_LABELS[entry.via]}</Badge>}
           <span className="text-foreground/60 text-xs tabular-nums">{entry.durationMs}ms</span>
           <span className="text-foreground/60 text-xs tabular-nums" title={formatDateTime(entry.at)}>
