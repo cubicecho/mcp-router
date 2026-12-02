@@ -17,6 +17,9 @@ export const CALLER_OPERATOR = 'operator' as const;
 /** A machine (an agent, an MCP client, a script), on an API key. */
 export const CALLER_AGENT = 'agent' as const;
 
+/** What an API key reaching for something only a person may do is told. */
+export const PEOPLE_ONLY = 'Only a person signed in to the router can do this. An API key cannot.';
+
 /** Kind of caller, read from the credential the request presents. Permissions are keyed on it. */
 export type Caller = typeof CALLER_OPERATOR | typeof CALLER_AGENT;
 

@@ -16,7 +16,7 @@ import {
   GraphQLString,
 } from 'graphql';
 import { z } from 'zod';
-import type { Context } from '../core/context.ts';
+import { type Context, PEOPLE_ONLY } from '../core/context.ts';
 import { parseOrThrow } from '../core/validation.ts';
 import { Role, users } from '../db/tables/users.ts';
 import { handField } from '../graphql/hand-field.ts';
@@ -198,7 +198,7 @@ function requireOperator(ctx: Context): string {
     throw unauthenticated('Sign in first.');
   }
   if (ctx.userId === null || ctx.keyId !== null) {
-    throw forbidden('Only a person signed in to the router can do this. An API key cannot.');
+    throw forbidden(PEOPLE_ONLY);
   }
   return ctx.userId;
 }
