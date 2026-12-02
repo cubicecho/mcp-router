@@ -2,6 +2,7 @@
 import { existsSync } from 'node:fs';
 import { readdir, readFile, rename } from 'node:fs/promises';
 import path from 'node:path';
+import { errorMessage } from '@cubicecho/server-kit/graphql';
 import {
   DEFAULT_REGISTRY,
   type Registry,
@@ -15,7 +16,6 @@ import {
   workspaceConfigSchema,
   workspaceMemberSchema,
 } from '@mcp-router/shared';
-import { errorMessage } from '../core/errors.ts';
 import type { DB } from '../db/client.ts';
 import { registries } from '../db/tables/registries.ts';
 import { settings } from '../db/tables/settings.ts';
@@ -58,7 +58,8 @@ export interface ImportSummary {
  * @returns True when it is an object with a key not in `known`.
  */
 function hasKeysBeyond(value: unknown, known: readonly string[]): boolean {
-  if (typeof value !== 'object' || value === null) {
+  const isObject = typeof value === 'object' && value !== null;
+  if (isObject === false) {
     return false;
   }
   return Object.keys(value).some((key) => known.includes(key) === false);
@@ -80,7 +81,8 @@ function recordValues(value: unknown): unknown[] {
  * @typeParam T - The validated shape.
  * @param file - The file's path, named in the error.
  * @param parse - Validates the parsed JSON, and says whether it held unknown keys; throws to reject it.
- * @returns The file. Throws an Error naming the file when the JSON or the validation fails.
+ * @returns The file.
+ * @throws An Error naming the file when the JSON or the validation fails.
  */
 async function readConfigFile<T>(
   file: string,
@@ -111,7 +113,8 @@ async function readConfigFolder<T>(
   dir: string,
   parse: (json: unknown) => { value: T; hasUnknownKeys: boolean },
 ): Promise<FoundFile<T>[]> {
-  if (existsSync(dir) === false) {
+  const isMissing = existsSync(dir) === false;
+  if (isMissing) {
     return [];
   }
   const names = (await readdir(dir)).filter((name) => name.endsWith('.json')).sort();
@@ -139,7 +142,8 @@ const MEMBER_KEYS = Object.keys(workspaceMemberSchema.shape);
  * Reads every config file under a config dir.
  *
  * @param configDir - `DATA_DIR/config`.
- * @returns What was found. Throws when settings.json or registries.json is invalid.
+ * @returns What was found.
+ * @throws When settings.json or registries.json is invalid.
  */
 async function readConfigDir(configDir: string): Promise<ConfigFiles> {
   const settingsFile = path.join(configDir, 'settings.json');
@@ -185,7 +189,8 @@ async function readConfigDir(configDir: string): Promise<ConfigFiles> {
  *
  * @param db - A migrated database with no settings row.
  * @param configDir - `DATA_DIR/config`; missing is the same as empty.
- * @returns What was imported. Throws, storing nothing, when settings.json or registries.json is invalid.
+ * @returns What was imported.
+ * @throws When settings.json or registries.json is invalid, having stored nothing.
  */
 export async function seedDatabase(db: DB, configDir: string): Promise<ImportSummary> {
   const found = await readConfigDir(configDir);
@@ -200,7 +205,8 @@ export async function seedDatabase(db: DB, configDir: string): Promise<ImportSum
       ...registryToRow(registry),
       createdAt: new Date(start + index),
     }));
-    if (registryRows.length > 0) {
+    const seedsRegistries = registryRows.length > 0;
+    if (seedsRegistries) {
       await tx.insert(registries).values(registryRows);
     }
     for (const server of found.servers) {
@@ -229,7 +235,8 @@ export async function seedDatabase(db: DB, configDir: string): Promise<ImportSum
     servers: found.servers.length,
     workspaces: found.workspaces.length,
   };
-  if (imported.length > 0) {
+  const importedAny = imported.length > 0;
+  if (importedAny) {
     const parts = [
       found.settings === undefined ? 'no settings' : 'settings',
       `${summary.registries} registries`,
@@ -239,7 +246,8 @@ export async function seedDatabase(db: DB, configDir: string): Promise<ImportSum
     console.log(`[db] imported ${parts.join(', ')} from ${configDir}; the files are renamed *${IMPORTED_SUFFIX}`);
   }
   const withUnknownKeys = imported.filter((read) => read.hasUnknownKeys).map(({ file }) => file);
-  if (withUnknownKeys.length > 0) {
+  const droppedKeys = withUnknownKeys.length > 0;
+  if (droppedKeys) {
     console.warn(`[db] keys with no column were dropped from: ${withUnknownKeys.join(', ')}`);
   }
   return summary;

@@ -1,5 +1,5 @@
-import { id } from '@cubicecho/server-kit/columns';
-import { boolean, index, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { id, timestamps } from '@cubicecho/server-kit/columns';
+import { boolean, index, jsonb, pgTable, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { servers } from './servers.ts';
 import { workspaces } from './workspaces.ts';
 
@@ -27,11 +27,7 @@ export const workspaceMembers = pgTable(
     headers: jsonb('headers').$type<Record<string, string>>(),
     /** Replaces the server's streamable-HTTP URL. Null keeps it. */
     url: text('url'),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp('updated_at', { withTimezone: true })
-      .notNull()
-      .defaultNow()
-      .$onUpdate(() => new Date()),
+    ...timestamps(),
   },
   (table) => [
     uniqueIndex('uq_workspace_members_workspace_id_server_id').on(table.workspaceId, table.serverId),

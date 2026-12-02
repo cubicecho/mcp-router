@@ -1,5 +1,6 @@
 import { createHttpHandler, type McpHttpHandler } from '@cubicecho/graphql-mcp';
 import { contextFromRequest, toolOptions } from '@cubicecho/server-kit/mcp';
+import { ROUTER_NAME } from '@mcp-router/shared';
 import type { GraphQLSchema } from 'graphql';
 import type { ContextFactory } from '../core/context.ts';
 import { SERVER_VERSION } from '../core/version.ts';
@@ -52,7 +53,7 @@ export function createAdminMcpHandler(schema: GraphQLSchema, contextFor: Context
   return createHttpHandler({
     ...toolOptions({ hints: HINTS }),
     schema,
-    name: 'mcp-router-admin',
+    name: `${ROUTER_NAME}-admin`,
     version: SERVER_VERSION,
     contextFromRequest: contextFromRequest(contextFor),
     include: [...ADMIN_TOOLS],

@@ -1,21 +1,15 @@
 import { forbidden, unauthenticated } from '@cubicecho/server-kit/graphql';
 import { accept, CacheMode, chain, deny, type PermissionsMap, type Rule, rule } from '@vantreeseba/graphql-casl';
-import { CALLER_AGENT, CALLER_OPERATOR, type Context } from '../core/context.ts';
+import { CALLER_AGENT, CALLER_OPERATOR, type Context, PEOPLE_ONLY } from '../core/context.ts';
 import { Role } from '../db/tables/users.ts';
 import { readsNoSecrets } from './secrets.ts';
 
-// Who may call what on /graphql and /admin/mcp. The caller comes from the credential (core/context.ts): the operator
-// on a session, an agent on an API key, nobody without either.
+// Who may call what on /graphql and /admin/mcp, by the caller the credential makes (core/context.ts).
 //
-// Managing servers, workspaces and registries is running commands on the host, so it takes `canManage`: an admin's
-// session, or a key an admin gave the scope. Workspaces count, because a member's overrides replace a server's arguments.
-// Everyone else uses what is there: they read it, without its credentials (secrets.ts), and call the servers' tools. Only
-// an admin edits the settings, the people and how people sign in, and only a person manages keys (so a leaked key can't
-// mint its successor). Mutations are a whitelist: a generated write a new table adds arrives shut, and so does every bulk
-// form (`deleteServers` with no `where` empties the table).
-
-/** What an API key reaching for something only a person may do is told. */
-const PEOPLE_ONLY = 'Only a person signed in to the router can do this. An API key cannot.';
+// Managing servers, workspaces (whose overrides replace a server's arguments) and registries runs commands on the
+// host, so it takes `canManage`: an admin's session, or a key an admin gave that scope. Everyone else reads without
+// credentials (secrets.ts) and calls tools; only an admin edits the settings, the people and sign-in, and only a person
+// manages keys. Mutations are a whitelist, so a new table's generated writes and every bulk form arrive shut.
 
 /** What someone who is no admin is told. */
 const ADMIN_ONLY = 'Only an admin can do this.';

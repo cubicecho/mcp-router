@@ -1,5 +1,6 @@
+import { moment } from '@cubicecho/server-kit/columns';
 import { sql } from 'drizzle-orm';
-import { check, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
+import { check, pgTable, text } from 'drizzle-orm/pg-core';
 
 /**
  * The one OIDC pairing of a router before 4.0. Boot moves it to `sso_providers` (sso/migrate.ts) and a later release drops
@@ -19,7 +20,7 @@ export const oidcSettings = pgTable(
     // RFC 7592: what deletes the registration at the provider when this router disconnects.
     registrationAccessToken: text('registration_access_token'),
     registrationClientUri: text('registration_client_uri'),
-    updatedAt: timestamp('updated_at', { withTimezone: true })
+    updatedAt: moment('updated_at')
       .notNull()
       .defaultNow()
       .$onUpdate(() => new Date()),

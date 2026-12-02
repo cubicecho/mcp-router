@@ -12,8 +12,10 @@ import {
   MINIMAL_CHILD_ENV,
   sameConnection,
 } from '@cubicecho/agent-mcp-pool';
+import { errorMessage } from '@cubicecho/server-kit/graphql';
 import {
   type ActivityEntry,
+  ROUTER_NAME,
   type ServerConfig,
   ServerRuntimeState,
   type ServerStatus,
@@ -27,7 +29,7 @@ import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import type { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import type { Notification } from '@modelcontextprotocol/sdk/types.js';
 import { GATEWAY_DEFAULTS } from '../core/defaults.ts';
-import { errorForStatus, errorMessage, upstreamFailed } from '../core/errors.ts';
+import { errorForStatus, httpUpstreamFailed } from '../core/errors.ts';
 import { SERVER_VERSION } from '../core/version.ts';
 import { outboundFetch } from '../http/tuning.ts';
 import type { RemoteAuth } from '../oauth/service.ts';
@@ -265,7 +267,7 @@ export class GatewayManager {
     this.getSettings = getSettings;
     this.remoteAuth = remoteAuth;
     this.pool = new McpPool({
-      clientName: 'mcp-router',
+      clientName: ROUTER_NAME,
       // With `clientName`, all a dialled server learns about its caller.
       clientVersion: SERVER_VERSION,
       // Spawn on the first request that needs a server rather than at boot: the
@@ -558,7 +560,7 @@ export class GatewayManager {
     }
     const name = this.meta.get(key)?.config.name ?? key;
     if ((cause.code === 'backoff' || cause.code === 'connect-failed') && this.remoteAuth?.requiresSignIn(name)) {
-      throw upstreamFailed(
+      throw httpUpstreamFailed(
         `Server "${name}" needs you to sign in`,
         'Open the server in MCP Router and choose Sign in.',
         { cause },
