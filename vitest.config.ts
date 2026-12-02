@@ -17,6 +17,8 @@ export default defineConfig({
         test: {
           name: 'server',
           environment: 'node',
+          // Threads start faster and hold less memory than the default forks.
+          pool: 'threads',
           sequence: { groupOrder: 0 },
           include: ['server/src/**/*.test.ts', 'shared/src/**/*.test.ts'],
         },

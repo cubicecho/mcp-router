@@ -9,11 +9,11 @@ import type { Database } from '../../db/client.ts';
 import { settings } from '../../db/tables/settings.ts';
 import { users } from '../../db/tables/users.ts';
 import { GatewayManager } from '../../gateway/manager.ts';
-import { createApp } from '../../http/app.ts';
-import type { AuthHost } from '../auth-host.ts';
+import { type BuiltApp, createApp } from '../../http/app.ts';
+import type { Auth } from '../better-auth.ts';
 import { ImportedFrom, listKeys } from '../keys.ts';
 import { carryOverRouterTokens } from '../router-token.ts';
-import { createTestAuthHost } from './test-auth.ts';
+import { createTestAuth } from './test-auth.ts';
 
 // Upgrading from the single router token: MCP clients configured with it keep working, as an API key.
 
@@ -25,8 +25,8 @@ describe('carrying the old router token over', () => {
   let dataDir: string;
   let store: ConfigStore;
   let manager: GatewayManager;
-  let authHost: AuthHost;
-  let app: ReturnType<typeof createApp>;
+  let auth: Auth;
+  let app: BuiltApp['app'];
 
   beforeAll(async () => {
     database = await createTestDb();
@@ -43,8 +43,14 @@ describe('carrying the old router token over', () => {
     // What an upgraded router finds: the token it generated before, still in its settings row.
     await store.updateSettings({ authToken: OLD_TOKEN });
     manager = new GatewayManager(() => store.getSettings());
-    authHost = createTestAuthHost(database.db);
-    app = createApp({ db: database.db, authHost, store, manager, appDistDir: path.join(dataDir, 'no-such-dist') });
+    auth = createTestAuth(database.db);
+    ({ app } = createApp({
+      db: database.db,
+      auth,
+      store,
+      manager,
+      appDistDir: path.join(dataDir, 'no-such-dist'),
+    }));
   });
 
   afterEach(async () => {

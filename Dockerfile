@@ -27,8 +27,9 @@ FROM node:26-slim AS runtime
 WORKDIR /app
 
 # uv and uvx, for servers from PyPI: the router spawns them as `uvx <package>`.
-# uv fetches its own Python on demand, so no system Python is needed.
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
+# uv fetches its own Python on demand, so no system Python is needed. Pinned so a
+# rebuild of the same commit gets the same uv; bump it by hand.
+COPY --from=ghcr.io/astral-sh/uv:0.13.10 /uv /uvx /usr/local/bin/
 
 COPY package.json package-lock.json ./
 COPY shared/package.json ./shared/

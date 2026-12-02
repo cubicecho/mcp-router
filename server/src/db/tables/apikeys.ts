@@ -1,5 +1,5 @@
-import { id } from '@cubicecho/server-kit/columns';
-import { boolean, index, integer, pgTable, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
+import { id, moment, timestamps } from '@cubicecho/server-kit/columns';
+import { boolean, index, integer, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
 
 /**
  * An API key a machine caller (an agent, an MCP client, a script) sends as `x-api-key` or `Authorization: Bearer`.
@@ -27,7 +27,7 @@ export const apikeys = pgTable(
     referenceId: text('reference_id').notNull(),
     refillInterval: integer('refill_interval'),
     refillAmount: integer('refill_amount'),
-    lastRefillAt: timestamp('last_refill_at', { withTimezone: true }),
+    lastRefillAt: moment('last_refill_at'),
     enabled: boolean('enabled').notNull().default(true),
     /** Off for every key the router makes: an MCP client makes many requests a minute. */
     rateLimitEnabled: boolean('rate_limit_enabled').notNull().default(false),
@@ -36,14 +36,10 @@ export const apikeys = pgTable(
     requestCount: integer('request_count').notNull().default(0),
     remaining: integer('remaining'),
     /** When the key last authenticated a request. */
-    lastRequest: timestamp('last_request', { withTimezone: true }),
+    lastRequest: moment('last_request'),
     /** Null for a key that never expires. */
-    expiresAt: timestamp('expires_at', { withTimezone: true }),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp('updated_at', { withTimezone: true })
-      .notNull()
-      .defaultNow()
-      .$onUpdate(() => new Date()),
+    expiresAt: moment('expires_at'),
+    ...timestamps(),
     permissions: text('permissions'),
     /** JSON, written by the plugin: `{ kind: 'agent' }`, and `imported` for a key carried over from the old token. */
     metadata: text('metadata'),

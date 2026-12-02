@@ -1,8 +1,8 @@
 // Every fixed value someone might tune, as plain data. Nothing here computes, reads the environment or imports.
 // What an operator can change at run time lives in the settings row (`SETTINGS_DEFAULTS` in the shared package).
 
-/** Settings for the HTTP doors. */
-export interface HttpSettings {
+/** Settings for the HTTP doors and the connections through them. */
+export interface ConnectionSettings {
   /**
    * Idle time before an inbound keep-alive connection is closed, in ms. Above the 60 s nginx and ALB hold theirs.
    * `HTTP_KEEP_ALIVE_TIMEOUT_MS` overrides it.
@@ -13,39 +13,50 @@ export interface HttpSettings {
    * allow. `HTTP_OUTBOUND_KEEP_ALIVE_TIMEOUT_MS` overrides it.
    */
   outboundKeepAliveTimeoutMs: number;
-  /** Largest JSON body /graphql, /admin/mcp and /mcp accept, as `express.json` reads it. */
+  /**
+   * Largest JSON body /graphql, /admin/mcp and /mcp accept, as `express.json` reads it. Overrides server-kit's
+   * `HTTP_DEFAULTS.bodyLimit` (1 MB): a proxied tool call can carry a whole file.
+   */
   bodyLimit: string;
 }
 
-/** The fixed HTTP settings this build ships with. */
-export const HTTP_DEFAULTS: Readonly<HttpSettings> = Object.freeze({
+/** The fixed connection settings this build ships with. */
+export const CONNECTION_DEFAULTS: Readonly<ConnectionSettings> = Object.freeze({
   keepAliveTimeoutMs: 75_000,
   outboundKeepAliveTimeoutMs: 30_000,
   bodyLimit: '4mb',
 });
 
-/** Sign-in and credential settings. */
-export interface AuthSettings {
+/** Who may get in, and for how long a new router may be set up. */
+export interface SecretSettings {
   /** Shortest signing secret production accepts, in characters. `openssl rand -hex 32` gives twice this. */
   minSecretLength: number;
   /** Whether anyone who can reach a new instance may set it up for a while after it starts. `OPEN_SETUP` overrides it. */
   openSetup: boolean;
-  /** What the login page's OIDC button calls the provider. `OIDC_NAME` overrides it. */
-  oidcName: string;
-  /** How a confidential OIDC client sends its secret. `OIDC_CLIENT_AUTH` overrides it. */
-  oidcClientAuth: 'client_secret_basic' | 'client_secret_post';
-  /** How long pairing waits on the provider before calling it unreachable, in ms. */
-  oidcPairingTimeoutMs: number;
 }
 
-/** The fixed sign-in settings this build ships with. */
-export const AUTH_DEFAULTS: Readonly<AuthSettings> = Object.freeze({
+/** The fixed secret and setup settings this build ships with. */
+export const SECRET_DEFAULTS: Readonly<SecretSettings> = Object.freeze({
   minSecretLength: 32,
   openSetup: false,
-  oidcName: 'SSO',
+});
+
+/** The environment's OIDC provider, and pairing one from a setup URL. */
+export interface OidcSettings {
+  /** What the login page's OIDC button calls the provider. `OIDC_NAME` overrides it. */
+  providerName: string;
+  /** How a confidential OIDC client sends its secret. `OIDC_CLIENT_AUTH` overrides it. */
+  clientAuth: 'client_secret_basic' | 'client_secret_post';
+  /** How long pairing waits on the provider before calling it unreachable, in ms. */
+  pairingTimeoutMs: number;
+}
+
+/** The fixed OIDC settings this build ships with. */
+export const OIDC_DEFAULTS: Readonly<OidcSettings> = Object.freeze({
+  providerName: 'SSO',
   // The default the OIDC spec names.
-  oidcClientAuth: 'client_secret_basic',
-  oidcPairingTimeoutMs: 10_000,
+  clientAuth: 'client_secret_basic',
+  pairingTimeoutMs: 10_000,
 });
 
 /**
@@ -66,10 +77,15 @@ export const KEY_DEFAULTS: Readonly<KeySettings> = Object.freeze({
 export interface PoolSettings {
   /** How long running queries get at shutdown before they are cancelled. */
   closeTimeoutSeconds: number;
+  /** Idle time before TCP keepalive probes start on the lock's connection, in ms, so a dead one is noticed. */
+  lockKeepAliveDelayMs: number;
 }
 
 /** The fixed database pool settings this build ships with. */
-export const POOL_DEFAULTS: Readonly<PoolSettings> = Object.freeze({ closeTimeoutSeconds: 2 });
+export const POOL_DEFAULTS: Readonly<PoolSettings> = Object.freeze({
+  closeTimeoutSeconds: 2,
+  lockKeepAliveDelayMs: 10_000,
+});
 
 /** Settings for the downstream connections and the MCP sessions in front of them. */
 export interface GatewaySettings {
