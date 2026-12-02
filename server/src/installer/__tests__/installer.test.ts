@@ -1,10 +1,10 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import type { Registry, RegistryServerEntry } from '@mcp-router/shared';
+import { HttpStatus, type Registry, type RegistryServerEntry } from '@mcp-router/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpError } from '../../core/errors.ts';
-import type { RegistryClient } from '../../registry/client.ts';
+import { RegistryClient } from '../../registry/client.ts';
 import type { ExecFileFn, InstallerDeps } from '../installer.ts';
 import {
   buildPypiTransport,
@@ -167,7 +167,7 @@ describe('buildServerConfig', () => {
     execCalls = [];
     deps = {
       dataDir,
-      registryClient: { getServer: vi.fn() } as unknown as RegistryClient,
+      registryClient: new RegistryClient(),
       getRegistry: (name) => (name === 'official' ? officialRegistry : undefined),
     };
   });
@@ -234,7 +234,7 @@ describe('buildServerConfig', () => {
         ],
       },
     };
-    deps.registryClient = { getServer: vi.fn().mockResolvedValue(entry) } as unknown as RegistryClient;
+    vi.spyOn(deps.registryClient, 'getServer').mockResolvedValue(entry);
     deps.execFileImpl = fakeExec('widget-mcp', { bin: { 'widget-mcp': 'bin/run.js' } });
 
     const config = await buildServerConfig(
@@ -282,7 +282,7 @@ describe('buildServerConfig', () => {
         ],
       },
     };
-    deps.registryClient = { getServer: vi.fn().mockResolvedValue(entry) } as unknown as RegistryClient;
+    vi.spyOn(deps.registryClient, 'getServer').mockResolvedValue(entry);
 
     const config = await buildServerConfig(
       {
@@ -308,7 +308,7 @@ describe('buildServerConfig', () => {
         ],
       },
     };
-    deps.registryClient = { getServer: vi.fn().mockResolvedValue(entry) } as unknown as RegistryClient;
+    vi.spyOn(deps.registryClient, 'getServer').mockResolvedValue(entry);
     const config = await buildServerConfig(
       {
         source: { type: 'registry', registry: 'official', serverName: 'io.github.owner/hosted' },
@@ -353,7 +353,10 @@ describe('buildServerConfig', () => {
     };
     await expect(
       buildServerConfig({ source: { type: 'npm', package: 'missing-pkg' }, env: {}, enabled: true }, deps),
-    ).rejects.toMatchObject({ status: 500, detail: expect.stringContaining('404 Not Found') });
+    ).rejects.toMatchObject({
+      status: HttpStatus.InternalServerError,
+      detail: expect.stringContaining('404 Not Found'),
+    });
   });
 
   it('reports an npm install that was killed for running too long as a 504', async () => {
@@ -362,7 +365,10 @@ describe('buildServerConfig', () => {
     };
     await expect(
       buildServerConfig({ source: { type: 'npm', package: 'slow-pkg' }, env: {}, enabled: true }, deps),
-    ).rejects.toMatchObject({ status: 504, message: expect.stringContaining('did not finish within') });
+    ).rejects.toMatchObject({
+      status: HttpStatus.GatewayTimeout,
+      message: expect.stringContaining('did not finish within'),
+    });
   });
 
   it('gives npm install a time limit', async () => {

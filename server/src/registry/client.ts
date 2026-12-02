@@ -1,3 +1,4 @@
+import { errorMessage } from '@cubicecho/server-kit/graphql';
 import {
   HttpStatus,
   type Registry,
@@ -8,7 +9,7 @@ import {
   registryServerEntrySchema,
 } from '@mcp-router/shared';
 import { REGISTRY_DEFAULTS } from '../core/defaults.ts';
-import { errorMessage, notFound, upstreamFailed, upstreamTimeout } from '../core/errors.ts';
+import { httpNotFound, httpUpstreamFailed, httpUpstreamTimeout } from '../core/errors.ts';
 import { isRecord } from '../core/is-record.ts';
 
 /** Client for MCP-registry-API-compatible services (GET /v0/servers and GET /v0/servers/{name}/versions/latest). */
@@ -32,7 +33,8 @@ export class RegistryClient {
    *
    * @param registry - The registry to ask.
    * @param [params] - Search text, cursor and page size; an empty or zero one is not sent.
-   * @returns The page, with a null `servers` read as empty. Throws as `fetchJson` does, or a 502 on a wrong shape.
+   * @returns The page, with a null `servers` read as empty.
+   * @throws As `fetchJson` does, or a 502 on a wrong shape.
    */
   async listServers(registry: Registry, params: RegistrySearchParams = {}): Promise<RegistryListResponse> {
     const url = new URL('v0/servers', baseUrl(registry));
@@ -48,7 +50,8 @@ export class RegistryClient {
     }
     const body = await this.fetchJson(url, registry);
     // The registry's ServerListResponse allows servers: null for empty result sets.
-    if (isRecord(body) && body.servers === null) {
+    const hasNullServers = isRecord(body) && body.servers === null;
+    if (hasNullServers) {
       body.servers = [];
     }
     return this.parse(registryListResponseSchema.parse.bind(registryListResponseSchema), body, registry);
@@ -59,7 +62,8 @@ export class RegistryClient {
    *
    * @param registry - The registry to ask.
    * @param serverName - The entry's full name, slashes included; it is URL-encoded here.
-   * @returns The entry. Throws a 404 when the registry has none by that name, or a 502 on a wrong shape.
+   * @returns The entry.
+   * @throws A 404 when the registry has none by that name, or a 502 on a wrong shape.
    */
   async getServer(registry: Registry, serverName: string): Promise<RegistryServerEntry> {
     const url = new URL(`v0/servers/${encodeURIComponent(serverName)}/versions/latest`, baseUrl(registry));
@@ -73,7 +77,8 @@ export class RegistryClient {
    * @param url - The URL to fetch.
    * @param registry - Named in the errors.
    * @param [notFoundMessage] - Turns a 404 answer into a 404 with this message; without it a 404 is a 502.
-   * @returns The parsed body. Throws a 504 on a timeout, and a 502 when unreachable, not 2xx or not JSON.
+   * @returns The parsed body.
+   * @throws A 504 on a timeout, and a 502 when unreachable, not 2xx or not JSON.
    */
   private async fetchJson(url: URL, registry: Registry, notFoundMessage?: string): Promise<unknown> {
     let response: Response;
@@ -85,20 +90,21 @@ export class RegistryClient {
     } catch (cause) {
       const timedOut = cause instanceof Error && cause.name === 'TimeoutError';
       if (timedOut) {
-        throw upstreamTimeout(`Registry "${registry.name}" did not answer within ${this.timeoutMs} ms`, undefined, {
+        throw httpUpstreamTimeout(`Registry "${registry.name}" did not answer within ${this.timeoutMs} ms`, undefined, {
           cause,
         });
       }
-      throw upstreamFailed(`Registry "${registry.name}" is unreachable`, errorMessage(cause), {
+      throw httpUpstreamFailed(`Registry "${registry.name}" is unreachable`, errorMessage(cause), {
         cause,
       });
     }
-    if (response.status === HttpStatus.NotFound && notFoundMessage) {
-      throw notFound(notFoundMessage);
+    const isNamedNotFound = response.status === HttpStatus.NotFound && notFoundMessage;
+    if (isNamedNotFound) {
+      throw httpNotFound(notFoundMessage);
     }
     const requestFailed = response.ok === false;
     if (requestFailed) {
-      throw upstreamFailed(
+      throw httpUpstreamFailed(
         `Registry "${registry.name}" responded with HTTP ${response.status}`,
         (await response.text().catch(() => '')).slice(0, REGISTRY_DEFAULTS.errorBodyMaxChars),
       );
@@ -106,7 +112,7 @@ export class RegistryClient {
     try {
       return await response.json();
     } catch (cause) {
-      throw upstreamFailed(`Registry "${registry.name}" returned invalid JSON`, errorMessage(cause), { cause });
+      throw httpUpstreamFailed(`Registry "${registry.name}" returned invalid JSON`, errorMessage(cause), { cause });
     }
   }
 
@@ -117,15 +123,20 @@ export class RegistryClient {
    * @param parse - Validates the body; throws to reject it.
    * @param body - The parsed JSON.
    * @param registry - Named in the error.
-   * @returns The validated body. Throws a 502 when it does not have the expected shape.
+   * @returns The validated body.
+   * @throws A 502 when it does not have the expected shape.
    */
   private parse<T>(parse: (value: unknown) => T, body: unknown, registry: Registry): T {
     try {
       return parse(body);
     } catch (cause) {
-      throw upstreamFailed(`Registry "${registry.name}" returned an unexpected response shape`, errorMessage(cause), {
-        cause,
-      });
+      throw httpUpstreamFailed(
+        `Registry "${registry.name}" returned an unexpected response shape`,
+        errorMessage(cause),
+        {
+          cause,
+        },
+      );
     }
   }
 }

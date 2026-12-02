@@ -5,6 +5,7 @@ import {
   type ServerFinder,
   type ServerFinderDeps,
 } from '@cubicecho/mcp-discovery/mdns';
+import { errorMessage } from '@cubicecho/server-kit/graphql';
 import {
   type DiscoveredServer,
   DiscoveredServerState,
@@ -39,7 +40,8 @@ export interface LanServers extends Pick<ServerFinder, 'sync' | 'close'> {
  * @returns It without one, or as given when it does not parse.
  */
 function withoutQuery(url: string): string {
-  if (URL.canParse(url) === false) {
+  const isUnparsable = URL.canParse(url) === false;
+  if (isUnparsable) {
     return url;
   }
   const { origin, pathname } = new URL(url);
@@ -118,7 +120,7 @@ export function createLanServers({ servers, dismissed, onMoved, ...deps }: LanSe
     }
     deps.log(`${config.name} moved to ${url}`);
     onMoved(config, url).catch((error: unknown) => {
-      deps.log(`could not point ${config.name} at ${url}: ${String(error)}`);
+      deps.log(`could not point ${config.name} at ${url}: ${errorMessage(error)}`);
     });
   };
 

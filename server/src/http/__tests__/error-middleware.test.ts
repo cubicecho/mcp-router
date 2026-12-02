@@ -1,8 +1,8 @@
-import { ErrorCode } from '@mcp-router/shared';
+import { ErrorCode, HttpStatus } from '@mcp-router/shared';
 import express from 'express';
 import request from 'supertest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { conflict } from '../../core/errors.ts';
+import { httpConflict } from '../../core/errors.ts';
 import { errorMiddleware } from '../error-middleware.ts';
 
 function appThrowing(err: unknown) {
@@ -26,17 +26,17 @@ describe('errorMiddleware', () => {
 
     const res = await request(appThrowing(cause)).post('/').send({});
 
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(HttpStatus.InternalServerError);
     expect(res.body).toEqual({ error: 'Internal server error', code: ErrorCode.Internal });
     expect(logged).toHaveBeenCalledWith('[http] unhandled error:', cause);
   });
 
   it('sends the status, message, code and detail of an HttpError', async () => {
-    const res = await request(appThrowing(conflict('Server "a" already exists', 'pick another name')))
+    const res = await request(appThrowing(httpConflict('Server "a" already exists', 'pick another name')))
       .post('/')
       .send({});
 
-    expect(res.status).toBe(409);
+    expect(res.status).toBe(HttpStatus.Conflict);
     expect(res.body).toEqual({
       error: 'Server "a" already exists',
       code: ErrorCode.Conflict,
@@ -50,7 +50,7 @@ describe('errorMiddleware', () => {
       .set('content-type', 'application/json')
       .send('{"a":');
 
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(HttpStatus.BadRequest);
     expect(res.body.error).toMatch(/JSON/);
     expect(res.body.code).toBe(ErrorCode.BadUserInput);
   });
@@ -60,6 +60,6 @@ describe('errorMiddleware', () => {
       .post('/')
       .send({ padding: 'x'.repeat(2_000) });
 
-    expect(res.status).toBe(413);
+    expect(res.status).toBe(HttpStatus.PayloadTooLarge);
   });
 });

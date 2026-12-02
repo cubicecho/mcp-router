@@ -27,8 +27,9 @@ FROM node:26-slim AS runtime
 WORKDIR /app
 
 # uv and uvx, for servers from PyPI: the router spawns them as `uvx <package>`.
-# uv fetches its own Python on demand, so no system Python is needed.
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
+# uv fetches its own Python on demand, so no system Python is needed. Pinned so a
+# rebuild of the same commit gets the same uv; bump it by hand.
+COPY --from=ghcr.io/astral-sh/uv:0.13.10 /uv /uvx /usr/local/bin/
 
 COPY package.json package-lock.json ./
 COPY shared/package.json ./shared/
@@ -63,7 +64,7 @@ VOLUME /data
 EXPOSE 3000
 USER node
 
-# /healthz needs no token and answers 200 once the server is listening.
+# /healthz needs no token. It answers 200 while the server and Postgres both answer, and 503 while Postgres does not.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
