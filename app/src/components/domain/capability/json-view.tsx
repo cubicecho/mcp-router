@@ -131,9 +131,8 @@ function Node({
   }
 
   const isArray = Array.isArray(value);
-  const entries: [string, unknown][] = isArray
-    ? (value as unknown[]).map((v, i) => [String(i), v])
-    : Object.entries(value as Record<string, unknown>);
+  // An array's entries are its indexes, as strings, and its items.
+  const entries: [string, unknown][] = Object.entries(value);
   const openBracket = isArray ? '[' : '{';
   const closeBracket = isArray ? ']' : '}';
 

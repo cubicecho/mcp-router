@@ -113,7 +113,17 @@ const KNOWN_CODES: ReadonlySet<string> = new Set(Object.values(ErrorCode));
  * @returns The code, or undefined when it is not one the UI knows.
  */
 function codeOf(value: unknown): ErrorCode | undefined {
-  return typeof value === 'string' && KNOWN_CODES.has(value) ? (value as ErrorCode) : undefined;
+  return isKnownCode(value) ? value : undefined;
+}
+
+/**
+ * Tells whether a value is an error code the UI knows.
+ *
+ * @param value - Any value from an answer.
+ * @returns true when it is one of {@link ErrorCode}'s values.
+ */
+function isKnownCode(value: unknown): value is ErrorCode {
+  return typeof value === 'string' && KNOWN_CODES.has(value);
 }
 
 /**

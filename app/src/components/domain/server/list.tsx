@@ -55,11 +55,14 @@ function ServerRow({ server, onEdit }: { server: InstalledServer; onEdit: (serve
   // The whole row navigates, except clicks on the row's own controls. The menu and the
   // delete prompt render in a portal, so their clicks bubble here from outside the row.
   const handleRowClick = (event: React.MouseEvent<HTMLTableRowElement>) => {
-    const target = event.target as HTMLElement;
-    if (!event.currentTarget.contains(target) || target.closest('button, a, [role="switch"]')) {
-      return;
+    const { target } = event;
+    const isPlainRowClick =
+      target instanceof Element &&
+      event.currentTarget.contains(target) &&
+      target.closest('button, a, [role="switch"]') === null;
+    if (isPlainRowClick) {
+      navigate({ to: '/servers/$name', params: { name: config.name } });
     }
-    navigate({ to: '/servers/$name', params: { name: config.name } });
   };
 
   return (

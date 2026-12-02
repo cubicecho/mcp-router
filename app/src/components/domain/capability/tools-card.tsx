@@ -9,6 +9,16 @@ import { CapabilityList, CapabilityRow, ResultBlock, RUN_SUBMIT, RunForm, useCap
 type ToolArguments = Record<string, unknown>;
 
 /**
+ * Tells whether parsed JSON is an object, and not an array or null.
+ *
+ * @param value - The parsed value.
+ * @returns true when it can be a tool's arguments.
+ */
+function isToolArguments(value: unknown): value is ToolArguments {
+  return value !== null && typeof value === 'object' && Array.isArray(value) === false;
+}
+
+/**
  * Parses typed text as a tool's arguments object.
  *
  * @param text - JSON text; blank counts as `{}`.
@@ -21,10 +31,10 @@ function parseArguments(text: string): { args: ToolArguments } | { error: string
   } catch (error) {
     return { error: `Not valid JSON: ${error instanceof Error ? error.message : String(error)}` };
   }
-  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    return { error: 'Arguments must be a JSON object' };
+  if (isToolArguments(parsed)) {
+    return { args: parsed };
   }
-  return { args: parsed as ToolArguments };
+  return { error: 'Arguments must be a JSON object' };
 }
 
 /**

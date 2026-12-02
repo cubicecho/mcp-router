@@ -45,8 +45,11 @@ export function importPastedServer(text: string): PastedServer {
   // Trailing commas before a closing brace or bracket are the usual copy-paste artifact; JSON refuses them.
   const cleaned = text.replace(/,(\s*[}\]])/g, '$1');
   const [first, ...rest] = fromMcpServersJson(cleaned, { env: {}, name: BARE_BODY });
-  // The importer throws rather than return no rows, so `first` is always there.
-  const row = stringified(first as McpServerConfig);
+  // The importer throws rather than return no rows, so this only narrows the type.
+  if (!first) {
+    throw new Error('The config holds no server.');
+  }
+  const row = stringified(first);
   const name = row.id === BARE_BODY ? undefined : row.id;
 
   // The router names a server by the Local name field, so the key's fitness as a tool namespace is not this form's
