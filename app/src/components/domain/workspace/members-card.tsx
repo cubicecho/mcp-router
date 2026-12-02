@@ -1,6 +1,6 @@
 import { TRANSPORT_STDIO, type WorkspaceMember } from '@mcp-router/shared';
 import { CardLayout } from '@/components/card-layout';
-import { ServerStateBadge } from '@/components/domain/server/state-badge';
+import { ServerStateBadge } from '@/components/domain/server/server-state-badge';
 import { EmptyState } from '@/components/empty-state';
 import { ListItem } from '@/components/list-item';
 import { Badge } from '@/components/ui/badge';

@@ -18,7 +18,7 @@ import { formatAgo, formatDateTime } from '@/lib/format';
 import { useCapabilityActivity, useClearActivity } from '@/lib/queries';
 import { useToasts } from '@/lib/toast';
 import { useCanManage } from '@/lib/viewer';
-import { DataBlock } from './json-view.tsx';
+import { DataBlock } from './data-block.tsx';
 
 /** How a call's outcome is drawn. */
 interface OutcomeBadge {

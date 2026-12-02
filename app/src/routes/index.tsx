@@ -4,8 +4,8 @@ import { useState } from 'react';
 import { LanServerState } from '@/__generated__/graphql';
 import { FoundServersCard } from '@/components/domain/discovery/found-servers-card';
 import { ConnectCard } from '@/components/domain/endpoint/connect-card';
-import { AddServerDialog } from '@/components/domain/server/add-server-dialog';
-import { ServerList } from '@/components/domain/server/list';
+import { ServerDialog } from '@/components/domain/server/server-dialog';
+import { ServerList } from '@/components/domain/server/server-list';
 import { EmptyState } from '@/components/empty-state';
 import { LoadState } from '@/components/load-state';
 import { PageLayout } from '@/components/page-layout';
@@ -80,7 +80,7 @@ function ServersPage() {
             </>
           )}
 
-          {addOpen && <AddServerDialog open onOpenChange={setAddOpen} />}
+          {addOpen && <ServerDialog open onOpenChange={setAddOpen} />}
         </div>
       }
     />

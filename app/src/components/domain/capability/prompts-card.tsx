@@ -2,7 +2,11 @@ import { InputField, useAppForm } from '@/components/app-form';
 import { EmptyState } from '@/components/empty-state';
 import { type CapabilityScope, type McpPrompt, SCOPE_WORKSPACE } from '@/lib/api';
 import { useCapabilityPrompts, useGetPrompt } from '@/lib/queries';
-import { CapabilityList, CapabilityRow, ResultBlock, RUN_SUBMIT, RunForm, useCapabilityRun } from './list.tsx';
+import { CapabilityList } from './capability-list.tsx';
+import { CapabilityRow } from './capability-row.tsx';
+import { ResultBlock } from './result-block.tsx';
+import { RUN_SUBMIT, RunForm } from './run-form.tsx';
+import { useCapabilityRun } from './use-capability-run.ts';
 
 /**
  * Collapsible row for one prompt, with a field per declared argument and a Get button.

@@ -2,9 +2,9 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { RotateCwIcon } from 'lucide-react';
 import { useState } from 'react';
 import { ServerRuntimeState } from '@/__generated__/graphql';
-import { AddServerDialog } from '@/components/domain/server/add-server-dialog';
 import { OAuthSignInButton } from '@/components/domain/server/oauth-sign-in-button';
-import { ServerStateBadge } from '@/components/domain/server/state-badge';
+import { ServerDialog } from '@/components/domain/server/server-dialog';
+import { ServerStateBadge } from '@/components/domain/server/server-state-badge';
 import { EmptyState } from '@/components/empty-state';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -225,7 +225,7 @@ export function ServerList({ servers }: { servers: InstalledServer[] }) {
       )}
 
       {editing && (
-        <AddServerDialog
+        <ServerDialog
           key={editing.config.name}
           open
           server={editing}

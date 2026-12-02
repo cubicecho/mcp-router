@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, within } from 'storybook/test';
 import { activityEntry, toolCallResult } from '@/storybook/fixtures';
-import { DataBlock } from './json-view.tsx';
+import { DataBlock } from './data-block.tsx';
 
 const meta = {
   component: DataBlock,

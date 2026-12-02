@@ -1,7 +1,7 @@
 import { DEFAULT_REGISTRY } from '@mcp-router/shared';
 import { useState } from 'react';
 import { Combobox } from '@/components/combobox';
-import { RegistryServerCard } from '@/components/domain/browse/server-card';
+import { RegistryServerCard } from '@/components/domain/browse/registry-server-card';
 import { EmptyState } from '@/components/empty-state';
 import { GridLayout } from '@/components/grid-layout';
 import { LoadError, LoadState } from '@/components/load-state';

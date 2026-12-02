@@ -5,11 +5,11 @@ import { useState } from 'react';
 import { ServerRuntimeState } from '@/__generated__/graphql';
 import { CardLayout } from '@/components/card-layout';
 import { ConfirmButton } from '@/components/confirm-button';
-import { CapabilityTabs } from '@/components/domain/capability/tabs';
-import { AddServerDialog } from '@/components/domain/server/add-server-dialog';
+import { CapabilityTabs } from '@/components/domain/capability/capability-tabs';
 import { EnvEditor } from '@/components/domain/server/env-editor';
 import { OAuthSignInButton } from '@/components/domain/server/oauth-sign-in-button';
-import { ServerStateBadge } from '@/components/domain/server/state-badge';
+import { ServerDialog } from '@/components/domain/server/server-dialog';
+import { ServerStateBadge } from '@/components/domain/server/server-state-badge';
 import { LoadState } from '@/components/load-state';
 import { PageLayout } from '@/components/page-layout';
 import { PropertyList, PropertyRow } from '@/components/property-list';
@@ -288,7 +288,7 @@ function ServerDetailPage() {
 
               <CapabilityTabs scope={scope} />
 
-              {editOpen && <AddServerDialog key={name} open server={server} onOpenChange={setEditOpen} />}
+              {editOpen && <ServerDialog key={name} open server={server} onOpenChange={setEditOpen} />}
             </>
           )}
         </div>

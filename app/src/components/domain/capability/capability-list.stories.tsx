@@ -2,7 +2,8 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, userEvent, within } from 'storybook/test';
 import { EmptyState } from '@/components/empty-state';
 import { toolsResponse } from '@/storybook/fixtures';
-import { CapabilityList, CapabilityRow } from './list.tsx';
+import { CapabilityList } from './capability-list.tsx';
+import { CapabilityRow } from './capability-row.tsx';
 
 const rows = toolsResponse().map((tool) => (
   <CapabilityRow

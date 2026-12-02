@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import { needsSignInServer, remoteServer, serverRow, serverRuntime, stdioServer } from '@/storybook/fixtures';
 import { apiError, apiRequest, pending } from '@/storybook/mock-api';
-import { AddServerDialog } from './add-server-dialog.tsx';
+import { ServerDialog } from './server-dialog.tsx';
 
 const ADD_ROUTE = 'InstallServer';
 const UPDATE_ROUTE = 'UpdateServer';
@@ -16,10 +16,10 @@ const PASTED_CONFIG = JSON.stringify({
 });
 
 const meta = {
-  component: AddServerDialog,
+  component: ServerDialog,
   args: { open: true, onOpenChange: fn() },
   parameters: { api: { [ADD_ROUTE]: { installServer: serverRow(stdioServer({ name: 'echo' })) } } },
-} satisfies Meta<typeof AddServerDialog>;
+} satisfies Meta<typeof ServerDialog>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 

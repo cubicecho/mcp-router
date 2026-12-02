@@ -201,7 +201,7 @@ function SignInStep({ name, onOpenChange }: { name: string; onOpenChange: (open:
  * from the first server in it, switching to the tab its transport belongs on. A new HTTP server is asked whether it wants a login; when it does, the
  * dialog stays open on a sign-in step.
  */
-export function AddServerDialog({
+export function ServerDialog({
   open,
   onOpenChange,
   server,
