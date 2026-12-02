@@ -81,9 +81,12 @@ export const oauthStartRequestSchema = z.object({
   origin: z.url(),
 });
 
+/** What a remote server's sign-in window goes by: its window name, and the type of the message it posts back. */
+export const OAUTH_SIGN_IN = 'mcp-router-oauth' as const;
+
 /** The message the sign-in window posts to the window that opened it, then closes. */
 export const oauthResultMessageSchema = z.object({
-  type: z.literal('mcp-router-oauth'),
+  type: z.literal(OAUTH_SIGN_IN),
   server: z.string(),
   ok: z.boolean(),
   error: z.string().optional(),

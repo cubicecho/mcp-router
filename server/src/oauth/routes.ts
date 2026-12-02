@@ -1,4 +1,4 @@
-import { HttpStatus, type OAuthResultMessage, ROUTER_TITLE } from '@mcp-router/shared';
+import { HttpStatus, OAUTH_SIGN_IN, type OAuthResultMessage, ROUTER_TITLE } from '@mcp-router/shared';
 import { type Request, type Response, Router } from 'express';
 import { publicUrl } from '../config/env.ts';
 import { errorDetailMessage, HttpError } from '../core/errors.ts';
@@ -102,23 +102,19 @@ export function createOAuthRoutes({ oauth }: { oauth: OAuthService }): Router {
         : 'The login sent no authorization code back.';
       res
         .status(HttpStatus.BadRequest)
-        .send(
-          resultPage({ type: 'mcp-router-oauth', server: flow?.serverName ?? '', ok: false, error }, flow?.uiOrigin),
-        );
+        .send(resultPage({ type: OAUTH_SIGN_IN, server: flow?.serverName ?? '', ok: false, error }, flow?.uiOrigin));
       return;
     }
 
     try {
       const { serverName, uiOrigin } = await oauth.finish(state, code);
-      res.send(resultPage({ type: 'mcp-router-oauth', server: serverName, ok: true }, uiOrigin));
+      res.send(resultPage({ type: OAUTH_SIGN_IN, server: serverName, ok: true }, uiOrigin));
     } catch (cause) {
       const status = cause instanceof HttpError ? cause.status : HttpStatus.InternalServerError;
       console.warn(`[oauth] callback failed: ${errorDetailMessage(cause)}`);
       res
         .status(status)
-        .send(
-          resultPage({ type: 'mcp-router-oauth', server: '', ok: false, error: errorDetailMessage(cause) }, undefined),
-        );
+        .send(resultPage({ type: OAUTH_SIGN_IN, server: '', ok: false, error: errorDetailMessage(cause) }, undefined));
     }
   });
 

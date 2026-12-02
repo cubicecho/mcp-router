@@ -7,6 +7,21 @@ import { z } from 'zod';
  * fields the router consumes.
  */
 
+/** How a registry package's command-line argument is passed. Parsed leniently: an unknown kind still parses. */
+export const RegistryArgumentType = { Positional: 'positional', Named: 'named' } as const;
+/** One of the {@link RegistryArgumentType} values. */
+export type RegistryArgumentType = (typeof RegistryArgumentType)[keyof typeof RegistryArgumentType];
+
+/** The transports a registry entry may name. Parsed leniently: an unknown one still parses. */
+export const RegistryTransportType = { Stdio: 'stdio', StreamableHttp: 'streamable-http', Sse: 'sse' } as const;
+/** One of the {@link RegistryTransportType} values. */
+export type RegistryTransportType = (typeof RegistryTransportType)[keyof typeof RegistryTransportType];
+
+/** The package indexes a registry package may come from. The router installs npm and PyPI ones. */
+export const RegistryPackageType = { Npm: 'npm', Pypi: 'pypi', Oci: 'oci', Nuget: 'nuget', Mcpb: 'mcpb' } as const;
+/** One of the {@link RegistryPackageType} values. */
+export type RegistryPackageType = (typeof RegistryPackageType)[keyof typeof RegistryPackageType];
+
 /** What a registry says about an env var or a header, for a form to show. The router keeps the same for each env var. */
 export const keyValueHintShape = {
   description: z.string().optional(),
@@ -33,7 +48,8 @@ export const registryArgumentSchema = registryKeyValueInputSchema
     // Positional arguments carry no `name` (they use `value`/`valueHint`);
     // only named arguments do — so relax the inherited required `name`.
     name: z.string().optional(),
-    type: z.string().optional(), // 'positional' | 'named'
+    /** A {@link RegistryArgumentType}. */
+    type: z.string().optional(),
     valueHint: z.string().optional(),
     isRepeated: z.boolean().optional(),
   })
@@ -42,7 +58,8 @@ export const registryArgumentSchema = registryKeyValueInputSchema
 /** The transport a registry package says it speaks. */
 export const registryTransportSchema = z
   .object({
-    type: z.string(), // 'stdio' | 'streamable-http' | 'sse'
+    /** A {@link RegistryTransportType}. */
+    type: z.string(),
     url: z.string().optional(),
     headers: z.array(registryKeyValueInputSchema).optional(),
   })
@@ -51,7 +68,8 @@ export const registryTransportSchema = z
 /** One installable package of a registry entry. */
 export const registryPackageSchema = z
   .object({
-    registryType: z.string(), // 'npm' | 'pypi' | 'oci' | 'nuget' | 'mcpb'
+    /** A {@link RegistryPackageType}. */
+    registryType: z.string(),
     registryBaseUrl: z.string().optional(),
     identifier: z.string(),
     version: z.string().optional(),
@@ -66,7 +84,8 @@ export const registryPackageSchema = z
 /** One hosted endpoint of a registry entry, proxied to rather than installed. */
 export const registryRemoteSchema = z
   .object({
-    type: z.string(), // 'streamable-http' | 'sse'
+    /** A {@link RegistryTransportType} other than stdio. */
+    type: z.string(),
     url: z.string(),
     headers: z.array(registryKeyValueInputSchema).optional(),
   })
