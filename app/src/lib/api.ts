@@ -96,7 +96,8 @@ const CALLER_ERROR_CODES: ReadonlySet<string> = new Set([
  * @returns true for a 4xx answer, or an error coded as the caller's mistake.
  */
 export function isCallerError(error: unknown): boolean {
-  if (error instanceof ApiRequestError === false) {
+  const isFromTheApi = error instanceof ApiRequestError;
+  if (isFromTheApi === false) {
     return false;
   }
   const isClientStatus = error.status >= HttpStatus.BadRequest && error.status < HttpStatus.InternalServerError;
@@ -153,7 +154,8 @@ async function send(path: string, init: { method: 'GET' | 'POST'; body?: unknown
   if (response.status === HttpStatus.Unauthorized) {
     forgetSession();
   }
-  if (response.ok === false) {
+  const requestFailed = response.ok === false;
+  if (requestFailed) {
     const envelope = apiErrorSchema.safeParse(await response.json().catch(() => undefined));
     const statusMessage = response.statusText || `Request failed (${response.status})`;
     throw new ApiRequestError(response.status, envelope.data?.error || statusMessage, {

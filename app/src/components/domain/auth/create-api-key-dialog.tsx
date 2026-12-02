@@ -56,7 +56,8 @@ export function CreateApiKeyDialog({ open, onOpenChange }: CreateApiKeyDialogPro
   });
 
   const changeOpen = (next: boolean) => {
-    if (next === false) {
+    const isClosing = next === false;
+    if (isClosing) {
       setCreated(null);
       form.reset();
       create.reset();
