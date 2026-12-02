@@ -17,11 +17,9 @@ import { accounts } from '../db/tables/accounts.ts';
 import { oidcSettings } from '../db/tables/oidc-settings.ts';
 import { ssoProviders } from '../db/tables/sso-providers.ts';
 
-// Moves the pairing of a router before 4.0 from `oidc_settings` to `sso_providers`. It runs at boot, before the auth
-// instance is built, which trusts the providers it finds at its first request.
-//
-// The provider registered the old callback, so the client is moved to the new one there first (RFC 7592). Accounts that
-// signed in through the pairing are under the old id, `oidc`, which is the environment's provider's when there is one.
+// Moves a pre-4.0 router's pairing from `oidc_settings` to `sso_providers`, at boot before the auth instance is built.
+// The client is first moved to the new callback at the provider (RFC 7592). Accounts that signed in through it keep
+// the old id, `oidc`, which is the environment's provider's when there is one.
 
 /** The failures trying again will not cure: the pairing has to be made anew. */
 const FINAL_FAILURES: readonly PairingFailure[] = [
