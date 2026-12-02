@@ -233,7 +233,7 @@ export function authQueries(): GraphQLFieldConfigMap<unknown, Context> {
         const { providers } = await ctx.auth.api.listOidcProviders({ headers: ctx.headers });
         const ssoProviders = providers.map(({ providerId, name }) => ({
           name,
-          signInUrl: oidcSignInUrl(ctx.authHost.baseUrl(), providerId),
+          signInUrl: oidcSignInUrl(ctx.auth.options.baseURL, providerId),
         }));
         const isNew = (await isSetUp(ctx.auth)) === false;
         const { needsCode, generatedCode, endsAt } = ctx.auth.setupGate;

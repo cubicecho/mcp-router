@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events';
 import { hostname } from 'node:os';
 import path from 'node:path';
 import { hostSlug } from '@cubicecho/mcp-discovery';
+import { errorMessage } from '@cubicecho/server-kit/graphql';
 import {
   type Registry,
   type ServerConfig,
@@ -12,7 +13,6 @@ import {
   workspaceConfigSchema,
 } from '@mcp-router/shared';
 import { asc, eq } from 'drizzle-orm';
-import { errorMessage } from '../core/errors.ts';
 import type { DB } from '../db/client.ts';
 import { registries } from '../db/tables/registries.ts';
 import { servers } from '../db/tables/servers.ts';

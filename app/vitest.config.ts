@@ -13,6 +13,8 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    // Threads start faster and hold less memory than the default forks.
+    pool: 'threads',
     // Needed for @testing-library/react's automatic cleanup between tests.
     globals: true,
     setupFiles: ['./src/test-setup.ts'],
