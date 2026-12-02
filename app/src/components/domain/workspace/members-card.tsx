@@ -72,7 +72,7 @@ export function MembersCard({ workspace }: MembersCardProps) {
       description="The servers this workspace exposes. Disable one to drop it from the aggregate without removing its overrides. Edit the workspace to change membership or per-workspace parameters."
       emptySlot={<EmptyState compact title="This workspace has no servers yet. Edit it to add some." />}
       contentSlot={memberEntries.map(([name, member]) => {
-        const server = servers?.find((s) => s.config.name === name);
+        const server = servers?.find((candidate) => candidate.config.name === name);
         const enabled = member.enabled ?? true;
         const overrides = overrideLabels(member);
         const isStdio = server?.config.transport.type === TRANSPORT_STDIO;
