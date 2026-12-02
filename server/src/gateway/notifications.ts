@@ -1,6 +1,6 @@
+import { errorMessage } from '@cubicecho/server-kit/graphql';
 import type { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import type { Notification } from '@modelcontextprotocol/sdk/types.js';
-import { errorMessage } from '../core/errors.ts';
 import { McpNotification } from './mcp-method.ts';
 import { namespaceName } from './naming.ts';
 

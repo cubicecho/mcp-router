@@ -1,4 +1,4 @@
-import { badInput } from '@cubicecho/server-kit/graphql';
+import { badInput, errorMessage } from '@cubicecho/server-kit/graphql';
 import {
   registrySchema,
   serverConfigSchema,
@@ -10,7 +10,6 @@ import type { OnWriteConfig, TableWriteHooks, WriteHookPayload } from '@vantrees
 import type { z } from 'zod';
 import { isPrivateAddress, routerUrl } from '../config/env.ts';
 import type { Context } from '../core/context.ts';
-import { errorMessage } from '../core/errors.ts';
 import { parseOrThrow } from '../core/validation.ts';
 import { applyConfig } from '../gateway/reconcile.ts';
 

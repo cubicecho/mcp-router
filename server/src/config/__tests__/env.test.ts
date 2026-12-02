@@ -25,11 +25,11 @@ describe('databaseUrl', () => {
   });
 
   it.each([{}, { DATABASE_URL: '' }, { DATABASE_URL: '   ' }])('refuses a missing DATABASE_URL (%o)', (env) => {
-    expect(() => databaseUrl(env)).toThrow('[db] DATABASE_URL is not set');
+    expect(() => databaseUrl(env)).toThrow('DATABASE_URL is not set');
   });
 
   it.each(['memory://', '/data/pg', 'mysql://u:secret@db/router'])('refuses a non-Postgres URL: %s', (url) => {
-    expect(() => databaseUrl({ DATABASE_URL: url })).toThrow('[db] DATABASE_URL must be a postgres://');
+    expect(() => databaseUrl({ DATABASE_URL: url })).toThrow('DATABASE_URL must be a postgres://');
     expect(() => databaseUrl({ DATABASE_URL: url })).not.toThrow('secret');
   });
 });

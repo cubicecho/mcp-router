@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { mkdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { errorMessage } from '@cubicecho/server-kit/graphql';
 import {
   type EnvVarMeta,
   type InstallRequest,
@@ -21,7 +22,7 @@ import {
   TRANSPORT_STREAMABLE_HTTP,
 } from '@mcp-router/shared';
 import { INSTALL_DEFAULTS } from '../core/defaults.ts';
-import { badInput, errorMessage, internal, notFound, upstreamTimeout } from '../core/errors.ts';
+import { httpBadInput, httpInternal, httpNotFound, httpUpstreamTimeout } from '../core/errors.ts';
 import { isRecord } from '../core/is-record.ts';
 import { applyOAuthClient } from '../oauth/service.ts';
 import type { RegistryClient } from '../registry/client.ts';
@@ -77,7 +78,7 @@ export async function uninstall(dataDir: string, name: string): Promise<void> {
 export function deriveServerName(raw: string): string {
   const result = serverNameSchema.safeParse(suggestServerName(raw));
   if (result.success === false) {
-    throw badInput(`Cannot derive a valid server name from "${raw}"; provide "name" explicitly`);
+    throw httpBadInput(`Cannot derive a valid server name from "${raw}"; provide "name" explicitly`);
   }
   return result.data;
 }
@@ -99,7 +100,7 @@ export function resolveServerName({ name, source }: Pick<InstallRequest, 'name' 
   if (source.type === SourceType.Npm || source.type === SourceType.Pypi) {
     return deriveServerName(source.package);
   }
-  throw badInput('A "name" is required when installing a remote server');
+  throw httpBadInput('A "name" is required when installing a remote server');
 }
 
 /**
@@ -121,7 +122,7 @@ export function resolveBinEntry(packageName: string, bin: unknown): string {
       return match[1];
     }
   }
-  throw internal(`Package "${packageName}" has no "bin" entry; cannot derive a stdio command`);
+  throw httpInternal(`Package "${packageName}" has no "bin" entry; cannot derive a stdio command`);
 }
 
 /**
@@ -198,17 +199,17 @@ export function selectFromEntry(
     if (remoteMatch) {
       const remote = remotes[Number(remoteMatch[1])];
       if (!remote) {
-        throw badInput(`packageSelector "${selector}" does not match any remote`);
+        throw httpBadInput(`packageSelector "${selector}" does not match any remote`);
       }
       return { remote };
     }
     const isIndex = /^\d+$/.test(selector);
     if (isIndex === false) {
-      throw badInput(`Invalid packageSelector "${selector}" (use "<index>" or "remote:<index>")`);
+      throw httpBadInput(`Invalid packageSelector "${selector}" (use "<index>" or "remote:<index>")`);
     }
     const pkg = packages[Number(selector)];
     if (!pkg) {
-      throw badInput(`packageSelector "${selector}" does not match any package`);
+      throw httpBadInput(`packageSelector "${selector}" does not match any package`);
     }
     return { package: pkg };
   }
@@ -221,7 +222,7 @@ export function selectFromEntry(
   if (remote) {
     return { remote };
   }
-  throw badInput('Registry entry has no npm or PyPI package and no remote to install');
+  throw httpBadInput('Registry entry has no npm or PyPI package and no remote to install');
 }
 
 /**
@@ -254,7 +255,7 @@ async function installNpmPackage(
     // execFile kills the child when its timeout passes, and says so with `killed`.
     const timedOut = isRecord(cause) && cause.killed === true;
     if (timedOut) {
-      throw upstreamTimeout(
+      throw httpUpstreamTimeout(
         `npm install of "${spec}" did not finish within ${INSTALL_DEFAULTS.npmTimeoutMs} ms`,
         undefined,
         {
@@ -263,7 +264,7 @@ async function installNpmPackage(
       );
     }
     const stderr = isRecord(cause) && typeof cause.stderr === 'string' ? cause.stderr : undefined;
-    throw internal(
+    throw httpInternal(
       `npm install of "${spec}" failed`,
       stderr?.slice(-INSTALL_DEFAULTS.stderrTailChars) ?? errorMessage(cause),
       { cause },
@@ -274,7 +275,7 @@ async function installNpmPackage(
   try {
     packageJson = JSON.parse(await readFile(path.join(packageDir, 'package.json'), 'utf8'));
   } catch (cause) {
-    throw internal(`Installed package "${packageName}" has no readable package.json`, errorMessage(cause), {
+    throw httpInternal(`Installed package "${packageName}" has no readable package.json`, errorMessage(cause), {
       cause,
     });
   }
@@ -348,7 +349,7 @@ async function registryParts(
 ): Promise<SourceParts> {
   const registry = deps.getRegistry(source.registry);
   if (!registry) {
-    throw notFound(`Unknown registry "${source.registry}"`);
+    throw httpNotFound(`Unknown registry "${source.registry}"`);
   }
   const entry = await deps.registryClient.getServer(registry, source.serverName);
   const selection = selectFromEntry(entry, request.packageSelector);
@@ -356,7 +357,7 @@ async function registryParts(
   if ('remote' in selection) {
     const remote = selection.remote;
     if (remote.type !== TRANSPORT_STREAMABLE_HTTP) {
-      throw badInput(`Remote transport "${remote.type}" is not supported (only streamable-http)`);
+      throw httpBadInput(`Remote transport "${remote.type}" is not supported (only streamable-http)`);
     }
     return {
       ...described,
@@ -372,7 +373,7 @@ async function registryParts(
   } else if (pkg.registryType === 'pypi') {
     transport = buildPypiTransport(pkg.identifier, version, args);
   } else {
-    throw badInput(`Only npm and pypi packages are supported; "${source.serverName}" offers ${pkg.registryType}`);
+    throw httpBadInput(`Only npm and pypi packages are supported; "${source.serverName}" offers ${pkg.registryType}`);
   }
   const { env, envMeta } = envFromRegistry(pkg.environmentVariables);
   return { ...described, transport, env: { ...env, ...request.env }, envMeta };
@@ -397,7 +398,7 @@ async function sourceParts(request: InstallRequest, name: string, deps: Installe
       return { transport: buildPypiTransport(source.package, source.version) };
     default:
       if (!request.transport) {
-        throw badInput('A "transport" is required when installing a remote server');
+        throw httpBadInput('A "transport" is required when installing a remote server');
       }
       return { transport: request.transport };
   }
