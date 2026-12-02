@@ -7,15 +7,20 @@ import { z } from 'zod';
  * fields the router consumes.
  */
 
+/** What a registry says about an env var or a header, for a form to show. The router keeps the same for each env var. */
+export const keyValueHintShape = {
+  description: z.string().optional(),
+  isRequired: z.boolean().optional(),
+  isSecret: z.boolean().optional(),
+  default: z.string().optional(),
+  placeholder: z.string().optional(),
+};
+
 /** A named input a registry entry declares: an env var or a header. */
 export const registryKeyValueInputSchema = z
   .object({
     name: z.string(),
-    description: z.string().optional(),
-    isRequired: z.boolean().optional(),
-    isSecret: z.boolean().optional(),
-    default: z.string().optional(),
-    placeholder: z.string().optional(),
+    ...keyValueHintShape,
     choices: z.array(z.string()).nullish(),
     value: z.string().optional(),
     format: z.string().optional(),

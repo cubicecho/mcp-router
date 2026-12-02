@@ -5,6 +5,7 @@ import {
   serverNameSchema,
   serverSourceSchema,
   serverTransportSchema,
+  stringMapSchema,
 } from './config.ts';
 import { API_KEY_DEFAULTS } from './defaults.ts';
 import { ErrorCode } from './wire.ts';
@@ -100,7 +101,7 @@ export const installRequestSchema = z.object({
   packageSelector: z.string().optional(),
   /** For source.type === 'remote': the URL to proxy to. */
   transport: serverTransportSchema.optional(),
-  env: z.record(z.string(), z.string()).default({}),
+  env: stringMapSchema.default({}),
   enabled: z.boolean().default(true),
   /** For a remote server whose login only accepts a client registered with it in advance. */
   oauthClient: oauthClientRequestSchema.optional(),
@@ -115,7 +116,7 @@ export const updateServerRequestSchema = z.object({
   displayName: z.string().optional(),
   description: z.string().optional(),
   enabled: z.boolean().optional(),
-  env: z.record(z.string(), z.string()).optional(),
+  env: stringMapSchema.optional(),
   idleTimeoutMs: z.number().int().positive().nullable().optional(),
   transport: serverTransportSchema.optional(),
   /** Sets, or with `null` removes, the pre-registered OAuth client. Changing it signs the server out. */
@@ -180,7 +181,7 @@ export type ResourceReadRequest = z.infer<typeof resourceReadRequestSchema>;
 /** One prompt get the UI makes. MCP prompt argument values are strings. */
 export const promptGetRequestSchema = z.object({
   name: z.string().min(1),
-  arguments: z.record(z.string(), z.string()).default({}),
+  arguments: stringMapSchema.default({}),
 });
 /** One prompt get the UI makes. */
 export type PromptGetRequest = z.infer<typeof promptGetRequestSchema>;

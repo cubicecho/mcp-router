@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { NAME_DEFAULTS, ROUTER_DEFAULTS } from './defaults.ts';
+import { keyValueHintShape } from './registry.ts';
 
 /**
  * Schemas for the router's stored config: every settings, registry, server and workspace row is validated against
@@ -131,6 +132,12 @@ export const TRANSPORT_STDIO = 'stdio' as const;
 /** A server reached over streamable HTTP. */
 export const TRANSPORT_STREAMABLE_HTTP = 'streamable-http' as const;
 
+/** Names to string values: env vars, headers, prompt arguments. */
+export const stringMapSchema = z.record(z.string(), z.string());
+
+/** A package installed from a package index, at a version or the latest. */
+const packageShape = { package: z.string(), version: z.string().optional() };
+
 /** Where a server came from, discriminated on `type`. */
 export const serverSourceSchema = z.discriminatedUnion('type', [
   /** Installed from a configured registry. */
@@ -143,17 +150,9 @@ export const serverSourceSchema = z.discriminatedUnion('type', [
     version: z.string().optional(),
   }),
   /** Installed directly from npm, no registry involved. */
-  z.object({
-    type: z.literal(SourceType.Npm),
-    package: z.string(),
-    version: z.string().optional(),
-  }),
+  z.object({ type: z.literal(SourceType.Npm), ...packageShape }),
   /** A PyPI package run via `uvx`, no registry involved. */
-  z.object({
-    type: z.literal(SourceType.Pypi),
-    package: z.string(),
-    version: z.string().optional(),
-  }),
+  z.object({ type: z.literal(SourceType.Pypi), ...packageShape }),
   /** A remote streamable-http/sse server we merely proxy to. Nothing installed. */
   z.object({
     type: z.literal(SourceType.Remote),
@@ -172,18 +171,14 @@ export const serverTransportSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal(TRANSPORT_STREAMABLE_HTTP),
     url: z.url(),
-    headers: z.record(z.string(), z.string()).default({}),
+    headers: stringMapSchema.default({}),
   }),
 ]);
 
 /** UI metadata for one env var, sourced from the registry's environmentVariables. */
 export const envVarMetaSchema = z
   .object({
-    description: z.string().optional(),
-    isRequired: z.boolean().optional(),
-    isSecret: z.boolean().optional(),
-    default: z.string().optional(),
-    placeholder: z.string().optional(),
+    ...keyValueHintShape,
     choices: z.array(z.string()).optional(),
   })
   .loose();
@@ -242,7 +237,7 @@ export const serverConfigSchema = z
     transport: serverTransportSchema,
     /** Env vars passed to the child process (stdio) or sent as headers is NOT done here —
      *  headers for remote servers live on the transport. Values are plaintext. */
-    env: z.record(z.string(), z.string()).default({}),
+    env: stringMapSchema.default({}),
     /** Describes known env vars for UI rendering; keys are env var names. */
     envMeta: z.record(z.string(), envVarMetaSchema).default({}),
     /** Override the global stdio idle shutdown. */
@@ -278,11 +273,11 @@ export const workspaceMemberSchema = z
     /** Include this server in the workspace aggregate. Absent members are not in the workspace. */
     enabled: z.boolean().default(true),
     /** Env vars merged over the base server's env (stdio children). */
-    env: z.record(z.string(), z.string()).optional(),
+    env: stringMapSchema.optional(),
     /** Replaces the base server's stdio args entirely when set. */
     args: z.array(z.string()).optional(),
     /** Headers merged over the base server's headers (remote streamable-http). */
-    headers: z.record(z.string(), z.string()).optional(),
+    headers: stringMapSchema.optional(),
     /** Replaces the base server's streamable-http URL entirely when set (remote members) —
      *  e.g. to scope a shared upstream to a workspace-specific path. */
     url: z.url().optional(),
