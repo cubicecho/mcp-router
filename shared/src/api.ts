@@ -47,7 +47,7 @@ export type ServerOAuthStatus = z.infer<typeof serverOAuthStatusSchema>;
 /** A server as the gateway reports it: its stored config plus its runtime state. */
 const serverStatusSchema = z.object({
   /** The stored config, without `oauth`: tokens never leave the router. See `oauth` below. */
-  config: serverConfigSchema,
+  config: serverConfigSchema.omit({ oauth: true }),
   /** A remote server's sign-in; absent for a stdio server. */
   oauth: serverOAuthStatusSchema.optional(),
   state: z.enum(ServerRuntimeState),
