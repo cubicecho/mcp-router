@@ -74,7 +74,7 @@ async function main(): Promise<void> {
   if (carried.wasAuthDisabled) {
     console.warn(
       '[auth] authEnabled is false in the settings, which no longer turns auth off: /mcp takes an API key, and the UI a ' +
-        'sign-in. Set SECURE_LOCAL_NET=true on a private network to sign the UI in without a provider.',
+        'sign-in. On a network you trust, turn on "Open /mcp without a key" in Settings to let MCP clients in without one.',
     );
   }
   const retired = await retireLocalAdmin(database.db);
