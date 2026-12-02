@@ -123,7 +123,7 @@ function AppFrame() {
       account={account}
       actionSlot={
         <Button
-          variant="ghost"
+          variant="outline"
           size="icon-sm"
           aria-label="Sign out"
           hint={account ? `Sign out ${account}` : 'Sign out'}

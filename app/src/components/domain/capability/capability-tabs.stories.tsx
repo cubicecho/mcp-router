@@ -7,7 +7,7 @@ import {
   workspaceCapabilityAnswers,
 } from '@/storybook/fixtures';
 import type { ApiRoutes } from '@/storybook/mock-api';
-import { CapabilityTabs } from './tabs.tsx';
+import { CapabilityTabs } from './capability-tabs.tsx';
 
 /**
  * Everything the five tabs ask of one server or workspace.

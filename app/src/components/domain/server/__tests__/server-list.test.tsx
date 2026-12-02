@@ -14,7 +14,7 @@ import { ToastProvider } from '@/components/ui/toast';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { InstalledServer, McpTool } from '@/lib/api';
 import * as api from '@/lib/api';
-import { ServerList } from '../list.tsx';
+import { ServerList } from '../server-list.tsx';
 
 /** A tool with only its name set. */
 const tool = (name: string): McpTool => ({

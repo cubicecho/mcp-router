@@ -94,7 +94,6 @@ function WorkspacesPage() {
                         <span className="inline-flex items-center gap-1 font-mono text-xs text-foreground/60">
                           {workspace.path}
                           <CopyButton
-                            variant="ghost"
                             value={endpointUrl(workspace.path)}
                             label={`Copy URL for ${workspace.path}`}
                             onError={toasts.copyError}
@@ -115,14 +114,13 @@ function WorkspacesPage() {
                         {canManage && (
                           <>
                             <Button
-                              variant="ghost"
+                              variant="outline"
                               size="icon-sm"
                               aria-label={`Edit ${workspace.name}`}
                               onClick={() => setDialog({ mode: 'edit', workspace })}
                               iconSlot={<Pencil />}
                             />
                             <ConfirmButton
-                              variant="ghost"
                               size="icon-sm"
                               aria-label={`Delete ${workspace.name}`}
                               title={`Delete workspace ${workspace.name}?`}

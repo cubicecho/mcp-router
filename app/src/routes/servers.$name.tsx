@@ -5,11 +5,12 @@ import { useState } from 'react';
 import { ServerRuntimeState } from '@/__generated__/graphql';
 import { CardLayout } from '@/components/card-layout';
 import { ConfirmButton } from '@/components/confirm-button';
-import { CapabilityTabs } from '@/components/domain/capability/tabs';
-import { AddServerDialog } from '@/components/domain/server/add-server-dialog';
+import { CapabilityTabs } from '@/components/domain/capability/capability-tabs';
+import { parseCapabilityView } from '@/components/domain/capability/capability-view';
 import { EnvEditor } from '@/components/domain/server/env-editor';
 import { OAuthSignInButton } from '@/components/domain/server/oauth-sign-in-button';
-import { ServerStateBadge } from '@/components/domain/server/state-badge';
+import { ServerDialog } from '@/components/domain/server/server-dialog';
+import { ServerStateBadge } from '@/components/domain/server/server-state-badge';
 import { LoadState } from '@/components/load-state';
 import { PageLayout } from '@/components/page-layout';
 import { PropertyList, PropertyRow } from '@/components/property-list';
@@ -30,6 +31,7 @@ import { useCanManage } from '@/lib/viewer';
 
 /** The `/servers/$name` route. */
 export const Route = createFileRoute('/servers/$name')({
+  validateSearch: parseCapabilityView,
   component: ServerDetailPage,
 });
 
@@ -42,6 +44,7 @@ function ServerDetailPage() {
   const toasts = useToasts();
   const canManage = useCanManage();
   const { name } = Route.useParams();
+  const view = Route.useSearch();
   const navigate = useNavigate();
   const query = useServer(name);
   const { data: server } = query;
@@ -79,9 +82,8 @@ function ServerDetailPage() {
         description: 'Restart the server for changes to take effect.',
         actionSlot: (dismiss) => (
           <Button
-            variant="link"
+            variant="outline"
             size="sm"
-            className="h-auto px-0"
             content="Restart"
             onClick={() => {
               dismiss();
@@ -99,7 +101,7 @@ function ServerDetailPage() {
     <PageLayout
       backSlot={
         <Button
-          variant="ghost"
+          variant="outline"
           size="icon-sm"
           aria-label="Back to servers"
           linkSlot={<Link to="/" />}
@@ -168,12 +170,7 @@ function ServerDetailPage() {
                             value={endpoint}
                             valueClassName="break-all font-mono"
                             actionSlot={
-                              <CopyButton
-                                variant="ghost"
-                                value={endpoint}
-                                label="Copy endpoint URL"
-                                onError={toasts.copyError}
-                              />
+                              <CopyButton value={endpoint} label="Copy endpoint URL" onError={toasts.copyError} />
                             }
                           />
                           <PropertyRow
@@ -286,9 +283,13 @@ function ServerDetailPage() {
                 />
               )}
 
-              <CapabilityTabs scope={scope} />
+              <CapabilityTabs
+                scope={scope}
+                view={view}
+                onViewChange={(next) => navigate({ to: '/servers/$name', params: { name }, search: next })}
+              />
 
-              {editOpen && <AddServerDialog key={name} open server={server} onOpenChange={setEditOpen} />}
+              {editOpen && <ServerDialog key={name} open server={server} onOpenChange={setEditOpen} />}
             </>
           )}
         </div>

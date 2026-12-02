@@ -107,7 +107,6 @@ export function ApiKeysCard() {
                   }
                   actionSlot={
                     <ConfirmButton
-                      variant="ghost"
                       size="icon-sm"
                       aria-label={`Revoke ${key.name}`}
                       title={`Revoke ${key.name}?`}

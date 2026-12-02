@@ -4,6 +4,7 @@ import { ConfirmButton } from '@/components/confirm-button';
 import { PairProviderForm } from '@/components/domain/auth/pair-provider-form';
 import { LoadError } from '@/components/load-state';
 import { PropertyList, PropertyRow } from '@/components/property-list';
+import { CardDescription } from '@/components/ui/card';
 import { Code } from '@/components/ui/code';
 import { CopyButton } from '@/components/ui/copy-button';
 import type { SsoSetup } from '@/lib/api';
@@ -126,9 +127,9 @@ export function SignInCard() {
               />
               {canConnect && (
                 <>
-                  <p className="text-muted-foreground text-sm">
+                  <CardDescription>
                     Every provider can sign in as any address it vouches for, so connect only ones you trust.
-                  </p>
+                  </CardDescription>
                   <PairProviderForm onPaired={() => toasts.success('Connected the provider')} />
                 </>
               )}

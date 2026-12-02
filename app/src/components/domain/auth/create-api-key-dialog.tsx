@@ -82,9 +82,7 @@ export function CreateApiKeyDialog({ open, onOpenChange }: CreateApiKeyDialogPro
               wrap
               title="API key"
               content={created.key}
-              actionSlot={
-                <CopyButton variant="ghost" value={created.key} label="Copy API key" onError={toasts.copyError} />
-              }
+              actionSlot={<CopyButton value={created.key} label="Copy API key" onError={toasts.copyError} />}
             />
             <Alert
               variant="info"

@@ -1,7 +1,7 @@
 import { DEFAULT_REGISTRY } from '@mcp-router/shared';
 import { useState } from 'react';
 import { Combobox } from '@/components/combobox';
-import { RegistryServerCard } from '@/components/domain/browse/server-card';
+import { RegistryServerCard } from '@/components/domain/browse/registry-server-card';
 import { EmptyState } from '@/components/empty-state';
 import { GridLayout } from '@/components/grid-layout';
 import { LoadError, LoadState } from '@/components/load-state';
@@ -11,24 +11,48 @@ import { LoadMoreButton } from '@/components/ui/load-more-button';
 import { SearchInput } from '@/components/ui/search-input';
 import { useRegistries, useRegistrySearch } from '@/lib/queries';
 
+/** Which registry is searched, and for what, as the Browse page keeps it in the URL. */
+export interface RegistrySearchView {
+  /** The registry picked; left out, the default registry, else the first. */
+  registry?: string | undefined;
+  /** The submitted search; left out, everything. */
+  q?: string | undefined;
+}
+
+/** What the registry search is given. */
+export interface RegistrySearchProps {
+  /** Called with the local name of a server installed from a result. */
+  onInstalled: (name: string) => void;
+  /** The registry and search, when the caller keeps them (in the URL); left out, the panel keeps its own. */
+  view?: RegistrySearchView | undefined;
+  /** Called with the new view when a registry is picked or a search submitted. */
+  onViewChange?: ((view: RegistrySearchView) => void) | undefined;
+}
+
 /**
  * Registry picker, search box and paged result cards.
  *
  * @param props.onInstalled - Called with the local name of a server installed from a result.
+ * @param [props.view] - The registry and search, when the caller keeps them; left out, the panel keeps its own.
+ * @param [props.onViewChange] - Called with the new view.
  * @returns The search panel.
  *
  * @remarks
  * A search runs on submit rather than per keystroke. Until one is picked, the registry is "official", else the first
  * configured.
  */
-export function RegistrySearch({ onInstalled }: { onInstalled: (name: string) => void }) {
+export function RegistrySearch(props: RegistrySearchProps) {
+  const { onInstalled } = props;
   const registriesQuery = useRegistries();
   const { data: registries, isPending: registriesPending, error: registriesError } = registriesQuery;
-  const [selectedRegistry, setSelectedRegistry] = useState<string>();
-  const [searchInput, setSearchInput] = useState('');
-  // Only committed on submit (Enter or the Search button) to avoid a registry
-  // hit on every keystroke.
-  const [search, setSearch] = useState('');
+  // Held here only when the caller keeps no view of its own.
+  const [ownView, setOwnView] = useState<RegistrySearchView>({});
+  const view = props.view ?? ownView;
+  const onViewChange = props.onViewChange ?? setOwnView;
+  const selectedRegistry = view.registry;
+  // Only committed on submit (Enter or the Search button) to avoid a registry hit on every keystroke.
+  const search = view.q ?? '';
+  const [searchInput, setSearchInput] = useState(search);
 
   const registry =
     selectedRegistry ?? registries?.find((r) => r.name === DEFAULT_REGISTRY.name)?.name ?? registries?.[0]?.name ?? '';
@@ -44,7 +68,7 @@ export function RegistrySearch({ onInstalled }: { onInstalled: (name: string) =>
           aria-label="Registry"
           options={(registries ?? []).map((r) => ({ value: r.name, label: r.name }))}
           value={registry}
-          onValueChange={setSelectedRegistry}
+          onValueChange={(registry) => onViewChange({ ...view, registry })}
           disabled={registriesPending}
           placeholder={registriesPending ? 'Loading…' : 'Registry'}
         />
@@ -52,7 +76,7 @@ export function RegistrySearch({ onInstalled }: { onInstalled: (name: string) =>
           className="flex min-w-64 flex-1 gap-2"
           onSubmit={(event) => {
             event.preventDefault();
-            setSearch(searchInput.trim());
+            onViewChange({ ...view, q: searchInput.trim() || undefined });
           }}
         >
           <SearchInput

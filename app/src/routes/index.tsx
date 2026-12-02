@@ -1,11 +1,11 @@
-import { createFileRoute, Link } from '@tanstack/react-router';
+import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 import { CompassIcon } from 'lucide-react';
 import { useState } from 'react';
 import { LanServerState } from '@/__generated__/graphql';
 import { FoundServersCard } from '@/components/domain/discovery/found-servers-card';
 import { ConnectCard } from '@/components/domain/endpoint/connect-card';
-import { AddServerDialog } from '@/components/domain/server/add-server-dialog';
-import { ServerList } from '@/components/domain/server/list';
+import { ServerDialog } from '@/components/domain/server/server-dialog';
+import { ServerList } from '@/components/domain/server/server-list';
 import { EmptyState } from '@/components/empty-state';
 import { LoadState } from '@/components/load-state';
 import { PageLayout } from '@/components/page-layout';
@@ -15,8 +15,17 @@ import { AGGREGATE_ENDPOINT_PATH, endpointUrl } from '@/lib/endpoint';
 import { useDiscovery, useServers } from '@/lib/queries';
 import { useCanManage } from '@/lib/viewer';
 
+/** What the Servers page keeps in its address. */
+interface ServersSearch {
+  /** The server list's filter text. */
+  q?: string | undefined;
+}
+
 /** The `/` route. */
 export const Route = createFileRoute('/')({
+  validateSearch: (search: Record<string, unknown>): ServersSearch => ({
+    q: typeof search.q === 'string' ? search.q : undefined,
+  }),
   component: ServersPage,
 });
 
@@ -28,6 +37,8 @@ export const Route = createFileRoute('/')({
  */
 function ServersPage() {
   const servers = useServers();
+  const { q } = Route.useSearch();
+  const navigate = useNavigate();
   const { data } = servers;
   const [addOpen, setAddOpen] = useState(false);
   const canManage = useCanManage();
@@ -71,7 +82,11 @@ function ServersPage() {
 
           {data && data.length > 0 && (
             <>
-              <ServerList servers={data} />
+              <ServerList
+                servers={data}
+                filter={q ?? ''}
+                onFilterChange={(filter) => navigate({ to: '/', search: { q: filter || undefined }, replace: true })}
+              />
               <ConnectCard
                 endpoint={endpointUrl(AGGREGATE_ENDPOINT_PATH)}
                 label="mcp-router"
@@ -80,7 +95,7 @@ function ServersPage() {
             </>
           )}
 
-          {addOpen && <AddServerDialog open onOpenChange={setAddOpen} />}
+          {addOpen && <ServerDialog open onOpenChange={setAddOpen} />}
         </div>
       }
     />

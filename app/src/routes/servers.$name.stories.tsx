@@ -302,3 +302,13 @@ export const SignsOutOnlyAfterConfirming: Story = {
     await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('SignOutServerOAuth', { name: 'home-assistant' }));
   },
 };
+
+export const OpensTheViewTheAddressNames: Story = {
+  parameters: { route: '/servers/filesystem?tab=activity&outcome=error' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole('tab', { name: 'Activity', selected: true })).toBeVisible();
+    // The one recorded call succeeded, so the address's "errors only" hides it.
+    await expect(await canvas.findByText('No entries match the current filters.')).toBeVisible();
+  },
+};

@@ -2,9 +2,9 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { RotateCwIcon } from 'lucide-react';
 import { useState } from 'react';
 import { ServerRuntimeState } from '@/__generated__/graphql';
-import { AddServerDialog } from '@/components/domain/server/add-server-dialog';
 import { OAuthSignInButton } from '@/components/domain/server/oauth-sign-in-button';
-import { ServerStateBadge } from '@/components/domain/server/state-badge';
+import { ServerDialog } from '@/components/domain/server/server-dialog';
+import { ServerStateBadge } from '@/components/domain/server/server-state-badge';
 import { EmptyState } from '@/components/empty-state';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -133,7 +133,7 @@ function ServerRow({ server, onEdit }: { server: InstalledServer; onEdit: (serve
         <Menu>
           <MenuTrigger asChild>
             <Button
-              variant="ghost"
+              variant="outline"
               size="icon-sm"
               aria-label={`Actions for ${config.name}`}
               loading={test.isPending || restart.isPending || remove.isPending}
@@ -169,15 +169,31 @@ function ServerRow({ server, onEdit }: { server: InstalledServer; onEdit: (serve
   );
 }
 
+/** What the server list is given. */
+export interface ServerListProps {
+  /** Every installed server. */
+  servers: InstalledServer[];
+  /** The filter text, when the caller keeps it (in the URL); left out, the list keeps its own. */
+  filter?: string | undefined;
+  /** Called with the new filter text as it is typed. */
+  onFilterChange?: ((filter: string) => void) | undefined;
+}
+
 /**
  * Table of installed servers, with a filter box once there are enough of them, and the edit dialog.
  *
  * @param props.servers - Every installed server; the filter matches name, display name and source, ignoring case.
+ * @param [props.filter] - The filter text, when the caller keeps it; left out, the list keeps its own.
+ * @param [props.onFilterChange] - Called with the new filter text.
  * @returns The table.
  */
-export function ServerList({ servers }: { servers: InstalledServer[] }) {
+export function ServerList(props: ServerListProps) {
+  const { servers } = props;
   const [editing, setEditing] = useState<InstalledServer | null>(null);
-  const [filter, setFilter] = useState('');
+  // Held here only when the caller keeps no filter of its own.
+  const [ownFilter, setOwnFilter] = useState('');
+  const filter = props.filter ?? ownFilter;
+  const setFilter = props.onFilterChange ?? setOwnFilter;
 
   const query = filter.trim().toLowerCase();
   const visible = query
@@ -225,7 +241,7 @@ export function ServerList({ servers }: { servers: InstalledServer[] }) {
       )}
 
       {editing && (
-        <AddServerDialog
+        <ServerDialog
           key={editing.config.name}
           open
           server={editing}

@@ -129,7 +129,6 @@ function RegistriesPage() {
                     <TableCell className="text-foreground/60">{registry.url}</TableCell>
                     <TableCell className="text-right">
                       <ConfirmButton
-                        variant="ghost"
                         size="icon-sm"
                         aria-label={`Delete ${registry.name}`}
                         title={`Delete registry ${registry.name}?`}
