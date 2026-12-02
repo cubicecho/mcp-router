@@ -64,9 +64,7 @@ export function createAggregateServer(deps: AggregateDeps, instructions?: string
     { capabilities: PROXY_CAPABILITIES, instructions },
   );
 
-  // Aggregate list ops fan out to every enabled server on each client
-  // (re)connect and list_changed; see collectFrom for what that does and does
-  // not record.
+  // List ops fan out to every exposed server; collectFrom says what is recorded.
   const collect = <T>(method: string, fn: (client: Client, name: string) => Promise<T[]>): Promise<T[]> =>
     collectFrom(deps.serverNames(), method, { ...deps, session: server }, fn);
 
@@ -113,9 +111,7 @@ export function createAggregateServer(deps: AggregateDeps, instructions?: string
 
   server.setRequestHandler(ListToolsRequestSchema, async () => {
     const tools = await collect(McpMethod.ToolsList, async (client, name) => {
-      // A missing capability is a definitive "has no tools" — clear any count
-      // from a previous incarnation; any other failure lets collect() skip the
-      // server and record why.
+      // A missing capability is "no tools", so any old count is cleared; collect() skips any other failure.
       const all = await emptyOnMissing(() => listAllTools(client));
       deps.recordToolCount(name, all?.length ?? 0);
       return (all ?? []).map((tool) => namespaceTool(name, tool));
@@ -181,9 +177,7 @@ export function createAggregateServer(deps: AggregateDeps, instructions?: string
     ),
   );
 
-  // The completion ref is namespaced like the prompt/resource it points at
-  // (`<server>__<name>` for prompts, `<server>__<uri>` for resources); strip it
-  // to route, then hand the downstream its own un-prefixed ref.
+  // The ref is namespaced like the prompt or resource it points at: strip it to route, and send it on un-prefixed.
   server.setRequestHandler(CompleteRequestSchema, async (req) => {
     const ref = req.params.ref;
     const isPromptRef = ref.type === PROMPT_REF;

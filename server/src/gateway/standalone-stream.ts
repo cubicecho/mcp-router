@@ -4,11 +4,9 @@ import type { Server } from '@modelcontextprotocol/sdk/server/index.js';
  * Whether a session's client is holding its GET stream open, and a wait for when it is.
  *
  * @remarks
- * What a session sends with no request to answer goes out on that stream, and the SDK drops it without a word when
- * the stream is not there. A notification lost that way is a missed hint; a question lost that way is a call that
- * hangs until its timeout, waiting on an answer nobody was asked for. An SDK client opens the stream only after its
- * `initialized`, and does not wait for it before its first call, so a tool that asks straight away can get there
- * first.
+ * What a session sends with no request to answer goes out on that stream, and the SDK silently drops it when the
+ * stream is not there: a lost question is a call that hangs until its timeout. An SDK client opens the stream only
+ * after `initialized` and does not wait for it, so a tool that asks straight away can get there first.
  */
 export class StandaloneStream {
   private held = 0;

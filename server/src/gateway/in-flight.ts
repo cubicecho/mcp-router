@@ -21,13 +21,10 @@ export interface RunningRequest {
  * Counts the requests in flight on each instance, so a server→client message can be pinned on the one that caused it.
  *
  * @remarks
- * Every session reaching an instance shares its one connection, and SDK 1.30 tells a client nothing of which request
- * a server's log line or `elicitation/create` belongs to. What is left is elimination, as the pool does for its own
- * `call()` (agent-mcp-pool's `CallOptions.onLog` and `onElicit`): a message is a request's when that request is the
- * only one in flight on the connection. Those per-call options are not reachable from here — they hang off `call()`,
- * which resolves tools through the index this router turns off, and `use()` takes none — so the router counts its own
- * `use()`s. The pool's are the same requests: every path the router has to a downstream goes through `use()`, and the
- * pool's own pings go out only when nothing else is in flight.
+ * Sessions share an instance's one connection, and the SDK does not say which request a server's log line or
+ * `elicitation/create` belongs to, so a message is pinned on a request only while it is the only one in flight. The
+ * pool does this for its own `call()`, but `use()` takes no such options, so the router counts its own `use()`s; every
+ * path to a downstream goes through `use()`, and the pool pings only when nothing else is in flight.
  */
 export class InFlightLedger {
   private readonly running = new Map<InstanceKey, Set<RunningRequest>>();

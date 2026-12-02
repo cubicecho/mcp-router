@@ -165,15 +165,11 @@ function toPoolConfig(
     label: config.displayName ?? config.name,
     enabled: config.enabled,
     ...toConnection(config, base, remoteAuth),
-    // After the spread, so a `toConnection` that sets either timeout cannot win.
-    // Only a stdio child is reaped (0 is the pool's "never"). Resolved per row
-    // because the default is a setting that changes while the router runs.
+    // After the spread, so `toConnection` cannot set it. Only a stdio child is reaped (0 is the pool's "never").
     idleTimeoutMs: stdio ? (config.idleTimeoutMs ?? settings.idleTimeoutMs) : 0,
-    // Bounds spawn plus the initialize handshake, so a server that starts and
-    // never speaks fails the request that woke it.
+    // Bounds spawn plus initialize, so a server that starts and never speaks fails the request that woke it.
     connectTimeoutMs: settings.connectTimeoutMs,
-    // Never read by the pool here, since the proxies call through `use()`; set so
-    // the row says what the proxies send (see `GatewayManager.callTimeoutMs`).
+    // Unread by the pool, since the proxies call through `use()`; set so the row says what they send.
     callTimeoutMs: callTimeoutFor(config, settings),
   };
 }
@@ -303,30 +299,20 @@ export class GatewayManager {
       clientName: 'mcp-router',
       // With `clientName`, all a dialled server learns about its caller.
       clientVersion: SERVER_VERSION,
-      // Spawn on the first request that needs a server rather than at boot: the
-      // router carries dozens of installed servers, most idle most of the time.
+      // Spawn on first use rather than at boot: most of the dozens of installed servers sit idle.
       lazy: true,
-      // The router proxies `tools/list` through from the client that asked and
-      // never reads the pool's index, so draining it on every cold connect would
-      // be a round trip per page in front of a user-facing request, for nobody.
+      // The router never reads the pool's index; draining it would cost a round trip per page on every cold connect.
       indexTools: false,
-      // A stdio child gets this allowlist plus the server's own env, never the
-      // router's full process.env — an MCP server is third-party code.
+      // A child gets this allowlist plus its own env, never the router's: an MCP server is third-party code.
       childEnv: MINIMAL_CHILD_ENV,
       crashBackoffMs: GATEWAY_DEFAULTS.crashBackoffMs,
-      // Every downstream connection is shared by every session, and its
-      // capabilities are fixed at a handshake that comes before most of them, so
-      // the declaration cannot follow any one session's client. Declared, and a
-      // question no session can answer is declined: a decline is an answer a
-      // server is written to handle, where an undeclared capability is one it
-      // never asks through.
+      // Declared for every shared connection, since no one session's client can decide it; a question no session can
+      // answer is declined, which a server handles, where an undeclared capability is one it never asks through.
       onElicit: (key, params, { signal }) => this.elicit(key, params, signal),
       // The pool's own keep-alive, at the idle time HTTP_OUTBOUND_KEEP_ALIVE_TIMEOUT_MS names.
       fetch: outboundFetch(),
-      // `refreshMs` re-lists an index this pool does not keep, so it is inert
-      // here. `pingAfterMs` keeps its default: five quiet minutes before a use
-      // costs one ping, which finds a remote session a proxy dropped without
-      // closing before a call spends its whole timeout on it.
+      // `refreshMs` is inert without an index. `pingAfterMs` keeps its default, so a use after five quiet minutes
+      // pings first and finds a dropped remote session before a call spends its timeout on it.
     });
   }
 
@@ -583,10 +569,9 @@ export class GatewayManager {
    * @throws An HttpError with the pool's status for an McpPoolError; anything else is rethrown untouched.
    *
    * @remarks
-   * The status is the pool's `httpStatusFor`, so it cannot drift from what the other gateways answer. The wording
-   * stays the router's own: these strings are part of the management API and are read by the UI. `backoff` (503) and
-   * `connect-failed` (502) are kept apart: the first means the pool declined to dial, the second that it dialled and
-   * could not. A remote that wants a sign-in is a 502 either way, since the retry the 503 promises will not help it.
+   * The status is the pool's `httpStatusFor`, so it cannot drift from the other gateways; the wording is the router's
+   * own (`REFUSAL_BY_CODE`), shown by the UI. A remote that wants a sign-in is a 502 either way, since the retry a 503
+   * promises will not help it.
    */
   private fail(key: InstanceKey, cause: unknown): never {
     const isPoolError = cause instanceof McpPoolError;

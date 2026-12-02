@@ -13,14 +13,9 @@ export interface FreedSubscription {
  * Counts which sessions hold a `resources/subscribe` on each downstream URI.
  *
  * @remarks
- * Every session that reaches an instance shares its one downstream connection, and a subscription is per connection:
- * forwarded as-is, the second session to unsubscribe from a URI ends it for the first, which then never hears that the
- * resource changed. So an unsubscribe goes downstream only once the last holder lets go. Holders are sets rather than
- * counts because subscribing is idempotent per session: one that subscribes twice and unsubscribes once has let go.
- *
- * A subscribe is still forwarded every time, held or not. The ledger cannot see the downstream reconnect, and a child
- * respawned since the first subscribe holds none of them; a repeat subscribe is harmless where a skipped one is a
- * session that waits for updates nobody asked for.
+ * Sessions share an instance's one downstream connection and so its subscriptions, so an unsubscribe goes downstream
+ * only once the last holder lets go. Holders are sets because subscribing is idempotent per session. A subscribe is
+ * still forwarded every time, since a child respawned since the first one holds none of them.
  */
 export class SubscriptionLedger {
   private readonly holders = new Map<InstanceKey, Map<string, Set<object>>>();
