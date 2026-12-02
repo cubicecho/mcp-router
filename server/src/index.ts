@@ -128,6 +128,7 @@ async function main(): Promise<void> {
   const lanServers = createLanServers({
     isWanted: () => store.getSettings().lanDiscovery,
     ownInstanceName: instanceName,
+    ownPort: () => port,
     servers: () => store.getServers(),
     dismissed: () => store.getSettings().lanDismissed,
     onMoved: async (server, url) => {

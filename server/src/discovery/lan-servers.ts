@@ -16,7 +16,8 @@ import {
 import { ROUTER_ROLE_META_KEY } from './endpoints.ts';
 
 /** What the LAN watch needs from the router. */
-export interface LanServersDeps extends Pick<ServerFinderDeps, 'isWanted' | 'ownInstanceName' | 'log' | 'watch'> {
+export interface LanServersDeps
+  extends Pick<ServerFinderDeps, 'isWanted' | 'ownInstanceName' | 'ownPort' | 'log' | 'watch'> {
   /** The server configs, to tell which found servers are already added. */
   servers: () => ServerConfig[];
   /** The discovery keys the user dismissed. */
@@ -101,7 +102,8 @@ function stateOf(config: ServerConfig | undefined, isDismissed: boolean): Discov
  * @returns The watch.
  *
  * @remarks
- * Other routers' cards (those with the router role in `_meta`) and the router's own are left out, so two routers
+ * Other routers' cards (those with the router role in `_meta`) and the router's own (by its instance name, or by
+ * this machine announcing on its port) are left out, so two routers
  * never add each other in a loop. A found server with no streamable-HTTP URL it can use as it stands is left out
  * too.
  */
