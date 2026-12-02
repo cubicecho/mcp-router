@@ -1,6 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { HttpStatus } from '@mcp-router/shared';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ConfigStore } from '../../config/store.ts';
@@ -9,11 +10,11 @@ import type { Database } from '../../db/client.ts';
 import { settings } from '../../db/tables/settings.ts';
 import { users } from '../../db/tables/users.ts';
 import { GatewayManager } from '../../gateway/manager.ts';
-import { createApp } from '../../http/app.ts';
-import type { AuthHost } from '../auth-host.ts';
+import { type BuiltApp, createApp } from '../../http/app.ts';
+import type { Auth } from '../better-auth.ts';
 import { ImportedFrom, listKeys } from '../keys.ts';
 import { carryOverRouterTokens } from '../router-token.ts';
-import { createTestAuthHost } from './test-auth.ts';
+import { createTestAuth } from './test-auth.ts';
 
 // Upgrading from the single router token: MCP clients configured with it keep working, as an API key.
 
@@ -25,8 +26,8 @@ describe('carrying the old router token over', () => {
   let dataDir: string;
   let store: ConfigStore;
   let manager: GatewayManager;
-  let authHost: AuthHost;
-  let app: ReturnType<typeof createApp>;
+  let auth: Auth;
+  let app: BuiltApp['app'];
 
   beforeAll(async () => {
     database = await createTestDb();
@@ -43,8 +44,14 @@ describe('carrying the old router token over', () => {
     // What an upgraded router finds: the token it generated before, still in its settings row.
     await store.updateSettings({ authToken: OLD_TOKEN });
     manager = new GatewayManager(() => store.getSettings());
-    authHost = createTestAuthHost(database.db);
-    app = createApp({ db: database.db, authHost, store, manager, appDistDir: path.join(dataDir, 'no-such-dist') });
+    auth = createTestAuth(database.db);
+    ({ app } = createApp({
+      db: database.db,
+      auth,
+      store,
+      manager,
+      appDistDir: path.join(dataDir, 'no-such-dist'),
+    }));
   });
 
   afterEach(async () => {
@@ -56,11 +63,13 @@ describe('carrying the old router token over', () => {
   const mcpWith = (token: string) => request(app).post('/mcp').set('Authorization', `Bearer ${token}`).send({});
 
   it('imports the stored token as a key with that exact value, then clears the stored copy', async () => {
-    expect((await mcpWith(OLD_TOKEN)).status).toBe(401);
+    expect((await mcpWith(OLD_TOKEN)).status).toBe(HttpStatus.Unauthorized);
     const carried = await carryOverRouterTokens(database.db, store, {});
     expect(carried).toEqual({ imported: [ImportedFrom.Settings], wasAuthDisabled: false });
-    expect((await mcpWith(OLD_TOKEN)).status).not.toBe(401);
-    expect((await request(app).post('/mcp').set('x-api-key', OLD_TOKEN).send({})).status).not.toBe(401);
+    expect((await mcpWith(OLD_TOKEN)).status).not.toBe(HttpStatus.Unauthorized);
+    expect((await request(app).post('/mcp').set('x-api-key', OLD_TOKEN).send({})).status).not.toBe(
+      HttpStatus.Unauthorized,
+    );
     const [row] = await database.db.select().from(settings);
     expect(row?.authToken).toBeNull();
     expect(await listKeys(database.db, { userId: '', isAdmin: true })).toEqual([
@@ -94,7 +103,7 @@ describe('carrying the old router token over', () => {
     ]);
     expect((await carryOverRouterTokens(database.db, store, env)).imported).toEqual([]);
     expect(await listKeys(database.db, { userId: '', isAdmin: true })).toHaveLength(2);
-    expect((await mcpWith(env.MCP_ROUTER_TOKEN)).status).not.toBe(401);
+    expect((await mcpWith(env.MCP_ROUTER_TOKEN)).status).not.toBe(HttpStatus.Unauthorized);
   });
 
   it('imports a token set both ways once', async () => {
@@ -106,6 +115,6 @@ describe('carrying the old router token over', () => {
   it('reports a stored authEnabled: false, which no longer turns auth off', async () => {
     await store.updateSettings({ authEnabled: false });
     expect((await carryOverRouterTokens(database.db, store, {})).wasAuthDisabled).toBe(true);
-    expect((await request(app).post('/mcp').send({})).status).toBe(401);
+    expect((await request(app).post('/mcp').send({})).status).toBe(HttpStatus.Unauthorized);
   });
 });
