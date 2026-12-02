@@ -1,11 +1,9 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ToastProvider } from '@/components/ui/toast';
-import { TooltipProvider } from '@/components/ui/tooltip';
 import type { ActivityEntry } from '@/lib/api';
 import * as api from '@/lib/api';
+import { renderWithProviders } from '@/render-with-providers';
 import { ActivityCard } from '../activity-card.tsx';
 
 const entry: ActivityEntry = {
@@ -22,16 +20,7 @@ const entry: ActivityEntry = {
 };
 
 function renderCard() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <ToastProvider>
-        <TooltipProvider>
-          <ActivityCard scope={{ kind: 'server', name: 'echo-server' }} />
-        </TooltipProvider>
-      </ToastProvider>
-    </QueryClientProvider>,
-  );
+  return renderWithProviders(<ActivityCard scope={{ kind: 'server', name: 'echo-server' }} />);
 }
 
 describe('ActivityCard', () => {

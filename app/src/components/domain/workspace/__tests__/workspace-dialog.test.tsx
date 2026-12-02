@@ -1,10 +1,9 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ToastProvider } from '@/components/ui/toast';
 import type { InstalledServer, WorkspaceView } from '@/lib/api';
 import * as api from '@/lib/api';
+import { renderWithProviders } from '@/render-with-providers';
 import { WorkspaceDialog } from '../workspace-dialog.tsx';
 
 // Dotted names on purpose: they are legal server names, and a form path would split on them.
@@ -35,15 +34,8 @@ const WORKSPACE = {
 } as WorkspaceView;
 
 function renderDialog(workspace?: WorkspaceView) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const onOpenChange = vi.fn();
-  render(
-    <QueryClientProvider client={client}>
-      <ToastProvider>
-        <WorkspaceDialog open onOpenChange={onOpenChange} workspace={workspace} />
-      </ToastProvider>
-    </QueryClientProvider>,
-  );
+  renderWithProviders(<WorkspaceDialog open onOpenChange={onOpenChange} workspace={workspace} />);
   return onOpenChange;
 }
 
@@ -131,18 +123,13 @@ describe('WorkspaceDialog', () => {
     const saved = { name: 'Acme', slug: 'acme' };
     const updateSpy = vi.spyOn(api, 'saveWorkspace').mockResolvedValue(saved as never);
     const onSaved = vi.fn();
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={client}>
-        <ToastProvider>
-          <WorkspaceDialog
-            open
-            onOpenChange={vi.fn()}
-            onSaved={onSaved}
-            workspace={{ ...WORKSPACE, description: 'Team servers' }}
-          />
-        </ToastProvider>
-      </QueryClientProvider>,
+    renderWithProviders(
+      <WorkspaceDialog
+        open
+        onOpenChange={vi.fn()}
+        onSaved={onSaved}
+        workspace={{ ...WORKSPACE, description: 'Team servers' }}
+      />,
     );
 
     await screen.findByRole('switch', { name: 'Include io.github.echo' });

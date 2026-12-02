@@ -1,4 +1,3 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   createMemoryHistory,
   createRootRoute,
@@ -7,13 +6,12 @@ import {
   Outlet,
   RouterProvider,
 } from '@tanstack/react-router';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent, { PointerEventsCheckLevel } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ToastProvider } from '@/components/ui/toast';
-import { TooltipProvider } from '@/components/ui/tooltip';
 import type { InstalledServer, McpTool } from '@/lib/api';
 import * as api from '@/lib/api';
+import { renderWithProviders } from '@/render-with-providers';
 import { ServerList } from '../server-list.tsx';
 
 /** A tool with only its name set. */
@@ -47,30 +45,19 @@ const server = {
 } as InstalledServer;
 
 function renderList() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const rootRoute = createRootRoute({ component: () => <Outlet /> });
   const indexRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/',
-    component: () => (
-      <TooltipProvider>
-        <ToastProvider>
-          <ServerList servers={[server]} />
-        </ToastProvider>
-      </TooltipProvider>
-    ),
+    component: () => <ServerList servers={[server]} />,
   });
   const detailRoute = createRoute({ getParentRoute: () => rootRoute, path: '/servers/$name', component: () => null });
   const router = createRouter({
     routeTree: rootRoute.addChildren([indexRoute, detailRoute]),
     history: createMemoryHistory({ initialEntries: ['/'] }),
   });
-  return render(
-    <QueryClientProvider client={client}>
-      {/* biome-ignore lint/suspicious/noExplicitAny: test router typing */}
-      <RouterProvider router={router as any} />
-    </QueryClientProvider>,
-  );
+  // biome-ignore lint/suspicious/noExplicitAny: test router typing
+  return renderWithProviders(<RouterProvider router={router as any} />);
 }
 
 describe('ServerList row actions menu', () => {

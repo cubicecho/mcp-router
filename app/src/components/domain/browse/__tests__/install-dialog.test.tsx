@@ -1,12 +1,10 @@
 import type { RegistryServer } from '@mcp-router/shared';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent, { PointerEventsCheckLevel } from '@testing-library/user-event';
-import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { InstallDialog } from '@/components/domain/browse/install-dialog';
-import { ToastProvider } from '@/components/ui/toast';
 import * as api from '@/lib/api';
+import { renderWithProviders } from '@/render-with-providers';
 
 vi.mock('@/lib/api', { spy: true });
 
@@ -28,15 +26,9 @@ const SERVER: RegistryServer = {
 };
 
 function renderDialog(onInstalled = vi.fn()) {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  const wrapper = ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={queryClient}>
-      <ToastProvider>{children}</ToastProvider>
-    </QueryClientProvider>
+  renderWithProviders(
+    <InstallDialog registry="official" server={SERVER} open onOpenChange={vi.fn()} onInstalled={onInstalled} />,
   );
-  render(<InstallDialog registry="official" server={SERVER} open onOpenChange={vi.fn()} onInstalled={onInstalled} />, {
-    wrapper,
-  });
   return { onInstalled };
 }
 

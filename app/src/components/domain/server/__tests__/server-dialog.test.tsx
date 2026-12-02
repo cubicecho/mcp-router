@@ -1,21 +1,13 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent, { PointerEventsCheckLevel } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ToastProvider } from '@/components/ui/toast';
 import type { InstalledServer } from '@/lib/api';
 import * as api from '@/lib/api';
+import { renderWithProviders } from '@/render-with-providers';
 import { ServerDialog } from '../server-dialog.tsx';
 
 function renderDialog(server?: InstalledServer) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <ToastProvider>
-        <ServerDialog open onOpenChange={() => {}} server={server} />
-      </ToastProvider>
-    </QueryClientProvider>,
-  );
+  return renderWithProviders(<ServerDialog open onOpenChange={() => {}} server={server} />);
 }
 
 describe('ServerDialog', () => {

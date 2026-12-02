@@ -1,25 +1,14 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ToastProvider } from '@/components/ui/toast';
-import { TooltipProvider } from '@/components/ui/tooltip';
 import * as api from '@/lib/api';
+import { renderWithProviders } from '@/render-with-providers';
 import { ToolsCard } from '../tools-card.tsx';
 
 const SCOPE = { kind: 'server', name: 'echo-server' } as const;
 
 function renderCard() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <ToastProvider>
-        <TooltipProvider>
-          <ToolsCard scope={SCOPE} />
-        </TooltipProvider>
-      </ToastProvider>
-    </QueryClientProvider>,
-  );
+  return renderWithProviders(<ToolsCard scope={SCOPE} />);
 }
 
 /** Opens the echo tool's row and returns its arguments box. */
