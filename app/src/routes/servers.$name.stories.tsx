@@ -235,7 +235,7 @@ export const DeletesOnlyAfterConfirming: Story = {
     const dialog = within(await body.findByRole('alertdialog', { name: 'Delete filesystem?' }));
     await expect(apiRequest).not.toHaveBeenCalledWith('DeleteServer', { name: 'filesystem' });
 
-    await userEvent.click(dialog.getByRole('button', { name: 'Delete' }));
+    await userEvent.click(dialog.getByRole('button', { name: 'Delete server' }));
     await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('DeleteServer', { name: 'filesystem' }));
     await waitFor(() => expect(body.getByText('Deleted filesystem')).toBeVisible());
     // A deleted server has no page: the app goes back to the list.
