@@ -1,5 +1,4 @@
 import type { RateLimiter } from '@cubicecho/server-kit/auth';
-import type { AuthHost } from '../auth/auth-host.ts';
 import type { Auth } from '../auth/better-auth.ts';
 import { readCaller } from '../auth/caller.ts';
 import type { ConfigStore } from '../config/store.ts';
@@ -53,16 +52,14 @@ export interface ContextDeps {
   db: DB;
   /** When the router started, in ms since the epoch; `routerStatus` counts uptime from it. */
   startedAt: number;
-  /** Where the better-auth instance is. */
-  authHost: AuthHost;
+  /** The better-auth instance: sessions, API keys and the OIDC sign-in. The auth resolvers call `auth.api.*`. */
+  auth: Auth;
   /** Sign-in throttle. The sign-in mutations call it. */
   limiter: RateLimiter;
 }
 
 /** What every resolver, generated or hand-written, is handed: on /graphql and /admin/mcp alike. */
 export interface Context extends ContextDeps, Identity {
-  /** The better-auth instance for this request; the auth resolvers call `auth.api.*`. */
-  auth: Auth;
   /** The request's headers. better-auth reads the session from them. */
   headers: Headers;
   /** The client's address as Express resolved it under `TRUST_PROXY`. Never an identity. */
@@ -88,8 +85,7 @@ export type ContextFactory = (headers: Headers, ip?: string) => Promise<Context>
  */
 export function createContextFactory(deps: ContextDeps): ContextFactory {
   return async (headers, ip = UNKNOWN_IP) => {
-    const auth = deps.authHost.current();
-    const identity = await readCaller(auth, headers);
-    return { ...deps, ...identity, auth, headers, ip };
+    const identity = await readCaller(deps.auth, headers);
+    return { ...deps, ...identity, headers, ip };
   };
 }

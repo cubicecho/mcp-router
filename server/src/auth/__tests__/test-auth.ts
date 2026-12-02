@@ -5,7 +5,7 @@ import { createSetupGate } from '@cubicecho/server-kit/auth';
 import { eq } from 'drizzle-orm';
 import type { DB } from '../../db/client.ts';
 import { Role, users } from '../../db/tables/users.ts';
-import { type AuthHost, createAuthHost } from '../auth-host.ts';
+import { type Auth, createAuth } from '../better-auth.ts';
 import { createKey } from '../keys.ts';
 
 /** The address every test router is at. */
@@ -15,14 +15,14 @@ export const TEST_ROUTER_URL = 'http://localhost:3000';
 const TEST_SECRET = 'test-secret-for-the-router-tests-only-0123456789';
 
 /**
- * Builds an auth host over a test database. Migrations must have run.
+ * Builds the auth instance over a test database. Migrations must have run.
  *
  * @param db - The test database.
  * @param [baseUrl] - The router's address.
- * @returns The host, whose OIDC providers are the database's.
+ * @returns The instance, whose OIDC providers are the database's.
  */
-export function createTestAuthHost(db: DB, baseUrl: string = TEST_ROUTER_URL): AuthHost {
-  return createAuthHost(db, {
+export function createTestAuth(db: DB, baseUrl: string = TEST_ROUTER_URL): Auth {
+  return createAuth(db, {
     baseUrl,
     secret: TEST_SECRET,
     // Open, so a test makes accounts as a provider's sign-in would.
@@ -44,10 +44,10 @@ export const TEST_ADMIN_EMAIL = 'admin@router.test';
  * Signs the test admin in, making the account the first time.
  *
  * @param db - The test database.
- * @param authHost - The host.
+ * @param auth - The auth instance.
  * @returns The session.
  */
-export async function signInTestOperator(db: DB, authHost: AuthHost): Promise<TestOperator> {
+export async function signInTestOperator(db: DB, auth: Auth): Promise<TestOperator> {
   const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, TEST_ADMIN_EMAIL));
   const [made] = existing
     ? [existing]
@@ -56,7 +56,7 @@ export async function signInTestOperator(db: DB, authHost: AuthHost): Promise<Te
         .values({ email: TEST_ADMIN_EMAIL, name: 'Test admin', role: Role.Admin })
         .returning({ id: users.id });
   const userId = made?.id ?? '';
-  const { internalAdapter } = await authHost.current().$context;
+  const { internalAdapter } = await auth.$context;
   const { token } = await internalAdapter.createSession(userId);
   return { token, userId };
 }
@@ -65,12 +65,12 @@ export async function signInTestOperator(db: DB, authHost: AuthHost): Promise<Te
  * Mints an API key, as the operator does in Settings.
  *
  * @param db - The test database.
- * @param authHost - The host.
+ * @param auth - The auth instance.
  * @param [name] - What to call it.
  * @returns The key, for `x-api-key` or `Authorization: Bearer`.
  */
-export async function mintTestKey(db: DB, authHost: AuthHost, name = 'test agent'): Promise<string> {
-  const { userId } = await signInTestOperator(db, authHost);
-  const { key } = await createKey(db, authHost.current(), { userId, name, expiresInDays: null, canManage: true });
+export async function mintTestKey(db: DB, auth: Auth, name = 'test agent'): Promise<string> {
+  const { userId } = await signInTestOperator(db, auth);
+  const { key } = await createKey(db, auth, { userId, name, expiresInDays: null, canManage: true });
   return key;
 }

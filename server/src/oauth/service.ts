@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { errorMessage } from '@cubicecho/server-kit/graphql';
 import {
   HttpStatus,
   MS_PER_SECOND,
@@ -19,7 +20,7 @@ import { LATEST_PROTOCOL_VERSION } from '@modelcontextprotocol/sdk/types.js';
 import { publicUrl } from '../config/env.ts';
 import type { ConfigStore } from '../config/store.ts';
 import { OAUTH_DEFAULTS } from '../core/defaults.ts';
-import { badInput, errorMessage, upstreamFailed } from '../core/errors.ts';
+import { httpBadInput, httpUpstreamFailed } from '../core/errors.ts';
 import { SERVER_VERSION } from '../core/version.ts';
 import { type OAuthBackend, type PendingFlow, StoredOAuthProvider } from './provider.ts';
 
@@ -229,7 +230,9 @@ export class OAuthService implements OAuthBackend, RemoteAuth {
       });
     } catch (cause) {
       this.pending.delete(flow.state);
-      throw upstreamFailed(`Could not start the sign-in for server "${serverName}"`, errorMessage(cause), { cause });
+      throw httpUpstreamFailed(`Could not start the sign-in for server "${serverName}"`, errorMessage(cause), {
+        cause,
+      });
     }
     if (result === 'AUTHORIZED') {
       this.pending.delete(flow.state);
@@ -291,7 +294,7 @@ export class OAuthService implements OAuthBackend, RemoteAuth {
         fetchFn: this.fetchFn,
       });
     } catch (cause) {
-      throw upstreamFailed(`Signing in to server "${flow.serverName}" failed`, errorMessage(cause), { cause });
+      throw httpUpstreamFailed(`Signing in to server "${flow.serverName}" failed`, errorMessage(cause), { cause });
     }
     this.needsSignIn.delete(flow.serverName);
     await this.onChange(flow.serverName);
@@ -346,7 +349,7 @@ export class OAuthService implements OAuthBackend, RemoteAuth {
     const flow = this.pending.get(state);
     this.pending.delete(state);
     if (!flow || Date.now() - flow.createdAt > OAUTH_DEFAULTS.flowTtlMs) {
-      throw badInput('This sign-in has expired or was already used. Start it again from MCP Router.');
+      throw httpBadInput('This sign-in has expired or was already used. Start it again from MCP Router.');
     }
     return flow;
   }
@@ -370,7 +373,7 @@ export class OAuthService implements OAuthBackend, RemoteAuth {
   private remoteUrl(serverName: string): string {
     const config = this.store.getServer(serverName);
     if (config?.transport.type !== TRANSPORT_STREAMABLE_HTTP) {
-      throw badInput(`Server "${serverName}" is not a remote server, so it has no sign-in`);
+      throw httpBadInput(`Server "${serverName}" is not a remote server, so it has no sign-in`);
     }
     return config.transport.url;
   }
@@ -388,10 +391,10 @@ export class OAuthService implements OAuthBackend, RemoteAuth {
     try {
       response = await this.knock(serverName, url);
     } catch (cause) {
-      throw upstreamFailed(`Could not reach server "${serverName}"`, errorMessage(cause), { cause });
+      throw httpUpstreamFailed(`Could not reach server "${serverName}"`, errorMessage(cause), { cause });
     }
     if (response.status !== HttpStatus.Unauthorized) {
-      throw badInput(
+      throw httpBadInput(
         `Server "${serverName}" did not ask for a sign-in`,
         `It answered ${response.status} without a token, so it does not use OAuth.`,
       );
