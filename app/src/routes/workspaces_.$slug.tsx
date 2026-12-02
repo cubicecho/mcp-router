@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { CardLayout } from '@/components/card-layout';
 import { ConfirmButton } from '@/components/confirm-button';
 import { CapabilityTabs } from '@/components/domain/capability/capability-tabs';
+import { parseCapabilityView } from '@/components/domain/capability/capability-view';
 import { MembersCard } from '@/components/domain/workspace/members-card';
 import { WorkspaceDialog } from '@/components/domain/workspace/workspace-dialog';
 import { LoadState } from '@/components/load-state';
@@ -22,6 +23,7 @@ import { useCanManage } from '@/lib/viewer';
 
 /** The `/workspaces/$slug` route. */
 export const Route = createFileRoute('/workspaces_/$slug')({
+  validateSearch: parseCapabilityView,
   component: WorkspaceDetailPage,
 });
 
@@ -34,6 +36,7 @@ function WorkspaceDetailPage() {
   const toasts = useToasts();
   const canManage = useCanManage();
   const { slug } = Route.useParams();
+  const view = Route.useSearch();
   const navigate = useNavigate();
   const query = useWorkspace(slug);
   const { data: workspace } = query;
@@ -164,7 +167,11 @@ function WorkspaceDetailPage() {
 
               <MembersCard workspace={workspace} />
 
-              <CapabilityTabs scope={scope} />
+              <CapabilityTabs
+                scope={scope}
+                view={view}
+                onViewChange={(next) => navigate({ to: '/workspaces/$slug', params: { slug }, search: next })}
+              />
 
               {editOpen && (
                 <WorkspaceDialog

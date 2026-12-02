@@ -18,6 +18,7 @@ import { formatAgo, formatDateTime } from '@/lib/format';
 import { useCapabilityActivity, useClearActivity } from '@/lib/queries';
 import { useToasts } from '@/lib/toast';
 import { useCanManage } from '@/lib/viewer';
+import { type ActivityFilters, isOutcomeFilter, OutcomeFilter } from './capability-view.ts';
 import { DataBlock } from './data-block.tsx';
 
 /** How a call's outcome is drawn. */
@@ -40,10 +41,6 @@ const CALL_SUCCEEDED = { variant: 'secondary', label: 'ok' } as const satisfies 
 /** How a call that failed is drawn. */
 const CALL_FAILED = { variant: 'destructive', label: 'error' } as const satisfies OutcomeBadge;
 
-/** Which outcomes the activity list shows. */
-const OutcomeFilter = { All: 'all', Ok: 'ok', Error: 'error' } as const;
-type OutcomeFilter = (typeof OutcomeFilter)[keyof typeof OutcomeFilter];
-
 /** Whether a call with each outcome passes each filter, by whether the call succeeded. */
 const OUTCOME_FILTER_MATCHES = {
   [OutcomeFilter.All]: () => true,
@@ -60,16 +57,6 @@ const OUTCOME_FILTER_OPTIONS = [
 
 /** The method filter's value that shows every method. */
 const ALL_METHODS = 'all';
-
-/**
- * Tells whether a value is one of the outcome filter's.
- *
- * @param value - The value the filter reports.
- * @returns true when it names an outcome filter.
- */
-function isOutcomeFilter(value: string): value is OutcomeFilter {
-  return Object.hasOwn(OUTCOME_FILTER_MATCHES, value);
-}
 
 /**
  * Collapsible row for one recorded MCP call.
@@ -111,19 +98,39 @@ function ActivityRow({ entry }: { entry: ActivityEntry }) {
   );
 }
 
+/** What the activity card is given. */
+export interface ActivityCardProps {
+  /** The server or workspace whose activity log is shown and cleared. */
+  scope: CapabilityScope;
+  /** The filters, when the caller keeps them (in the URL); left out, the card keeps its own. */
+  filters?: ActivityFilters | undefined;
+  /** Called with the new filters, a filter showing everything left out. */
+  onFiltersChange?: ((filters: ActivityFilters) => void) | undefined;
+}
+
 /**
  * Card listing the recent MCP calls of a server or workspace, filterable by outcome and method.
  *
  * @param props.scope - The server or workspace whose activity log is shown and cleared.
+ * @param [props.filters] - The filters, when the caller keeps them; left out, the card keeps its own.
+ * @param [props.onFiltersChange] - Called with the new filters.
  * @returns The card.
  */
-export function ActivityCard({ scope }: { scope: CapabilityScope }) {
+export function ActivityCard(props: ActivityCardProps) {
+  const { scope } = props;
   const toasts = useToasts();
   const canManage = useCanManage();
   const { data, isPending, error, refetch, isRefetching } = useCapabilityActivity(scope);
   const clear = useClearActivity(scope);
-  const [outcome, setOutcome] = useState<OutcomeFilter>(OutcomeFilter.All);
-  const [method, setMethod] = useState(ALL_METHODS);
+  // Held here only when the caller keeps no filters of its own.
+  const [ownFilters, setOwnFilters] = useState<ActivityFilters>({});
+  const filters = props.filters ?? ownFilters;
+  const onFiltersChange = props.onFiltersChange ?? setOwnFilters;
+  const outcome = filters.outcome ?? OutcomeFilter.All;
+  const method = filters.method ?? ALL_METHODS;
+  const setOutcome = (next: OutcomeFilter) =>
+    onFiltersChange({ ...filters, outcome: next === OutcomeFilter.All ? undefined : next });
+  const setMethod = (next: string) => onFiltersChange({ ...filters, method: next === ALL_METHODS ? undefined : next });
 
   const entries = data?.entries ?? [];
   const methods = [...new Set(entries.map((entry) => entry.method))].sort();

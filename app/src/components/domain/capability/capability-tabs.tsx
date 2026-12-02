@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { ActivityCard } from '@/components/domain/capability/activity-card';
 import { PromptsCard } from '@/components/domain/capability/prompts-card';
 import { ResourcesCard } from '@/components/domain/capability/resources-card';
@@ -6,6 +7,7 @@ import { ConnectCard } from '@/components/domain/endpoint/connect-card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { type CapabilityScope, SCOPE_SERVER } from '@/lib/api';
 import { endpointPath, endpointUrl } from '@/lib/endpoint';
+import { CapabilityTab, type CapabilityView, isCapabilityTab } from './capability-view.ts';
 
 /** What the Connect tab says about the endpoint, per kind of scope. */
 const CONNECT_DESCRIPTION: Record<CapabilityScope['kind'], (label: string) => string> = {
@@ -13,36 +15,63 @@ const CONNECT_DESCRIPTION: Record<CapabilityScope['kind'], (label: string) => st
   workspace: () => `Point an MCP client at this workspace's aggregate endpoint (tools are <server>__-namespaced).`,
 };
 
+/** What the capability tabs are given. */
+export interface CapabilityTabsProps {
+  /** The server or workspace every tab reads from. */
+  scope: CapabilityScope;
+  /** The open tab and the activity filters, when the caller keeps them (in the URL); left out, the tabs keep their own. */
+  view?: CapabilityView | undefined;
+  /** Called with the new view, each part at its default left out. */
+  onViewChange?: ((view: CapabilityView) => void) | undefined;
+}
+
 /**
  * The tools, resources, prompts, activity and connect tabs of one server or workspace.
  *
  * @param props.scope - The server or workspace every tab reads from.
- * @returns The tabs, opened on Tools.
+ * @param [props.view] - The open tab and the activity filters, when the caller keeps them.
+ * @param [props.onViewChange] - Called with the new view.
+ * @returns The tabs, opened on Tools unless the view says otherwise.
  */
-export function CapabilityTabs({ scope }: { scope: CapabilityScope }) {
+export function CapabilityTabs(props: CapabilityTabsProps) {
+  const { scope } = props;
+  // Held here only when the caller keeps no view of its own.
+  const [ownView, setOwnView] = useState<CapabilityView>({});
+  const view = props.view ?? ownView;
+  const onViewChange = props.onViewChange ?? setOwnView;
   const label = scope.kind === SCOPE_SERVER ? scope.name : scope.slug;
+  const handleTabChange = (tab: string) => {
+    if (isCapabilityTab(tab)) {
+      onViewChange({ ...view, tab: tab === CapabilityTab.Tools ? undefined : tab });
+    }
+  };
+
   return (
-    <Tabs defaultValue="tools">
+    <Tabs value={view.tab ?? CapabilityTab.Tools} onValueChange={handleTabChange}>
       <TabsList>
-        <TabsTrigger value="tools">Tools</TabsTrigger>
-        <TabsTrigger value="resources">Resources</TabsTrigger>
-        <TabsTrigger value="prompts">Prompts</TabsTrigger>
-        <TabsTrigger value="activity">Activity</TabsTrigger>
-        <TabsTrigger value="connect">Connect</TabsTrigger>
+        <TabsTrigger value={CapabilityTab.Tools}>Tools</TabsTrigger>
+        <TabsTrigger value={CapabilityTab.Resources}>Resources</TabsTrigger>
+        <TabsTrigger value={CapabilityTab.Prompts}>Prompts</TabsTrigger>
+        <TabsTrigger value={CapabilityTab.Activity}>Activity</TabsTrigger>
+        <TabsTrigger value={CapabilityTab.Connect}>Connect</TabsTrigger>
       </TabsList>
-      <TabsContent value="tools">
+      <TabsContent value={CapabilityTab.Tools}>
         <ToolsCard scope={scope} />
       </TabsContent>
-      <TabsContent value="resources">
+      <TabsContent value={CapabilityTab.Resources}>
         <ResourcesCard scope={scope} />
       </TabsContent>
-      <TabsContent value="prompts">
+      <TabsContent value={CapabilityTab.Prompts}>
         <PromptsCard scope={scope} />
       </TabsContent>
-      <TabsContent value="activity">
-        <ActivityCard scope={scope} />
+      <TabsContent value={CapabilityTab.Activity}>
+        <ActivityCard
+          scope={scope}
+          filters={{ outcome: view.outcome, method: view.method }}
+          onFiltersChange={(filters) => onViewChange({ ...view, ...filters })}
+        />
       </TabsContent>
-      <TabsContent value="connect">
+      <TabsContent value={CapabilityTab.Connect}>
         <ConnectCard
           endpoint={endpointUrl(endpointPath(scope))}
           label={label}
