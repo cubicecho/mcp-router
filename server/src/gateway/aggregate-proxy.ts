@@ -19,7 +19,7 @@ import {
 } from '@modelcontextprotocol/sdk/types.js';
 import { SERVER_VERSION } from '../core/version.ts';
 import { callOptions } from './call-options.ts';
-import { emptyOnMissing, PROXY_CAPABILITIES } from './capability.ts';
+import { EMPTY_COMPLETION, emptyOnMissing, PROXY_CAPABILITIES } from './capability.ts';
 import { collectFrom } from './fan-out.ts';
 import { McpMethod } from './mcp-method.ts';
 import {
@@ -33,7 +33,7 @@ import {
 } from './naming.ts';
 import { subscribeHeld, unsubscribeHeld } from './subscriptions.ts';
 import { namespaceResultLinks } from './tool-result.ts';
-import { EMPTY_COMPLETION, type ProxyDeps, track } from './track.ts';
+import { type ProxyDeps, track } from './track.ts';
 
 /** The type of a completion ref that points at a prompt; the other kind points at a resource. */
 const PROMPT_REF = 'ref/prompt' as const;

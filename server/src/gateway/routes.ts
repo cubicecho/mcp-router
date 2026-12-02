@@ -40,8 +40,6 @@ export interface McpRouterDeps {
 export function createMcpRouter(deps: McpRouterDeps): Router {
   const { store, manager, sessions } = deps;
   const router = Router();
-  const resume = (req: Request, res: Response): Promise<boolean> => sessions.resume(req, res);
-  const start: SessionRegistry['start'] = (req, res, buildServer, wire) => sessions.start(req, res, buildServer, wire);
 
   const everyServer = globalScope(manager);
 
@@ -71,7 +69,7 @@ export function createMcpRouter(deps: McpRouterDeps): Router {
    * @param scope - The servers the session merges, and the instance each reaches.
    */
   const startAggregate = (req: Request, res: Response, scope: EndpointScope): Promise<void> =>
-    start(
+    sessions.start(
       req,
       res,
       () => createAggregateServer(scopedDeps(manager, scope), scopedInstructions(manager, scope)),
@@ -79,7 +77,7 @@ export function createMcpRouter(deps: McpRouterDeps): Router {
     );
 
   router.all('/', async (req, res) => {
-    if (await resume(req, res)) {
+    if (await sessions.resume(req, res)) {
       return;
     }
     await startAggregate(req, res, everyServer);
@@ -87,7 +85,7 @@ export function createMcpRouter(deps: McpRouterDeps): Router {
 
   // A workspace's aggregate over its own instances. Registered before '/:name' so the two segments never reach it.
   router.all('/w/:slug', async (req, res) => {
-    if (await resume(req, res)) {
+    if (await sessions.resume(req, res)) {
       return;
     }
     const slug = req.params.slug;
@@ -111,7 +109,7 @@ export function createMcpRouter(deps: McpRouterDeps): Router {
   });
 
   router.all('/:name', async (req, res) => {
-    if (await resume(req, res)) {
+    if (await sessions.resume(req, res)) {
       return;
     }
     const name = req.params.name;
@@ -121,7 +119,7 @@ export function createMcpRouter(deps: McpRouterDeps): Router {
       sendError(res, httpNotFound(`Unknown or disabled server "${name}": check the name, and enable it in MCP Router`));
       return;
     }
-    await start(
+    await sessions.start(
       req,
       res,
       async () => createProxyServer(name, scopedDeps(manager, everyServer), await connectedHandshake(name)),

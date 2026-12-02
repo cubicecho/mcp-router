@@ -284,6 +284,37 @@ const RUNTIME_STATE: Record<McpStatus, ServerRuntimeState> = {
 };
 
 /**
+ * Joins the router's bookkeeping with the pool's connection row into the status the API reports.
+ *
+ * @param meta - The config and call bookkeeping.
+ * @param state - The pool's row; undefined reads as stopped.
+ * @param [remoteAuth] - For a remote server's sign-in.
+ * @returns The status, with the pool's empty-string "no error" reported as absent, and the config without its OAuth
+ * tokens. A server that is not running because its last connect stopped at a login reads `needs-auth`.
+ */
+function toStatus(meta: ServerMeta, state: McpServerState | undefined, remoteAuth?: RemoteAuth): ServerStatus {
+  const { oauth: _secret, ...config } = meta.config;
+  const runtime = state ? RUNTIME_STATE[state.status] : ServerRuntimeState.Stopped;
+  const blocked =
+    (runtime === ServerRuntimeState.Error || runtime === ServerRuntimeState.Stopped) &&
+    meta.config.enabled &&
+    remoteAuth?.requiresSignIn(meta.config.name) === true;
+  const oauth = remoteAuth?.status(meta.config);
+  return {
+    config,
+    ...(oauth ? { oauth } : {}),
+    state: blocked ? ServerRuntimeState.NeedsAuth : runtime,
+    pid: state?.pid,
+    startedAt: state?.startedAt,
+    // The pool reports "no error" as an empty string; this API reports it as absent.
+    lastError: state?.error || undefined,
+    toolCount: meta.toolCount,
+    callCount: meta.callCount,
+    lastCalledAt: meta.lastCalledAt,
+  };
+}
+
+/**
  * One downstream MCP client per managed instance, over `@cubicecho/agent-mcp-pool`.
  *
  * @remarks
@@ -744,35 +775,4 @@ export class GatewayManager {
   async stopAll(): Promise<void> {
     await this.pool.shutdown();
   }
-}
-
-/**
- * Joins the router's bookkeeping with the pool's connection row into the status the API reports.
- *
- * @param meta - The config and call bookkeeping.
- * @param state - The pool's row; undefined reads as stopped.
- * @param [remoteAuth] - For a remote server's sign-in.
- * @returns The status, with the pool's empty-string "no error" reported as absent, and the config without its OAuth
- * tokens. A server that is not running because its last connect stopped at a login reads `needs-auth`.
- */
-function toStatus(meta: ServerMeta, state: McpServerState | undefined, remoteAuth?: RemoteAuth): ServerStatus {
-  const { oauth: _secret, ...config } = meta.config;
-  const runtime = state ? RUNTIME_STATE[state.status] : ServerRuntimeState.Stopped;
-  const blocked =
-    (runtime === ServerRuntimeState.Error || runtime === ServerRuntimeState.Stopped) &&
-    meta.config.enabled &&
-    remoteAuth?.requiresSignIn(meta.config.name) === true;
-  const oauth = remoteAuth?.status(meta.config);
-  return {
-    config,
-    ...(oauth ? { oauth } : {}),
-    state: blocked ? ServerRuntimeState.NeedsAuth : runtime,
-    pid: state?.pid,
-    startedAt: state?.startedAt,
-    // The pool reports "no error" as an empty string; this API reports it as absent.
-    lastError: state?.error || undefined,
-    toolCount: meta.toolCount,
-    callCount: meta.callCount,
-    lastCalledAt: meta.lastCalledAt,
-  };
 }
