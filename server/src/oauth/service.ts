@@ -1,8 +1,11 @@
 import { randomBytes } from 'node:crypto';
+import { errorMessage } from '@cubicecho/server-kit/graphql';
 import {
   HttpStatus,
+  MS_PER_MINUTE,
   MS_PER_SECOND,
   type OAuthClientRequest,
+  ROUTER_NAME,
   type ServerConfig,
   type ServerOAuth,
   type ServerOAuthStatus,
@@ -19,9 +22,12 @@ import { LATEST_PROTOCOL_VERSION } from '@modelcontextprotocol/sdk/types.js';
 import { publicUrl } from '../config/env.ts';
 import type { ConfigStore } from '../config/store.ts';
 import { OAUTH_DEFAULTS } from '../core/defaults.ts';
-import { badInput, errorMessage, upstreamFailed } from '../core/errors.ts';
+import { httpBadInput, httpUpstreamFailed } from '../core/errors.ts';
 import { SERVER_VERSION } from '../core/version.ts';
 import { type OAuthBackend, type PendingFlow, StoredOAuthProvider } from './provider.ts';
+
+/** How long a started sign-in lasts, in ms. */
+const FLOW_TTL_MS = OAUTH_DEFAULTS.flowTtlMinutes * MS_PER_MINUTE;
 
 /** What the gateway asks about a remote server's sign-in. */
 export interface RemoteAuth {
@@ -46,6 +52,11 @@ export interface OAuthServiceOptions {
   onChange?: (serverName: string) => Promise<void>;
   /** What the sign-in's own requests (discovery, registration, token exchange) are made with. */
   fetch?: FetchLike;
+  /**
+   * The clock a started sign-in's age is read from, in ms since the epoch. Tests pass their own.
+   * @defaultValue `Date.now`
+   */
+  now?: () => number;
 }
 
 /**
@@ -91,12 +102,14 @@ export function applyOAuthClient(
  * A token is the old server's: sending it to whatever the URL now points at would hand it to a stranger.
  */
 export function dropSignInOnMove(previous: ServerConfig, next: ServerConfig): ServerConfig {
-  if (
-    previous.transport.type !== TRANSPORT_STREAMABLE_HTTP ||
-    next.transport.type !== TRANSPORT_STREAMABLE_HTTP ||
-    !next.oauth ||
-    new URL(previous.transport.url).origin === new URL(next.transport.url).origin
-  ) {
+  if (previous.transport.type !== TRANSPORT_STREAMABLE_HTTP || next.transport.type !== TRANSPORT_STREAMABLE_HTTP) {
+    return next;
+  }
+  if (!next.oauth) {
+    return next;
+  }
+  const keepsOrigin = new URL(previous.transport.url).origin === new URL(next.transport.url).origin;
+  if (keepsOrigin) {
     return next;
   }
   const { tokens: _tokens, tokensSavedAt: _savedAt, clientInformation: _client, redirectUri: _r, ...kept } = next.oauth;
@@ -113,6 +126,7 @@ export function dropSignInOnMove(previous: ServerConfig, next: ServerConfig): Se
 export class OAuthService implements OAuthBackend, RemoteAuth {
   private readonly store: ConfigStore;
   private readonly fetchFn: FetchLike;
+  private readonly now: () => number;
   private onChange: (serverName: string) => Promise<void>;
   private readonly pending = new Map<string, PendingFlow>();
   private readonly discoveryByServer = new Map<string, OAuthDiscoveryState>();
@@ -120,21 +134,45 @@ export class OAuthService implements OAuthBackend, RemoteAuth {
   /** One write at a time per server, so a refresh racing a sign-out cannot interleave read-modify-writes. */
   private readonly writes = new Map<string, Promise<void>>();
 
+  /**
+   * Builds the service over the config store, where sign-ins are kept.
+   *
+   * @param store - The config store.
+   * @param [options] - What runs after a sign-in, and the fetch and clock tests replace.
+   */
   constructor(store: ConfigStore, options: OAuthServiceOptions = {}) {
     this.store = store;
     this.fetchFn = options.fetch ?? fetch;
+    this.now = options.now ?? Date.now;
     this.onChange = options.onChange ?? (async () => {});
   }
 
-  /** Sets what runs after a sign-in or sign-out; the gateway is built after this service. */
+  /**
+   * Sets what runs after a sign-in or sign-out; the gateway is built after this service.
+   *
+   * @param onChange - Dials the server's connections again.
+   */
   setOnChange(onChange: (serverName: string) => Promise<void>): void {
     this.onChange = onChange;
   }
 
+  /**
+   * Reads a server's stored sign-in.
+   *
+   * @param serverName - The server.
+   * @returns Its sign-in, or undefined when it has none or no such server exists.
+   */
   read(serverName: string): ServerOAuth | undefined {
     return this.store.getServer(serverName)?.oauth;
   }
 
+  /**
+   * Replaces a server's stored sign-in with what `mutate` makes of it, one write per server at a time.
+   *
+   * @param serverName - The server; a write for one deleted meanwhile does nothing.
+   * @param mutate - Makes the new sign-in from the stored one.
+   * @returns When the write is stored.
+   */
   write(serverName: string, mutate: (current: ServerOAuth) => ServerOAuth): Promise<void> {
     const previous = this.writes.get(serverName) ?? Promise.resolve();
     const next = previous
@@ -154,10 +192,22 @@ export class OAuthService implements OAuthBackend, RemoteAuth {
     return next;
   }
 
+  /**
+   * What discovery found last for a server.
+   *
+   * @param serverName - The server.
+   * @returns The kept results, or undefined.
+   */
   discovery(serverName: string): OAuthDiscoveryState | undefined {
     return this.discoveryByServer.get(serverName);
   }
 
+  /**
+   * Keeps a server's discovery results in memory, or forgets them.
+   *
+   * @param serverName - The server.
+   * @param state - The results, or undefined to forget them.
+   */
   saveDiscovery(serverName: string, state: OAuthDiscoveryState | undefined): void {
     if (state) {
       this.discoveryByServer.set(serverName, state);
@@ -166,18 +216,41 @@ export class OAuthService implements OAuthBackend, RemoteAuth {
     }
   }
 
+  /**
+   * Notes that a server asked for a login nobody can do from here, until tokens are stored for it.
+   *
+   * @param serverName - The server.
+   */
   markNeedsSignIn(serverName: string): void {
     this.needsSignIn.add(serverName);
   }
 
+  /**
+   * The provider a remote server's transport signs its requests with.
+   *
+   * @param serverName - The base server; a workspace instance signs in as its server.
+   * @returns A provider with no flow, over the stored sign-in.
+   */
   providerFor(serverName: string): OAuthClientProvider {
     return new StoredOAuthProvider(this, serverName);
   }
 
+  /**
+   * Whether a server is waiting on a sign-in.
+   *
+   * @param serverName - The server.
+   * @returns True once it asked for a login, until tokens are stored for it.
+   */
   requiresSignIn(serverName: string): boolean {
     return this.needsSignIn.has(serverName);
   }
 
+  /**
+   * Where a server's sign-in stands, without any secret.
+   *
+   * @param config - The server's config.
+   * @returns The status, or undefined for a stdio server.
+   */
   status(config: ServerConfig): ServerOAuthStatus | undefined {
     if (config.transport.type !== TRANSPORT_STREAMABLE_HTTP) {
       return undefined;
@@ -205,7 +278,7 @@ export class OAuthService implements OAuthBackend, RemoteAuth {
    * @param serverName - A streamable-http server.
    * @param uiOrigin - The UI's origin; the router's address too, when `PUBLIC_URL` is unset.
    * @returns The login page to open, or `signedIn` when the stored sign-in turned out to still work.
-   * Throws a 400 for a stdio server or one that does not ask for a login, and a 502 when its login cannot be reached.
+   * @throws A 400 for a stdio server or one that does not ask for a login, and a 502 when its login cannot be reached.
    */
   async start(serverName: string, uiOrigin: string): Promise<{ authorizationUrl?: string; signedIn: boolean }> {
     const url = this.remoteUrl(serverName);
@@ -216,7 +289,7 @@ export class OAuthService implements OAuthBackend, RemoteAuth {
       serverName,
       base: publicUrl() ?? uiOrigin,
       uiOrigin,
-      createdAt: Date.now(),
+      createdAt: this.now(),
     };
     this.pending.set(flow.state, flow);
     let result: Awaited<ReturnType<typeof auth>>;
@@ -229,7 +302,9 @@ export class OAuthService implements OAuthBackend, RemoteAuth {
       });
     } catch (cause) {
       this.pending.delete(flow.state);
-      throw upstreamFailed(`Could not start the sign-in for server "${serverName}"`, errorMessage(cause), { cause });
+      throw httpUpstreamFailed(`Could not start the sign-in for server "${serverName}"`, errorMessage(cause), {
+        cause,
+      });
     }
     if (result === 'AUTHORIZED') {
       this.pending.delete(flow.state);
@@ -278,8 +353,8 @@ export class OAuthService implements OAuthBackend, RemoteAuth {
    *
    * @param state - The `state` the login echoed; it must name a flow this process started and that has not expired.
    * @param code - The authorization code.
-   * @returns Which server signed in, and where the UI is. Throws a 400 for an unknown or expired `state`, and a 502
-   * when the exchange fails.
+   * @returns Which server signed in, and where the UI is.
+   * @throws A 400 for an unknown or expired `state`, and a 502 when the exchange fails.
    */
   async finish(state: string, code: string): Promise<FinishedFlow> {
     const flow = this.take(state);
@@ -291,7 +366,7 @@ export class OAuthService implements OAuthBackend, RemoteAuth {
         fetchFn: this.fetchFn,
       });
     } catch (cause) {
-      throw upstreamFailed(`Signing in to server "${flow.serverName}" failed`, errorMessage(cause), { cause });
+      throw httpUpstreamFailed(`Signing in to server "${flow.serverName}" failed`, errorMessage(cause), { cause });
     }
     this.needsSignIn.delete(flow.serverName);
     await this.onChange(flow.serverName);
@@ -325,7 +400,11 @@ export class OAuthService implements OAuthBackend, RemoteAuth {
     await this.onChange(serverName);
   }
 
-  /** Forgets everything held in memory for a deleted server. */
+  /**
+   * Forgets everything held in memory for a deleted server.
+   *
+   * @param serverName - The deleted server.
+   */
   forget(serverName: string): void {
     this.needsSignIn.delete(serverName);
     this.discoveryByServer.delete(serverName);
@@ -340,22 +419,25 @@ export class OAuthService implements OAuthBackend, RemoteAuth {
    * The flow a callback names, removed so a `state` works once.
    *
    * @param state - From the callback.
-   * @returns The flow. Throws a 400 when there is none, or it is older than `OAUTH_DEFAULTS.flowTtlMs`.
+   * @returns The flow.
+   * @throws A 400 when there is none, or it is older than `OAUTH_DEFAULTS.flowTtlMinutes`.
    */
   private take(state: string): PendingFlow {
     const flow = this.pending.get(state);
     this.pending.delete(state);
-    if (!flow || Date.now() - flow.createdAt > OAUTH_DEFAULTS.flowTtlMs) {
-      throw badInput('This sign-in has expired or was already used. Start it again from MCP Router.');
+    const isSpent = !flow || this.now() - flow.createdAt > FLOW_TTL_MS;
+    if (isSpent) {
+      throw httpBadInput('This sign-in has expired or was already used. Start it again from MCP Router.');
     }
     return flow;
   }
 
   /** Drops the flows nobody finished. */
   private prune(): void {
-    const cutoff = Date.now() - OAUTH_DEFAULTS.flowTtlMs;
+    const cutoff = this.now() - FLOW_TTL_MS;
     for (const [state, flow] of this.pending) {
-      if (flow.createdAt < cutoff) {
+      const isExpired = flow.createdAt < cutoff;
+      if (isExpired) {
         this.pending.delete(state);
       }
     }
@@ -365,12 +447,13 @@ export class OAuthService implements OAuthBackend, RemoteAuth {
    * A server's URL, for a server that can sign in at all.
    *
    * @param serverName - The server.
-   * @returns Its streamable-http URL. Throws a 400 for an unknown or stdio server.
+   * @returns Its streamable-http URL.
+   * @throws A 400 for an unknown or stdio server.
    */
   private remoteUrl(serverName: string): string {
     const config = this.store.getServer(serverName);
     if (config?.transport.type !== TRANSPORT_STREAMABLE_HTTP) {
-      throw badInput(`Server "${serverName}" is not a remote server, so it has no sign-in`);
+      throw httpBadInput(`Server "${serverName}" is not a remote server, so it has no sign-in`);
     }
     return config.transport.url;
   }
@@ -380,18 +463,18 @@ export class OAuthService implements OAuthBackend, RemoteAuth {
    *
    * @param serverName - For the messages.
    * @param url - The server's URL.
-   * @returns The `WWW-Authenticate` hints: where its resource metadata is, which scopes it wants. Throws a 400 when it
-   * answers without asking for a login, and a 502 when it cannot be reached.
+   * @returns The `WWW-Authenticate` hints: where its resource metadata is, which scopes it wants.
+   * @throws A 400 when it answers without asking for a login, and a 502 when it cannot be reached.
    */
   private async challenge(serverName: string, url: string): Promise<{ resourceMetadataUrl?: URL; scope?: string }> {
     let response: Response;
     try {
       response = await this.knock(serverName, url);
     } catch (cause) {
-      throw upstreamFailed(`Could not reach server "${serverName}"`, errorMessage(cause), { cause });
+      throw httpUpstreamFailed(`Could not reach server "${serverName}"`, errorMessage(cause), { cause });
     }
     if (response.status !== HttpStatus.Unauthorized) {
-      throw badInput(
+      throw httpBadInput(
         `Server "${serverName}" did not ask for a sign-in`,
         `It answered ${response.status} without a token, so it does not use OAuth.`,
       );
@@ -406,7 +489,8 @@ export class OAuthService implements OAuthBackend, RemoteAuth {
    * @param serverName - Whose configured headers to send.
    * @param url - Where.
    * @param [signal] - Aborts the request.
-   * @returns The response, its body already discarded. Rejects when the server cannot be reached.
+   * @returns The response, its body already discarded.
+   * @throws When the server cannot be reached.
    */
   private async knock(serverName: string, url: string, signal?: AbortSignal): Promise<Response> {
     const transport = this.store.getServer(serverName)?.transport;
@@ -426,7 +510,7 @@ export class OAuthService implements OAuthBackend, RemoteAuth {
         params: {
           protocolVersion: LATEST_PROTOCOL_VERSION,
           capabilities: {},
-          clientInfo: { name: 'mcp-router', version: SERVER_VERSION },
+          clientInfo: { name: ROUTER_NAME, version: SERVER_VERSION },
         },
       }),
     });

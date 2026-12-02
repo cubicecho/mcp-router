@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events';
 import { hostname } from 'node:os';
 import path from 'node:path';
 import { hostSlug } from '@cubicecho/mcp-discovery';
+import { errorMessage } from '@cubicecho/server-kit/graphql';
 import {
   type Registry,
   type ServerConfig,
@@ -12,7 +13,6 @@ import {
   workspaceConfigSchema,
 } from '@mcp-router/shared';
 import { asc, eq } from 'drizzle-orm';
-import { errorMessage } from '../core/errors.ts';
 import type { DB } from '../db/client.ts';
 import { registries } from '../db/tables/registries.ts';
 import { servers } from '../db/tables/servers.ts';
@@ -92,8 +92,8 @@ export class ConfigStore extends EventEmitter<{ change: [ConfigState] }> {
    * Re-reads everything from the database and emits 'change'. Whatever writes the tables directly calls this after
    * it commits.
    *
-   * @returns The new state. Rejects when the settings row is invalid; an invalid server or workspace is logged and
-   * skipped.
+   * @returns The new state. An invalid server or workspace is logged and skipped.
+   * @throws When the settings row is invalid.
    */
   async reload(): Promise<ConfigState> {
     await this.loadAll();
@@ -167,7 +167,8 @@ export class ConfigStore extends EventEmitter<{ change: [ConfigState] }> {
    * Merges a partial settings update and stores it.
    *
    * @param patch - The fields to change; the rest keep their values.
-   * @returns The merged settings. Throws, changing nothing, when the result fails validation.
+   * @returns The merged settings.
+   * @throws When the result fails validation, having changed nothing.
    */
   async updateSettings(patch: Partial<SettingsFile>): Promise<SettingsFile> {
     const next = settingsFileSchema.parse({ ...this.settings, ...patch });
@@ -180,7 +181,8 @@ export class ConfigStore extends EventEmitter<{ change: [ConfigState] }> {
    * Creates or replaces a server config. Replacing keeps the server's workspace memberships.
    *
    * @param config - The config; its `name` is the key.
-   * @returns The config as stored. Throws when it fails validation.
+   * @returns The config as stored.
+   * @throws When it fails validation.
    */
   async saveServer(config: ServerConfig): Promise<ServerConfig> {
     const parsed = serverConfigSchema.parse(config);
@@ -222,7 +224,8 @@ export class ConfigStore extends EventEmitter<{ change: [ConfigState] }> {
    * Creates or replaces a workspace config with exactly the members it names.
    *
    * @param config - The config; its `slug` is the key. A member naming no existing server is not stored (logged).
-   * @returns The config as stored. Throws when it fails validation.
+   * @returns The config as stored.
+   * @throws When it fails validation.
    */
   async saveWorkspace(config: WorkspaceConfig): Promise<WorkspaceConfig> {
     const parsed = workspaceConfigSchema.parse(config);
@@ -275,7 +278,8 @@ export class ConfigStore extends EventEmitter<{ change: [ConfigState] }> {
   /**
    * Reads the settings row, storing it when the instance id had to be filled in.
    *
-   * @returns The settings. Throws when the row fails validation.
+   * @returns The settings.
+   * @throws When the row fails validation.
    */
   private async loadSettings(): Promise<SettingsFile> {
     const row = await this.readSettingsRow();
@@ -300,7 +304,8 @@ export class ConfigStore extends EventEmitter<{ change: [ConfigState] }> {
   /**
    * Reads the registries.
    *
-   * @returns The registries, oldest first. Throws when a row fails validation.
+   * @returns The registries, oldest first.
+   * @throws When a row fails validation.
    */
   private async loadRegistries(): Promise<Registry[]> {
     const rows = await this.db.select().from(registries).orderBy(asc(registries.createdAt), asc(registries.name));

@@ -1,8 +1,8 @@
 // Every fixed value someone might tune, as plain data. Nothing here computes, reads the environment or imports.
-// What an operator can change at run time lives in the settings row (`SETTINGS_DEFAULTS` in the shared package).
+// What an operator can change at run time lives in the settings row (`ROUTER_DEFAULTS` in the shared package).
 
-/** Settings for the HTTP doors. */
-export interface HttpSettings {
+/** Settings for the HTTP doors and the connections through them. */
+export interface ConnectionSettings {
   /**
    * Idle time before an inbound keep-alive connection is closed, in ms. Above the 60 s nginx and ALB hold theirs.
    * `HTTP_KEEP_ALIVE_TIMEOUT_MS` overrides it.
@@ -13,63 +13,65 @@ export interface HttpSettings {
    * allow. `HTTP_OUTBOUND_KEEP_ALIVE_TIMEOUT_MS` overrides it.
    */
   outboundKeepAliveTimeoutMs: number;
-  /** Largest JSON body /graphql, /admin/mcp and /mcp accept, as `express.json` reads it. */
+  /**
+   * Largest JSON body /graphql, /admin/mcp and /mcp accept, as `express.json` reads it. Overrides server-kit's
+   * `HTTP_DEFAULTS.bodyLimit` (1 MB): a proxied tool call can carry a whole file.
+   */
   bodyLimit: string;
 }
 
-/** The fixed HTTP settings this build ships with. */
-export const HTTP_DEFAULTS: Readonly<HttpSettings> = Object.freeze({
+/** The fixed connection settings this build ships with. */
+export const CONNECTION_DEFAULTS: Readonly<ConnectionSettings> = Object.freeze({
   keepAliveTimeoutMs: 75_000,
   outboundKeepAliveTimeoutMs: 30_000,
   bodyLimit: '4mb',
 });
 
-/** Sign-in and credential settings. */
-export interface AuthSettings {
+/** Who may get in, and for how long a new router may be set up. */
+export interface SecretSettings {
   /** Shortest signing secret production accepts, in characters. `openssl rand -hex 32` gives twice this. */
   minSecretLength: number;
   /** Whether anyone who can reach a new instance may set it up for a while after it starts. `OPEN_SETUP` overrides it. */
   openSetup: boolean;
-  /** What the login page's OIDC button calls the provider. `OIDC_NAME` overrides it. */
-  oidcName: string;
-  /** How a confidential OIDC client sends its secret. `OIDC_CLIENT_AUTH` overrides it. */
-  oidcClientAuth: 'client_secret_basic' | 'client_secret_post';
-  /** How long pairing waits on the provider before calling it unreachable, in ms. */
-  oidcPairingTimeoutMs: number;
 }
 
-/** The fixed sign-in settings this build ships with. */
-export const AUTH_DEFAULTS: Readonly<AuthSettings> = Object.freeze({
+/** The fixed secret and setup settings this build ships with. */
+export const SECRET_DEFAULTS: Readonly<SecretSettings> = Object.freeze({
   minSecretLength: 32,
   openSetup: false,
-  oidcName: 'SSO',
-  // The default the OIDC spec names.
-  oidcClientAuth: 'client_secret_basic',
-  oidcPairingTimeoutMs: 10_000,
 });
 
-/**
- * API keys for machine callers. The longest name and lifetime are the shared package's, since the UI's form is held to
- * them too.
- */
-export interface KeySettings {
-  /** Random characters in a new key, after its prefix. */
-  length: number;
+/** The environment's OIDC provider, and pairing one from a setup URL. */
+export interface OidcSettings {
+  /** What the login page's OIDC button calls the provider. `OIDC_NAME` overrides it. */
+  providerName: string;
+  /** How a confidential OIDC client sends its secret. `OIDC_CLIENT_AUTH` overrides it. */
+  clientAuth: 'client_secret_basic' | 'client_secret_post';
+  /** How long pairing waits on the provider before calling it unreachable, in ms. */
+  pairingTimeoutMs: number;
 }
 
-/** The fixed API key settings this build ships with. */
-export const KEY_DEFAULTS: Readonly<KeySettings> = Object.freeze({
-  length: 48,
+/** The fixed OIDC settings this build ships with. */
+export const OIDC_DEFAULTS: Readonly<OidcSettings> = Object.freeze({
+  providerName: 'SSO',
+  // The default the OIDC spec names.
+  clientAuth: 'client_secret_basic',
+  pairingTimeoutMs: 10_000,
 });
 
 /** Settings for leaving Postgres. Reaching it is server-kit's `DATABASE_DEFAULTS`. */
 export interface PoolSettings {
   /** How long running queries get at shutdown before they are cancelled. */
   closeTimeoutSeconds: number;
+  /** Idle time before TCP keepalive probes start on the lock's connection, in ms, so a dead one is noticed. */
+  lockKeepAliveDelayMs: number;
 }
 
 /** The fixed database pool settings this build ships with. */
-export const POOL_DEFAULTS: Readonly<PoolSettings> = Object.freeze({ closeTimeoutSeconds: 2 });
+export const POOL_DEFAULTS: Readonly<PoolSettings> = Object.freeze({
+  closeTimeoutSeconds: 2,
+  lockKeepAliveDelayMs: 10_000,
+});
 
 /** Settings for the downstream connections and the MCP sessions in front of them. */
 export interface GatewaySettings {
@@ -118,40 +120,31 @@ export const REGISTRY_DEFAULTS: Readonly<RegistrySettings> = Object.freeze({
 
 /** Settings for installing a server's package. */
 export interface InstallSettings {
-  /** How long one `npm install` may run before it is killed, in ms. */
-  npmTimeoutMs: number;
+  /** How long one `npm install` may run before it is killed, in seconds. */
+  npmTimeoutSeconds: number;
   /** How much of the end of npm's stderr is passed on as detail when it fails, in characters. */
   stderrTailChars: number;
 }
 
 /** The fixed install settings this build ships with. */
 export const INSTALL_DEFAULTS: Readonly<InstallSettings> = Object.freeze({
-  npmTimeoutMs: 300_000,
+  npmTimeoutSeconds: 300,
   stderrTailChars: 1_000,
 });
 
 /** Settings for the OAuth sign-in to remote servers. */
 export interface OAuthSettings {
-  /** How long a started sign-in waits for its callback before the link stops working, in ms. */
-  flowTtlMs: number;
+  /** How long a started sign-in waits for its callback before the link stops working, in minutes. */
+  flowTtlMinutes: number;
   /** How long the after-install check waits for a remote server to say whether it wants a sign-in, in ms. */
   checkTimeoutMs: number;
   /** Random bytes in a sign-in's `state`. It is sent as base64url. */
   stateBytes: number;
-  /** The router's name, as a server's login shows it on its consent page. */
-  clientName: string;
-  /** Where the login sends the browser back to, under the router's address. */
-  callbackPath: string;
-  /** Where the router's client metadata document is served, under its address. Doubles as its client id. */
-  clientMetadataPath: string;
 }
 
 /** The fixed OAuth settings this build ships with. */
 export const OAUTH_DEFAULTS: Readonly<OAuthSettings> = Object.freeze({
-  flowTtlMs: 600_000,
+  flowTtlMinutes: 10,
   checkTimeoutMs: 10_000,
   stateBytes: 32,
-  clientName: 'MCP Router',
-  callbackPath: '/oauth/callback',
-  clientMetadataPath: '/oauth/client-metadata.json',
 });

@@ -1,5 +1,5 @@
 import { listAllPrompts, listAllResources, listAllResourceTemplates, listAllTools } from '@cubicecho/agent-mcp-pool';
-import { CallVia } from '@mcp-router/shared';
+import { CallVia, ROUTER_NAME } from '@mcp-router/shared';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import {
@@ -46,7 +46,7 @@ export interface AggregateDeps extends ProxyDeps {
  */
 export function createAggregateServer(deps: AggregateDeps, instructions?: string): Server {
   const server = new Server(
-    { name: 'mcp-router', version: SERVER_VERSION },
+    { name: ROUTER_NAME, version: SERVER_VERSION },
     // The union: an aggregate never connects its members while a client is
     // initializing, so what any of them might support is the honest answer.
     { capabilities: PROXY_CAPABILITIES, instructions },

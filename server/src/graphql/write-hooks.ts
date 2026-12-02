@@ -1,4 +1,4 @@
-import { badInput } from '@cubicecho/server-kit/graphql';
+import { badInput, errorMessage } from '@cubicecho/server-kit/graphql';
 import {
   registrySchema,
   serverConfigSchema,
@@ -10,7 +10,6 @@ import type { OnWriteConfig, TableWriteHooks, WriteHookPayload } from '@vantrees
 import type { z } from 'zod';
 import { isPrivateAddress, routerUrl } from '../config/env.ts';
 import type { Context } from '../core/context.ts';
-import { errorMessage } from '../core/errors.ts';
 import { parseOrThrow } from '../core/validation.ts';
 import { applyConfig } from '../gateway/reconcile.ts';
 
@@ -163,10 +162,13 @@ function refuseLockedSettings({ args, context }: WriteHookPayload): void {
     throw badInput(`"${locked}" can't be changed through the API.`);
   }
   // Keyless /mcp is only for a router at a private address. It closes by itself at a public one, so say so now.
-  const stored = (context as Context).store.getSettings();
+  // drizzle-graphql hands every hook the context as `any`; it is always ours.
+  const { store }: Pick<Context, 'store'> = context;
+  const stored = store.getSettings();
   for (const row of rows) {
     const next = settingsFileSchema.parse({ ...stored, ...withoutNulls(row) });
-    if (next.openMcp && isPrivateAddress(routerUrl(next)) === false) {
+    const opensMcpInPublic = next.openMcp && isPrivateAddress(routerUrl(next)) === false;
+    if (opensMcpInPublic) {
       throw badInput(
         `/mcp can be opened without a key only at a private address, and the router's is ${routerUrl(next)}.`,
       );

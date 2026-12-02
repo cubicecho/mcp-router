@@ -1,7 +1,7 @@
 import type { Request, Response } from 'express';
 import { Router } from 'express';
 import type { ConfigStore } from '../config/store.ts';
-import { notFound, sendError } from '../core/errors.ts';
+import { httpNotFound, sendError } from '../core/errors.ts';
 import { createAggregateServer } from './aggregate-proxy.ts';
 import { createProxyServer } from './direct-proxy.ts';
 import {
@@ -16,19 +16,21 @@ import type { Handshake } from './handshake.ts';
 import type { GatewayManager } from './manager.ts';
 import { enabledMembers } from './members.ts';
 import { pushNotification } from './notifications.ts';
-import { SessionRegistry } from './session-registry.ts';
+import type { SessionRegistry } from './session-registry.ts';
 
 /** What the /mcp endpoints are built over. */
 export interface McpRouterDeps {
   store: ConfigStore;
   manager: GatewayManager;
+  /** Where the endpoints keep their sessions. The app owns it, so shutdown can end them. */
+  sessions: SessionRegistry;
 }
 
 /**
  * Builds the streamable-HTTP MCP endpoints, in stateful mode: `/`, `/w/:slug` and `/:name`.
  *
  * @param deps - The store that says what exists and is enabled, and the manager that reaches it.
- * @returns The router, with paths relative to /mcp and a session registry of its own.
+ * @returns The router, with paths relative to /mcp.
  *
  * @remarks
  * The initialize request mints a session (its own proxy Server + transport), reused across the session's later
@@ -36,9 +38,8 @@ export interface McpRouterDeps {
  * resources/updated, log messages) reach the client over its GET SSE stream.
  */
 export function createMcpRouter(deps: McpRouterDeps): Router {
-  const { store, manager } = deps;
+  const { store, manager, sessions } = deps;
   const router = Router();
-  const sessions = new SessionRegistry(() => store.getSettings());
   const resume = (req: Request, res: Response): Promise<boolean> => sessions.resume(req, res);
   const start: SessionRegistry['start'] = (req, res, buildServer, wire) => sessions.start(req, res, buildServer, wire);
 
@@ -92,7 +93,7 @@ export function createMcpRouter(deps: McpRouterDeps): Router {
     const slug = req.params.slug;
     const workspace = store.getWorkspace(slug);
     if (!workspace || workspace.enabled === false) {
-      sendError(res, notFound(`Unknown workspace "${slug}"`));
+      sendError(res, httpNotFound(`Unknown workspace "${slug}"`));
       return;
     }
     // Read on every call: a session outlives config edits, and a workspace
@@ -111,7 +112,7 @@ export function createMcpRouter(deps: McpRouterDeps): Router {
     const name = req.params.name;
     const config = store.getServer(name);
     if (!config || config.enabled === false) {
-      sendError(res, notFound(`Unknown server "${name}"`));
+      sendError(res, httpNotFound(`Unknown server "${name}"`));
       return;
     }
     await start(

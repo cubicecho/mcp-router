@@ -36,7 +36,7 @@ describe('boot', () => {
     () => {
       const { status, stderr } = boot({});
       expect(status).toBe(1);
-      expect(stderr).toContain('[db] DATABASE_URL is not set');
+      expect(stderr).toContain('DATABASE_URL is not set');
     },
     BOOT_TIMEOUT_MS,
   );
@@ -46,7 +46,22 @@ describe('boot', () => {
     () => {
       const { status, stderr } = boot({ DATABASE_URL: 'memory://' });
       expect(status).toBe(1);
-      expect(stderr).toContain('[db] DATABASE_URL must be a postgres:// or postgresql:// URL');
+      expect(stderr).toContain('DATABASE_URL must be a postgres:// or postgresql:// URL');
+    },
+    BOOT_TIMEOUT_MS,
+  );
+
+  it(
+    'refuses a misconfigured sign-in with one sentence and no stack trace',
+    () => {
+      // Never reached: preflight refuses before anything connects.
+      const { status, stderr } = boot({
+        DATABASE_URL: 'postgres://router@127.0.0.1:1/router',
+        OIDC_ISSUER: 'https://id',
+      });
+      expect(status).toBe(1);
+      expect(stderr).toContain('[config] OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET go together');
+      expect(stderr).not.toMatch(/^\s+at /m);
     },
     BOOT_TIMEOUT_MS,
   );

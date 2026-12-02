@@ -18,6 +18,7 @@ export type Transaction = Parameters<Parameters<DB['transaction']>[0]>[0];
 
 /** The router's database, and what boot and shutdown do with it. */
 export interface Database {
+  /** The Drizzle client every query goes through. */
   db: DB;
   /** Where it is, for the boot log, with no password in it. */
   location: string;
