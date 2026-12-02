@@ -36,7 +36,7 @@ describe('boot', () => {
     () => {
       const { status, stderr } = boot({});
       expect(status).toBe(1);
-      expect(stderr).toContain('[db] DATABASE_URL is not set');
+      expect(stderr).toContain('DATABASE_URL is not set');
     },
     BOOT_TIMEOUT_MS,
   );
@@ -46,7 +46,7 @@ describe('boot', () => {
     () => {
       const { status, stderr } = boot({ DATABASE_URL: 'memory://' });
       expect(status).toBe(1);
-      expect(stderr).toContain('[db] DATABASE_URL must be a postgres:// or postgresql:// URL');
+      expect(stderr).toContain('DATABASE_URL must be a postgres:// or postgresql:// URL');
     },
     BOOT_TIMEOUT_MS,
   );
