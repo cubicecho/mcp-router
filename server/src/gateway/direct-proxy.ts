@@ -1,4 +1,4 @@
-import { CallVia } from '@mcp-router/shared';
+import { CallVia, ROUTER_NAME } from '@mcp-router/shared';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import {
@@ -32,7 +32,7 @@ import { EMPTY_COMPLETION, type ProxyDeps, track } from './track.ts';
 export function createProxyServer(name: string, deps: ProxyDeps, downstream: Handshake = {}): Server {
   const advertised = proxyCapabilities(downstream.capabilities);
   const server = new Server(
-    { name: `mcp-router/${name}`, version: SERVER_VERSION },
+    { name: `${ROUTER_NAME}/${name}`, version: SERVER_VERSION },
     { capabilities: advertised, instructions: downstream.instructions },
   );
   const withClient = <R>(run: (client: Client) => Promise<R>) => deps.withClient(name, run, server);

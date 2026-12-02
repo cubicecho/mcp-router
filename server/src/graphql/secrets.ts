@@ -35,6 +35,20 @@ const MASKS: Readonly<Record<string, Readonly<Record<string, (value: unknown) =>
 };
 
 /**
+ * Reads a field a type has no resolver for, as GraphQL's default resolver would.
+ *
+ * @param parent - The row.
+ * @param name - The field.
+ * @returns The row's value, or undefined when the parent is no row.
+ */
+function ownField(parent: unknown, name: string): unknown {
+  if (isRecord(parent)) {
+    return parent[name];
+  }
+  return undefined;
+}
+
+/**
  * Masks the credentials on a generated schema's types, in place.
  *
  * @param types - The generated types, by name.
@@ -49,7 +63,7 @@ export function maskSecrets(types: Readonly<Record<string, GraphQLNamedType>>): 
       }
       const { resolve } = field;
       const masked: GraphQLFieldResolver<unknown, Context> = (parent, args, ctx, info) => {
-        const value = resolve ? resolve(parent, args, ctx, info) : isRecord(parent) ? parent[name] : undefined;
+        const value = resolve ? resolve(parent, args, ctx, info) : ownField(parent, name);
         return ctx.canManage ? value : mask(value);
       };
       field.resolve = masked;

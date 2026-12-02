@@ -1,4 +1,4 @@
-import type { ServerOAuth } from '@mcp-router/shared';
+import { ROUTER_TITLE, type ServerOAuth } from '@mcp-router/shared';
 import type { OAuthClientProvider, OAuthDiscoveryState } from '@modelcontextprotocol/sdk/client/auth.js';
 import { isHttpsUrl } from '@modelcontextprotocol/sdk/client/auth.js';
 import {
@@ -8,7 +8,11 @@ import {
   type OAuthTokens,
   OAuthTokensSchema,
 } from '@modelcontextprotocol/sdk/shared/auth.js';
-import { OAUTH_DEFAULTS } from '../core/defaults.ts';
+
+/** Where the login sends the browser back to, under the router's address. */
+export const OAUTH_CALLBACK_PATH = '/oauth/callback';
+/** Where the router's client metadata document is served, under its address. Doubles as its client id. */
+export const CLIENT_METADATA_PATH = '/oauth/client-metadata.json';
 
 /** A sign-in started from the UI and waiting for the login to send the browser back. */
 export interface PendingFlow {
@@ -19,7 +23,7 @@ export interface PendingFlow {
   base: string;
   /** The UI's origin; the sign-in window posts its result there. */
   uiOrigin: string;
-  /** `Date.now()` at start; the flow expires `OAUTH_DEFAULTS.flowTtlMs` after it. */
+  /** `Date.now()` at start; the flow expires `OAUTH_DEFAULTS.flowTtlMinutes` after it. */
   createdAt: number;
   /** The PKCE verifier, set when the SDK builds the authorization URL. */
   verifier?: string;
@@ -35,6 +39,7 @@ export interface OAuthBackend {
   write(serverName: string, mutate: (current: ServerOAuth) => ServerOAuth): Promise<void>;
   /** Discovery results, kept in memory only: they are cheap to redo and not worth a config write. */
   discovery(serverName: string): OAuthDiscoveryState | undefined;
+  /** Keeps the server's discovery results, or forgets them when given undefined. */
   saveDiscovery(serverName: string, state: OAuthDiscoveryState | undefined): void;
   /** Notes that the server asked for a login nobody can do from here. */
   markNeedsSignIn(serverName: string): void;
@@ -42,6 +47,11 @@ export interface OAuthBackend {
 
 /** Thrown into the SDK when a background connect would need a login; the connect fails with it. */
 export class NeedsSignInError extends Error {
+  /**
+   * Builds the error for one server.
+   *
+   * @param serverName - The server that needs a sign-in.
+   */
   constructor(serverName: string) {
     super(`Server "${serverName}" needs you to sign in`);
     this.name = 'NeedsSignInError';
@@ -55,7 +65,7 @@ export class NeedsSignInError extends Error {
  * @returns `<base>/oauth/callback`.
  */
 export function callbackUrl(base: string): string {
-  return new URL(OAUTH_DEFAULTS.callbackPath, base).toString();
+  return new URL(OAUTH_CALLBACK_PATH, base).toString();
 }
 
 /**
@@ -65,7 +75,7 @@ export function callbackUrl(base: string): string {
  * @returns `<base>/oauth/client-metadata.json`.
  */
 export function clientMetadataUrl(base: string): string {
-  return new URL(OAUTH_DEFAULTS.clientMetadataPath, base).toString();
+  return new URL(CLIENT_METADATA_PATH, base).toString();
 }
 
 /**
@@ -81,7 +91,7 @@ export function routerClientMetadata(
   options: { scope?: string; confidential?: boolean } = {},
 ): OAuthClientMetadata {
   return {
-    client_name: OAUTH_DEFAULTS.clientName,
+    client_name: ROUTER_TITLE,
     redirect_uris: [redirectUri],
     grant_types: ['authorization_code', 'refresh_token'],
     response_types: ['code'],
@@ -119,17 +129,32 @@ export class StoredOAuthProvider implements OAuthClientProvider {
     this.flow = flow;
   }
 
+  /**
+   * Reads the server's sign-in as it is stored now.
+   *
+   * @returns The stored sign-in, or an empty one when there is none.
+   */
   private stored(): ServerOAuth {
     return this.backend.read(this.serverName) ?? {};
   }
 
+  /**
+   * Where the login sends the browser back to.
+   *
+   * @returns The flow's callback URL during a sign-in; otherwise the one the stored sign-in was made with, if any.
+   */
   get redirectUrl(): string | undefined {
     return this.flow ? callbackUrl(this.flow.base) : this.stored().redirectUri;
   }
 
   /**
-   * Offered only over HTTPS during a sign-in: the SDK refuses any other URL here, even for a login that would not use
-   * it. A plain-HTTP router on a LAN is handled in `clientInformation` instead.
+   * The router's client metadata URL, for a login that takes one as a client id.
+   *
+   * @returns The URL during a sign-in over HTTPS; otherwise undefined.
+   *
+   * @remarks
+   * The SDK refuses any URL but an HTTPS one here, even for a login that would not use it. A plain-HTTP router on a
+   * LAN is handled in `clientInformation` instead.
    */
   get clientMetadataUrl(): string | undefined {
     if (!this.flow) {
@@ -139,17 +164,30 @@ export class StoredOAuthProvider implements OAuthClientProvider {
     return isHttpsUrl(url) ? url : undefined;
   }
 
+  /**
+   * The metadata the router registers a client with.
+   *
+   * @returns RFC 7591 metadata, confidential when a client secret is stored.
+   */
   get clientMetadata(): OAuthClientMetadata {
     const { scope, clientSecret } = this.stored();
     return routerClientMetadata(this.redirectUrl ?? '', { scope, confidential: clientSecret !== undefined });
   }
 
+  /**
+   * The `state` the login echoes back, which names the flow.
+   *
+   * @returns The flow's `state`, or empty without a flow.
+   */
   state(): string {
     return this.flow?.state ?? '';
   }
 
   /**
    * The client to sign in as.
+   *
+   * @returns The typed-in or stored client, the metadata URL as a client id, or undefined to let the SDK register one.
+   * @throws {@link NeedsSignInError} When there is no client and no sign-in in progress.
    *
    * @remarks
    * A typed-in client wins. A stored one is used only with the redirect URI it was set up with: a sign-in from another
@@ -164,7 +202,8 @@ export class StoredOAuthProvider implements OAuthClientProvider {
       return { client_id: stored.clientId, ...(stored.clientSecret ? { client_secret: stored.clientSecret } : {}) };
     }
     const redirect = this.redirectUrl;
-    if (stored.clientInformation && stored.redirectUri === redirect) {
+    const hasClientForThisAddress = stored.clientInformation && stored.redirectUri === redirect;
+    if (hasClientForThisAddress) {
       const parsed = OAuthClientInformationSchema.safeParse(stored.clientInformation);
       if (parsed.success) {
         return parsed.data;
@@ -178,7 +217,9 @@ export class StoredOAuthProvider implements OAuthClientProvider {
     const takesMetadataUrls =
       this.backend.discovery(this.serverName)?.authorizationServerMetadata?.client_id_metadata_document_supported ===
       true;
-    if (takesMetadataUrls && isHttpsUrl(metadataUrl) === false) {
+    // The SDK only offers an HTTPS metadata URL itself; a plain-HTTP one is offered here.
+    const offersPlainMetadataUrl = takesMetadataUrls && isHttpsUrl(metadataUrl) === false;
+    if (offersPlainMetadataUrl) {
       const info = { client_id: metadataUrl };
       await this.saveClientInformation(info);
       return info;
@@ -186,6 +227,11 @@ export class StoredOAuthProvider implements OAuthClientProvider {
     return undefined;
   }
 
+  /**
+   * Stores a registered client beside the redirect URI it was registered for.
+   *
+   * @param info - The client the login registered.
+   */
   async saveClientInformation(info: OAuthClientInformationMixed): Promise<void> {
     const redirectUri = this.redirectUrl;
     await this.backend.write(this.serverName, (current) => ({
@@ -195,6 +241,11 @@ export class StoredOAuthProvider implements OAuthClientProvider {
     }));
   }
 
+  /**
+   * The stored tokens.
+   *
+   * @returns The tokens, or undefined when none are stored or they no longer parse.
+   */
   tokens(): OAuthTokens | undefined {
     const { tokens } = this.stored();
     if (!tokens) {
@@ -204,6 +255,11 @@ export class StoredOAuthProvider implements OAuthClientProvider {
     return parsed.success ? parsed.data : undefined;
   }
 
+  /**
+   * Stores new tokens, keeping the old refresh token when a refresh sent none.
+   *
+   * @param tokens - What the login's token endpoint answered.
+   */
   async saveTokens(tokens: OAuthTokens): Promise<void> {
     const redirectUri = this.redirectUrl;
     await this.backend.write(this.serverName, (current) => ({
@@ -215,7 +271,11 @@ export class StoredOAuthProvider implements OAuthClientProvider {
     }));
   }
 
-  /** Captures the login URL for the UI; in the background there is nobody to send there, so it marks the server. */
+  /**
+   * Captures the login URL for the UI; in the background there is nobody to send there, so it marks the server.
+   *
+   * @param authorizationUrl - The login page.
+   */
   redirectToAuthorization(authorizationUrl: URL): void {
     if (this.flow) {
       this.flow.authorizationUrl = authorizationUrl.toString();
@@ -224,12 +284,23 @@ export class StoredOAuthProvider implements OAuthClientProvider {
     this.backend.markNeedsSignIn(this.serverName);
   }
 
+  /**
+   * Keeps the PKCE verifier on the flow, in memory only.
+   *
+   * @param verifier - The verifier the SDK made for this sign-in.
+   */
   saveCodeVerifier(verifier: string): void {
     if (this.flow) {
       this.flow.verifier = verifier;
     }
   }
 
+  /**
+   * The PKCE verifier of the sign-in in progress.
+   *
+   * @returns The verifier.
+   * @throws When no sign-in is in progress, or it has no verifier yet.
+   */
   codeVerifier(): string {
     if (!this.flow?.verifier) {
       throw new Error(`No sign-in is in progress for server "${this.serverName}"`);
@@ -237,15 +308,29 @@ export class StoredOAuthProvider implements OAuthClientProvider {
     return this.flow.verifier;
   }
 
+  /**
+   * Keeps what discovery found, in memory only.
+   *
+   * @param state - The resource and authorization server metadata.
+   */
   saveDiscoveryState(state: OAuthDiscoveryState): void {
     this.backend.saveDiscovery(this.serverName, state);
   }
 
+  /**
+   * What discovery found last.
+   *
+   * @returns The kept discovery results, or undefined when there are none.
+   */
   discoveryState(): OAuthDiscoveryState | undefined {
     return this.backend.discovery(this.serverName);
   }
 
-  /** Forgets what the server's login rejected, so the next attempt starts over from that point. */
+  /**
+   * Forgets what the server's login rejected, so the next attempt starts over from that point.
+   *
+   * @param scope - What was rejected: the client, the tokens, the verifier, discovery, or all of them.
+   */
   async invalidateCredentials(scope: 'all' | 'client' | 'tokens' | 'verifier' | 'discovery'): Promise<void> {
     if (scope === 'verifier') {
       if (this.flow) {
@@ -253,7 +338,8 @@ export class StoredOAuthProvider implements OAuthClientProvider {
       }
       return;
     }
-    if (scope === 'all' || scope === 'discovery') {
+    const dropsDiscovery = scope === 'all' || scope === 'discovery';
+    if (dropsDiscovery) {
       this.backend.saveDiscovery(this.serverName, undefined);
     }
     if (scope === 'discovery') {
@@ -261,7 +347,8 @@ export class StoredOAuthProvider implements OAuthClientProvider {
     }
     await this.backend.write(this.serverName, (current) => {
       const next = { ...current };
-      if (scope === 'all' || scope === 'client') {
+      const dropsClient = scope === 'all' || scope === 'client';
+      if (dropsClient) {
         delete next.clientInformation;
       }
       delete next.tokens;

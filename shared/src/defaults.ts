@@ -1,7 +1,7 @@
 // The values the config contract falls back to or is bounded by, as plain data.
 // Nothing here computes, reads the environment or imports.
 
-/** What a setting means when it is absent (from the settings row, or from an imported settings.json). */
+/** What a router setting means when it is absent (from the settings row, or from an imported settings.json). */
 export interface RouterSettings {
   /** The port to listen on. `PORT` overrides it. */
   port: number;
@@ -17,8 +17,8 @@ export interface RouterSettings {
   callTimeoutMs: number;
 }
 
-/** The values the settings fall back to, frozen. */
-export const SETTINGS_DEFAULTS: Readonly<RouterSettings> = Object.freeze({
+/** The values the router's settings fall back to, frozen. */
+export const ROUTER_DEFAULTS: Readonly<RouterSettings> = Object.freeze({
   port: 3000,
   idleTimeoutMs: 300_000,
   sessionIdleTimeoutMs: 1_800_000,
@@ -29,14 +29,37 @@ export const SETTINGS_DEFAULTS: Readonly<RouterSettings> = Object.freeze({
 
 /** How long the names in config files may be. */
 export interface NameSettings {
-  /** Longest server name, registry name or workspace slug, in characters. Each is a route segment and a file name. */
-  serverNameMaxLength: number;
+  /**
+   * Longest server name, registry name, workspace slug or instance id, in characters. Each is a route segment or a
+   * file name.
+   */
+  idNameMaxChars: number;
   /** Longest workspace display name, in characters. */
-  workspaceNameMaxLength: number;
+  workspaceNameMaxChars: number;
 }
 
 /** The length limits on names in config files, frozen. */
 export const NAME_DEFAULTS: Readonly<NameSettings> = Object.freeze({
-  serverNameMaxLength: 64,
-  workspaceNameMaxLength: 100,
+  idNameMaxChars: 64,
+  workspaceNameMaxChars: 100,
+});
+
+/** API keys for machine callers. The UI's form is held to the same limits as the server's api-key plugin. */
+export interface ApiKeySettings {
+  /** Longest name a key may have, in characters. */
+  nameMaxChars: number;
+  /** Longest lifetime a key may be given, in days. A key may also never expire. */
+  maxExpiresInDays: number;
+  /** Random characters in a new key, after its prefix. */
+  lengthChars: number;
+  /** How many characters of an imported token are kept in the clear, as the api-key plugin keeps of a minted key. */
+  visibleChars: number;
+}
+
+/** The API key limits, frozen. */
+export const API_KEY_DEFAULTS: Readonly<ApiKeySettings> = Object.freeze({
+  nameMaxChars: 64,
+  maxExpiresInDays: 365,
+  lengthChars: 48,
+  visibleChars: 6,
 });

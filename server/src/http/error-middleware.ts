@@ -1,7 +1,7 @@
 import { type ApiError, ErrorCode } from '@mcp-router/shared';
 import type { NextFunction, Request, Response } from 'express';
 import { ZodError } from 'zod';
-import { badInput, HttpError, internal, sendError } from '../core/errors.ts';
+import { HttpError, httpBadInput, httpInternal, sendError } from '../core/errors.ts';
 import { isRecord } from '../core/is-record.ts';
 
 /** What a 500 says. The cause goes to the log, never to the caller: it can name files on the host. */
@@ -34,7 +34,7 @@ function exposedClientError(err: unknown): { status: number; message: string } |
 export function errorMiddleware(err: unknown, _req: Request, res: Response, _next: NextFunction): void {
   if (err instanceof ZodError) {
     const detail = err.issues.map((issue) => `${issue.path.join('.') || '(root)'}: ${issue.message}`).join('; ');
-    sendError(res, badInput('Validation failed', detail));
+    sendError(res, httpBadInput('Validation failed', detail));
     return;
   }
   if (err instanceof HttpError) {
@@ -48,5 +48,5 @@ export function errorMiddleware(err: unknown, _req: Request, res: Response, _nex
     return;
   }
   console.error('[http] unhandled error:', err);
-  sendError(res, internal(INTERNAL_ERROR_MESSAGE));
+  sendError(res, httpInternal(INTERNAL_ERROR_MESSAGE));
 }

@@ -2,7 +2,7 @@ import { applyBetterAuthGraphQL, betterAuthGraphQL, type OperationOptions } from
 import { throttle } from '@cubicecho/server-kit/auth';
 import { badInput, forbidden } from '@cubicecho/server-kit/graphql';
 import { GraphQLError, type GraphQLSchema } from 'graphql';
-import { CALLER_AGENT, type Context } from '../core/context.ts';
+import { CALLER_AGENT, type Context, PEOPLE_ONLY } from '../core/context.ts';
 import type { DB } from '../db/client.ts';
 import { createAuth, sessionUser } from './better-auth.ts';
 import { AuthFlow } from './flows.ts';
@@ -27,9 +27,6 @@ const DESCRIBING_URL = 'http://localhost';
 
 /** What a one-time token that cannot be spent is told: the sign-in has to be started again. */
 const BAD_SSO_TOKEN = 'Invalid or expired sign-in. Sign in again.';
-
-/** What an API key reaching for a person's sessions is told. */
-const SESSION_ONLY = 'Only a person signed in to the router can do this. An API key cannot.';
 
 /**
  * The last leg of an OIDC sign-in: the UI's /auth/sso page spends the one-time token the callback put on its URL. A token
@@ -83,7 +80,7 @@ export function applyBetterAuthExtension(schema: GraphQLSchema, db: DB): GraphQL
     headers: (context) => context.headers,
     before: ({ context }) => {
       if (context.caller === CALLER_AGENT) {
-        throw forbidden(SESSION_ONLY);
+        throw forbidden(PEOPLE_ONLY);
       }
     },
     operations: { verifyOidcSignIn, signOut, changeEmail },

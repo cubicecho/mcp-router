@@ -1,9 +1,14 @@
-import { HttpStatus, type OAuthResultMessage } from '@mcp-router/shared';
+import { HttpStatus, OAUTH_SIGN_IN, type OAuthResultMessage, ROUTER_TITLE } from '@mcp-router/shared';
 import { type Request, type Response, Router } from 'express';
 import { publicUrl } from '../config/env.ts';
-import { OAUTH_DEFAULTS } from '../core/defaults.ts';
 import { errorDetailMessage, HttpError } from '../core/errors.ts';
-import { callbackUrl, clientMetadataUrl, routerClientMetadata } from './provider.ts';
+import {
+  CLIENT_METADATA_PATH,
+  callbackUrl,
+  clientMetadataUrl,
+  OAUTH_CALLBACK_PATH,
+  routerClientMetadata,
+} from './provider.ts';
 import type { OAuthService } from './service.ts';
 
 /** The characters HTML gives meaning to, with their escapes. */
@@ -29,7 +34,7 @@ function escapeHtml(text: string): string {
 function resultPage(message: OAuthResultMessage, uiOrigin: string | undefined): string {
   const heading = message.ok ? 'Signed in' : 'Sign-in failed';
   const body = message.ok
-    ? `MCP Router is signed in to ${message.server}. You can close this window.`
+    ? `${ROUTER_TITLE} is signed in to ${message.server}. You can close this window.`
     : (message.error ?? 'The sign-in did not finish.');
   // `<` escaped so nothing in the JSON can close the script element.
   const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c');
@@ -74,7 +79,7 @@ export function createOAuthRoutes({ oauth }: { oauth: OAuthService }): Router {
   const router = Router();
 
   // The router's client id, for a login that takes a URL as one (Client ID Metadata Documents; Home Assistant).
-  router.get(OAUTH_DEFAULTS.clientMetadataPath, (req, res) => {
+  router.get(CLIENT_METADATA_PATH, (req, res) => {
     const base = routerBase(req);
     res.json({
       client_id: clientMetadataUrl(base),
@@ -83,13 +88,14 @@ export function createOAuthRoutes({ oauth }: { oauth: OAuthService }): Router {
     });
   });
 
-  router.get(OAUTH_DEFAULTS.callbackPath, async (req: Request, res: Response) => {
+  router.get(OAUTH_CALLBACK_PATH, async (req: Request, res: Response) => {
     const state = typeof req.query.state === 'string' ? req.query.state : '';
     const code = typeof req.query.code === 'string' ? req.query.code : '';
     const loginError = typeof req.query.error === 'string' ? req.query.error : undefined;
     res.type('html').set('Cache-Control', 'no-store');
 
-    if (loginError || !code) {
+    const loginFailed = Boolean(loginError) || code === '';
+    if (loginFailed) {
       const flow = oauth.abandon(state);
       const description = typeof req.query.error_description === 'string' ? req.query.error_description : undefined;
       const error = loginError
@@ -97,23 +103,19 @@ export function createOAuthRoutes({ oauth }: { oauth: OAuthService }): Router {
         : 'The login sent no authorization code back.';
       res
         .status(HttpStatus.BadRequest)
-        .send(
-          resultPage({ type: 'mcp-router-oauth', server: flow?.serverName ?? '', ok: false, error }, flow?.uiOrigin),
-        );
+        .send(resultPage({ type: OAUTH_SIGN_IN, server: flow?.serverName ?? '', ok: false, error }, flow?.uiOrigin));
       return;
     }
 
     try {
       const { serverName, uiOrigin } = await oauth.finish(state, code);
-      res.send(resultPage({ type: 'mcp-router-oauth', server: serverName, ok: true }, uiOrigin));
+      res.send(resultPage({ type: OAUTH_SIGN_IN, server: serverName, ok: true }, uiOrigin));
     } catch (cause) {
       const status = cause instanceof HttpError ? cause.status : HttpStatus.InternalServerError;
       console.warn(`[oauth] callback failed: ${errorDetailMessage(cause)}`);
       res
         .status(status)
-        .send(
-          resultPage({ type: 'mcp-router-oauth', server: '', ok: false, error: errorDetailMessage(cause) }, undefined),
-        );
+        .send(resultPage({ type: OAUTH_SIGN_IN, server: '', ok: false, error: errorDetailMessage(cause) }, undefined));
     }
   });
 

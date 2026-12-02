@@ -9,6 +9,7 @@ import { servers } from '../../db/tables/servers.ts';
 import { SETTINGS_ROW_ID, settings } from '../../db/tables/settings.ts';
 import { workspaceMembers } from '../../db/tables/workspace-members.ts';
 import type { LanServers } from '../../discovery/lan-servers.ts';
+import { McpMethod } from '../../gateway/mcp-method.ts';
 import { RegistryClient } from '../../registry/client.ts';
 import { createHarness, type Harness } from './harness.ts';
 
@@ -185,7 +186,7 @@ describe('hand-written gateway fields', () => {
     expect(callServerTool).toMatchObject({ structuredContent: null, isError: false });
     expect(callServerTool.content).toEqual([{ type: 'text', text: expect.stringContaining('mcp-router') }]);
     const { serverActivity } = await harness.expectOk(`{ serverActivity(name: "echo") { via method target ok } }`);
-    expect(serverActivity).toEqual([{ via: 'UI', method: 'tools/call', target: 'caller', ok: true }]);
+    expect(serverActivity).toEqual([{ via: 'UI', method: McpMethod.ToolsCall, target: 'caller', ok: true }]);
   });
 
   it("calls a workspace's tool on the member its prefix names", async () => {
@@ -194,7 +195,7 @@ describe('hand-written gateway fields', () => {
     );
     expect(callWorkspaceTool.isError).toBe(false);
     const { workspaceActivity } = await harness.expectOk(`{ workspaceActivity(slug: "work") { method target } }`);
-    expect(workspaceActivity[0]).toEqual({ method: 'tools/call', target: 'pid' });
+    expect(workspaceActivity[0]).toEqual({ method: McpMethod.ToolsCall, target: 'pid' });
   });
 
   it('refuses a call to an unknown server or workspace as NOT_FOUND', async () => {
@@ -226,7 +227,7 @@ describe('hand-written gateway fields', () => {
     );
     expect(code).toBe(ErrorCode.UpstreamFailed);
     const { serverActivity } = await harness.expectOk(`{ serverActivity(name: "echo") { method ok } }`);
-    expect(serverActivity).toEqual([{ method: 'resources/read', ok: false }]);
+    expect(serverActivity).toEqual([{ method: McpMethod.ResourcesRead, ok: false }]);
   });
 });
 
