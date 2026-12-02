@@ -19,7 +19,8 @@ export function mergeInstructions(members: [name: string, instructions: string |
   const sections = members
     .filter((member): member is [string, string] => Boolean(member[1]?.trim()))
     .map(([name, text]) => `## ${name}\n\n${text.trim()}`);
-  if (sections.length === 0) {
+  const isSilent = sections.length === 0;
+  if (isSilent) {
     return undefined;
   }
   return [AGGREGATE_INSTRUCTIONS_PREAMBLE, ...sections].join('\n\n');

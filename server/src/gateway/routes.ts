@@ -91,7 +91,8 @@ export function createMcpRouter(deps: McpRouterDeps): Router {
     }
     const slug = req.params.slug;
     const workspace = store.getWorkspace(slug);
-    if (!workspace || workspace.enabled === false) {
+    const isUnavailable = !workspace || workspace.enabled === false;
+    if (isUnavailable) {
       sendError(res, notFound(`Unknown or disabled workspace "${slug}": check the slug, and enable it in MCP Router`));
       return;
     }
@@ -99,7 +100,8 @@ export function createMcpRouter(deps: McpRouterDeps): Router {
     // deleted or disabled mid-session exposes nothing.
     const memberNames = (): string[] => {
       const current = store.getWorkspace(slug);
-      return current?.enabled ? enabledMembers(current, store) : [];
+      const isLive = current?.enabled === true;
+      return isLive ? enabledMembers(current, store) : [];
     };
     await startAggregate(req, res, workspaceScope(slug, memberNames));
   });
@@ -110,7 +112,8 @@ export function createMcpRouter(deps: McpRouterDeps): Router {
     }
     const name = req.params.name;
     const config = store.getServer(name);
-    if (!config || config.enabled === false) {
+    const isUnavailable = !config || config.enabled === false;
+    if (isUnavailable) {
       sendError(res, notFound(`Unknown or disabled server "${name}": check the name, and enable it in MCP Router`));
       return;
     }
@@ -121,7 +124,8 @@ export function createMcpRouter(deps: McpRouterDeps): Router {
       // 1:1 endpoint: no namespacing, forward the owning server's notifications as-is.
       (server) =>
         manager.onNotification((key, notification) => {
-          if (key === name) {
+          const isOwnServer = key === name;
+          if (isOwnServer) {
             pushNotification(server, notification);
           }
         }, server),

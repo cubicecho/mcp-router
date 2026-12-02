@@ -48,7 +48,8 @@ export class InFlightLedger {
       return await run();
     } finally {
       set.delete(request);
-      if (set.size === 0) {
+      const isIdle = set.size === 0;
+      if (isIdle) {
         this.running.delete(key);
       }
       done.abort();
@@ -63,7 +64,8 @@ export class InFlightLedger {
    */
   sole(key: InstanceKey): RunningRequest | undefined {
     const set = this.running.get(key);
-    if (set?.size !== 1) {
+    const isNoneOrSeveral = set?.size !== 1;
+    if (isNoneOrSeveral) {
       return undefined;
     }
     const [only] = set;
@@ -95,12 +97,15 @@ export async function forwardElicitation(
 ): Promise<ElicitAnswer> {
   const session = request?.session;
   const declared = session?.getClientCapabilities()?.elicitation;
-  if (!request || !session || !declared?.[params.mode ?? DEFAULT_ELICIT_MODE]) {
+  const isModeDeclared = Boolean(declared?.[params.mode ?? DEFAULT_ELICIT_MODE]);
+  const cannotAsk = !request || !session || isModeDeclared === false;
+  if (cannotAsk) {
     return { action: ACTION_DECLINE };
   }
   const gone = AbortSignal.any([signal, request.settled]);
   const stream = streamOf(session);
-  if (stream && (await stream.whenOpen(gone)) === false) {
+  const gaveUpWaiting = stream !== undefined && (await stream.whenOpen(gone)) === false;
+  if (gaveUpWaiting) {
     return { action: ACTION_CANCEL };
   }
   try {

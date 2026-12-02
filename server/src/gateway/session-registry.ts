@@ -91,7 +91,8 @@ export class SessionRegistry {
     const ttl = this.settings().sessionIdleTimeoutMs;
     const cutoff = Date.now() - ttl;
     for (const [id, session] of this.sessions) {
-      if (session.stream.open === false && session.lastActivity < cutoff) {
+      const isIdle = session.stream.open === false && session.lastActivity < cutoff;
+      if (isIdle) {
         this.drop(id);
       }
     }
@@ -101,7 +102,8 @@ export class SessionRegistry {
   private enforceCap(): void {
     const max = this.settings().maxSessions;
     const overflow = this.sessions.size - max + 1; // +1 leaves room for the incoming session
-    if (overflow <= 0) {
+    const hasRoom = overflow <= 0;
+    if (hasRoom) {
       return;
     }
     const oldestFirst = [...this.sessions.entries()].sort((a, b) => a[1].lastActivity - b[1].lastActivity);
@@ -129,7 +131,8 @@ export class SessionRegistry {
       return true;
     }
     session.lastActivity = Date.now();
-    if (req.method !== STREAM_METHOD) {
+    const isPlainRequest = req.method !== STREAM_METHOD;
+    if (isPlainRequest) {
       await session.transport.handleRequest(req, res, req.body);
       return true;
     }

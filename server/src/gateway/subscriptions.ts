@@ -53,16 +53,19 @@ export class SubscriptionLedger {
   release(key: InstanceKey, uri: string, session: object): boolean {
     const byUri = this.holders.get(key);
     const sessions = byUri?.get(uri);
-    if (!byUri || !sessions) {
+    const isUnheld = !byUri || !sessions;
+    if (isUnheld) {
       // Nobody holds it: forward, as an unsubscribe always was before the ledger.
       return true;
     }
     sessions.delete(session);
-    if (sessions.size > 0) {
+    const isStillHeld = sessions.size > 0;
+    if (isStillHeld) {
       return false;
     }
     byUri.delete(uri);
-    if (byUri.size === 0) {
+    const isInstanceUnheld = byUri.size === 0;
+    if (isInstanceUnheld) {
       this.holders.delete(key);
     }
     return true;
@@ -78,7 +81,9 @@ export class SubscriptionLedger {
     const freed: FreedSubscription[] = [];
     for (const [key, byUri] of [...this.holders]) {
       for (const [uri, sessions] of [...byUri]) {
-        if (sessions.has(session) && this.release(key, uri, session)) {
+        // release() only for a holder: it forwards an unsubscribe for a URI nobody holds.
+        const wasLastHolder = sessions.has(session) && this.release(key, uri, session);
+        if (wasLastHolder) {
           freed.push({ key, uri });
         }
       }
