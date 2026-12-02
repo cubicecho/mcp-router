@@ -20,6 +20,14 @@ const REFUSED_KEY_LOG = 'Failed to validate API key';
 /** A level better-auth logs at. */
 type AuthLogLevel = 'debug' | 'info' | 'warn' | 'error';
 
+/** Where each of better-auth's levels is written. */
+const WRITE_BY_LEVEL: Readonly<Record<AuthLogLevel, (...line: unknown[]) => void>> = {
+  debug: console.log,
+  info: console.log,
+  warn: console.warn,
+  error: console.error,
+};
+
 /**
  * Writes better-auth's log lines with the `[auth]` tag, leaving out refused API keys.
  *
@@ -31,8 +39,7 @@ function logAuth(level: AuthLogLevel, message: string, ...args: unknown[]): void
   if (message.startsWith(REFUSED_KEY_LOG)) {
     return;
   }
-  const write = level === 'error' ? console.error : level === 'warn' ? console.warn : console.log;
-  write(`[auth] ${message}`, ...args);
+  WRITE_BY_LEVEL[level](`[auth] ${message}`, ...args);
 }
 
 /** Who better-auth's instance is for: the router's address, and test overrides. */
