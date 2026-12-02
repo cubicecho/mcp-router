@@ -154,6 +154,14 @@ describe('signing in and API keys', () => {
     expect(third.errors[0].extensions.retryAfter).toBeGreaterThan(0);
   });
 
+  it('throttles spending a sign-in link', async () => {
+    const spend = () => gql(SPEND_LINK, {}, { token: 'guess' });
+    expect((await spend()).errors[0].extensions.code).toBe(ErrorCode.BadUserInput);
+    await spend();
+    const third = await spend();
+    expect(third.errors[0].extensions.code).toBe(ErrorCode.TooManyRequests);
+  });
+
   /** Makes the account SECURE_LOCAL_NET signed everyone in as, and a session on it. */
   const keepLocalAdmin = async () => {
     const [local] = await database.db
