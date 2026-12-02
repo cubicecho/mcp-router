@@ -16,11 +16,11 @@ import {
 } from '@modelcontextprotocol/sdk/types.js';
 import { SERVER_VERSION } from '../core/version.ts';
 import { callOptions } from './call-options.ts';
-import { emptyOnMissing, proxyCapabilities } from './capability.ts';
+import { EMPTY_COMPLETION, emptyOnMissing, proxyCapabilities } from './capability.ts';
 import type { Handshake } from './handshake.ts';
 import { McpMethod } from './mcp-method.ts';
 import { subscribeHeld, unsubscribeHeld } from './subscriptions.ts';
-import { EMPTY_COMPLETION, type ProxyDeps, track } from './track.ts';
+import { type ProxyDeps, track } from './track.ts';
 
 /**
  * Builds the MCP server that proxies a single downstream server 1:1 (used for /mcp/:name).

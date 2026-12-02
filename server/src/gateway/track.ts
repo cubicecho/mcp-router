@@ -4,9 +4,6 @@ import type { ActivityRecord } from './activity-log.ts';
 import type { WithClient } from './downstream.ts';
 import { type RecordedCallContext, recordedCall } from './recorded-call.ts';
 
-/** Empty completion result used when a downstream server has no completions capability. */
-export const EMPTY_COMPLETION = { completion: { values: [], total: 0, hasMore: false } };
-
 /**
  * Turns a downstream failure into a proper MCP error.
  *

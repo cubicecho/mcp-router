@@ -1,10 +1,3 @@
-/**
- * Aggregate-endpoint namespacing: tools/prompts/resources of downstream
- * servers are exposed as `<server>__<name>`. Splitting matches against the
- * known server names (longest first) because server names may themselves
- * contain underscores.
- */
-
 /** What sits between the server name and the downstream name. */
 const NAMESPACE_SEPARATOR = '__';
 
@@ -125,6 +118,9 @@ export interface NamespacedName {
  * @param full - The name as the aggregate exposed it.
  * @param serverNames - The servers it could belong to; the longest matching prefix wins.
  * @returns The two parts, or undefined when no server's prefix matches or nothing follows it.
+ *
+ * @remarks
+ * Matched against the known names rather than split on the separator, because a server name may contain it.
  */
 export function splitNamespacedName(full: string, serverNames: readonly string[]): NamespacedName | undefined {
   const byLengthDesc = [...serverNames].sort((a, b) => b.length - a.length);

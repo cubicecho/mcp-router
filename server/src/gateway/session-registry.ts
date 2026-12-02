@@ -106,7 +106,7 @@ export class SessionRegistry {
     if (hasRoom) {
       return;
     }
-    const oldestFirst = [...this.sessions.entries()].sort((a, b) => a[1].lastActivity - b[1].lastActivity);
+    const oldestFirst = [...this.sessions].sort(([, a], [, b]) => a.lastActivity - b.lastActivity);
     for (const [id] of oldestFirst.slice(0, overflow)) {
       this.drop(id);
     }

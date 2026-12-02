@@ -46,6 +46,9 @@ export async function emptyOnMissing<T>(run: () => Promise<T>): Promise<T | null
   }
 }
 
+/** The completion result answered for a downstream without the completions capability. */
+export const EMPTY_COMPLETION = { completion: { values: [], total: 0, hasMore: false } };
+
 /**
  * What an endpoint advertises when it cannot know what is behind it: everything this proxy is able to relay.
  *
