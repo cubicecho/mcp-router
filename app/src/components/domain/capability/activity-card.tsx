@@ -131,8 +131,8 @@ export function ActivityCard({ scope }: { scope: CapabilityScope }) {
       }
       description={
         scope.kind === SCOPE_SERVER
-          ? 'Recent MCP calls proxied to this server (kept in memory; the newest 200 are retained).'
-          : "Recent MCP calls proxied through this workspace's members (kept in memory; the newest 200 per member are retained)."
+          ? 'Recent MCP calls proxied to this server (kept in memory; only the newest are retained).'
+          : "Recent MCP calls proxied through this workspace's members (kept in memory; only the newest per member are retained)."
       }
       loading={isPending}
       contentSlot={
