@@ -31,7 +31,8 @@ function toText(value: unknown): string {
  */
 function parseEmbedded(value: string): unknown {
   const trimmed = value.trim();
-  if (trimmed.length < 2 || (trimmed[0] !== '{' && trimmed[0] !== '[')) {
+  const looksLikeJson = trimmed.startsWith('{') || trimmed.startsWith('[');
+  if (looksLikeJson === false) {
     return undefined;
   }
   try {
@@ -123,7 +124,8 @@ function Node({ value, name, depth, comma, embedded }: NodeProps) {
     return <Leaf value={value} name={name} comma={comma} />;
   }
 
-  if (value === null || typeof value !== 'object') {
+  const hasChildren = value !== null && typeof value === 'object';
+  if (hasChildren === false) {
     return <Leaf value={value} name={name} comma={comma} />;
   }
 

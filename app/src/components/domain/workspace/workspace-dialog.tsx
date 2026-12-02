@@ -132,7 +132,9 @@ function buildMembers(drafts: MemberDraft[], servers: InstalledServer[]): Record
       }
       // Only persist a URL override when it actually differs from the base URL.
       const url = draft.url.trim();
-      if (server.config.transport.type === TRANSPORT_STREAMABLE_HTTP && url && url !== server.config.transport.url) {
+      const transport = server.config.transport;
+      const isNewUrl = transport.type === TRANSPORT_STREAMABLE_HTTP && url !== '' && url !== transport.url;
+      if (isNewUrl) {
         member.url = url;
       }
     }
@@ -231,7 +233,8 @@ export function WorkspaceDialog({ open, onOpenChange, workspace, onSaved }: Work
       return;
     }
     form.setFieldValue(`members[${index}].included`, on);
-    if (on && baseUrl && !members[index]?.url) {
+    const needsBaseUrl = on && baseUrl !== '' && !members[index]?.url;
+    if (needsBaseUrl) {
       form.setFieldValue(`members[${index}].url`, baseUrl);
     }
     if (!on) {

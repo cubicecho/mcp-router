@@ -101,7 +101,8 @@ export function isCallerError(error: unknown): boolean {
     return false;
   }
   const isClientStatus = error.status >= HttpStatus.BadRequest && error.status < HttpStatus.InternalServerError;
-  return isClientStatus || (error.code !== undefined && CALLER_ERROR_CODES.has(error.code));
+  const isCallerCode = error.code !== undefined && CALLER_ERROR_CODES.has(error.code);
+  return isClientStatus || isCallerCode;
 }
 
 /** The `code` values the UI knows, for reading one out of an answer. */
@@ -495,7 +496,8 @@ type WorkspaceMemberRow = {
 function workspaceViewOf(row: WorkspaceFieldsFragment, members: WorkspaceMemberRow[]): WorkspaceView {
   const byName: Record<string, WorkspaceMemberView> = {};
   for (const member of members) {
-    if (member.workspaceId !== row.id || member.server === null) {
+    const isOtherWorkspaces = member.workspaceId !== row.id;
+    if (isOtherWorkspaces || member.server === null) {
       continue;
     }
     const { id: _id, workspaceId: _workspaceId, server, serverId, ...overrides } = member;

@@ -30,7 +30,8 @@ export function ServerStateBadge({ state, lastError }: ServerStateBadgeProps) {
     </Badge>
   );
 
-  if (state === ServerRuntimeState.Error && lastError) {
+  const canShowError = state === ServerRuntimeState.Error && Boolean(lastError);
+  if (canShowError) {
     // A button rather than a hover tooltip, so the error opens by keyboard and touch as well.
     return (
       <Popover>

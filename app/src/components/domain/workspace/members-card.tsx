@@ -19,13 +19,16 @@ import { useCanManage } from '@/lib/viewer';
  */
 function overrideLabels(member: WorkspaceMember): string[] {
   const labels: string[] = [];
-  if (member.env && Object.keys(member.env).length > 0) {
+  const hasEnv = Object.keys(member.env ?? {}).length > 0;
+  const hasArgs = (member.args ?? []).length > 0;
+  const hasHeaders = Object.keys(member.headers ?? {}).length > 0;
+  if (hasEnv) {
     labels.push('env');
   }
-  if (member.args && member.args.length > 0) {
+  if (hasArgs) {
     labels.push('args');
   }
-  if (member.headers && Object.keys(member.headers).length > 0) {
+  if (hasHeaders) {
     labels.push('headers');
   }
   if (member.url) {
