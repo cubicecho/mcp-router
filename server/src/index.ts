@@ -2,6 +2,7 @@ import { createAdvertiser } from '@cubicecho/mcp-discovery/mdns';
 import { createSetupGate, isSetUp, setupNotice, setupProblem } from '@cubicecho/server-kit/auth';
 import { DatabaseBootError, prepareDatabase } from '@cubicecho/server-kit/db';
 import { oidcRedirectUri, stopOnSignals } from '@cubicecho/server-kit/http';
+import type { ReleaseLock } from '@cubicecho/server-kit/lock';
 import { TRANSPORT_STREAMABLE_HTTP } from '@mcp-router/shared';
 import { retireLocalAdmin } from './auth/admin.ts';
 import { type AuthHost, createAuthHost } from './auth/auth-host.ts';
@@ -24,7 +25,8 @@ import {
   setupCode,
 } from './config/env.ts';
 import { ConfigStore } from './config/store.ts';
-import { type DB, openDatabase } from './db/client.ts';
+import { type Database, type DB, openDatabase } from './db/client.ts';
+import { holdDatabaseLock } from './db/lock.ts';
 import { createLanServers } from './discovery/lan-servers.ts';
 import { GatewayManager } from './gateway/manager.ts';
 import { reconcileOnChange } from './gateway/reconcile.ts';
@@ -48,20 +50,7 @@ async function main(): Promise<void> {
   refuseBadAuthConfig();
   const dataDir = envDataDir();
   const database = openDatabase(url, { isProduction: isProduction() });
-  try {
-    // Before migrating, so a Postgres that is too old is refused with nothing changed.
-    await prepareDatabase(database.db, {
-      url,
-      isProduction: isProduction(),
-      connectTimeoutMs: dbConnectTimeoutMs(),
-    });
-  } catch (error) {
-    if (error instanceof DatabaseBootError) {
-      console.error(`[db] ${error.message}`);
-      process.exit(1);
-    }
-    throw new Error(`[db] Could not use ${database.location}`, { cause: error });
-  }
+  const releaseLock = await prepareAndLock(database, url);
   await database.ensureSchema();
   console.log(`[db] using ${database.location}`);
   const store = new ConfigStore({ db: database.db, dataDir });
@@ -177,8 +166,38 @@ async function main(): Promise<void> {
     after: async () => {
       await manager.stopAll();
       await database.close();
+      // Last, so the last write is in before another router may start.
+      await releaseLock();
     },
   });
+}
+
+/**
+ * Waits for Postgres and checks it, then takes the lock that makes this router the only one using it. Exits with a
+ * sentence when either is refused.
+ *
+ * @param database - The database, not yet migrated.
+ * @param url - Its postgres:// URL.
+ * @returns What lets the lock go.
+ * @throws Error when the database fails in a way the operator wasn't told how to fix, with the cause attached.
+ */
+async function prepareAndLock(database: Database, url: string): Promise<ReleaseLock> {
+  try {
+    // Before migrating, so a Postgres that is too old is refused with nothing changed.
+    await prepareDatabase(database.db, { url, isProduction: isProduction(), connectTimeoutMs: dbConnectTimeoutMs() });
+    // Before migrating too, so two routers starting together never both migrate.
+    return await holdDatabaseLock(url, isProduction(), (error) => {
+      // Another router may hold the lock by now, so stop at once, writing nothing more.
+      console.error(`[db] ${error.message}`);
+      process.exit(1);
+    });
+  } catch (error) {
+    if (error instanceof DatabaseBootError) {
+      console.error(`[db] ${error.message}`);
+      process.exit(1);
+    }
+    throw new Error(`[db] Could not use ${database.location}`, { cause: error });
+  }
 }
 
 /**

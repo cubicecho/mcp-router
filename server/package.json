@@ -32,12 +32,14 @@
     "graphql-middleware": "^6.1.35",
     "graphql-scalars": "^2.0.1",
     "graphql-yoga": "^6.1.1",
+    "pg": "^8.23.1",
     "postgres": "^4.2.0",
     "zod": "^4.6.5"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.17",
     "@types/express": "^5.0.0",
+    "@types/pg": "^8.23.1",
     "@types/supertest": "^6.0.0",
     "drizzle-kit": "1.0.0-rc.5",
     "graphql-query-complexity": "^2.0.0",
