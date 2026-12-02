@@ -6,6 +6,7 @@ import { errorMessage } from '@cubicecho/server-kit/graphql';
 import {
   type EnvVarMeta,
   type InstallRequest,
+  MS_PER_SECOND,
   type Registry,
   type RegistryArgument,
   type RegistryKeyValueInput,
@@ -249,14 +250,14 @@ async function installNpmPackage(
   const spec = `${packageName}@${version ?? 'latest'}`;
   try {
     await exec('npm', ['install', '--prefix', dir, spec, '--no-audit', '--no-fund'], {
-      timeout: INSTALL_DEFAULTS.npmTimeoutMs,
+      timeout: INSTALL_DEFAULTS.npmTimeoutSeconds * MS_PER_SECOND,
     });
   } catch (cause) {
     // execFile kills the child when its timeout passes, and says so with `killed`.
     const timedOut = isRecord(cause) && cause.killed === true;
     if (timedOut) {
       throw httpUpstreamTimeout(
-        `npm install of "${spec}" did not finish within ${INSTALL_DEFAULTS.npmTimeoutMs} ms`,
+        `npm install of "${spec}" did not finish within ${INSTALL_DEFAULTS.npmTimeoutSeconds} s`,
         undefined,
         {
           cause,

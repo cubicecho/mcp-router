@@ -1,5 +1,6 @@
 import { connectionOptions } from '@cubicecho/server-kit/db';
 import { type DatabaseLockError, holdPostgresLock, type ReleaseLock } from '@cubicecho/server-kit/lock';
+import { ROUTER_TITLE } from '@mcp-router/shared';
 import pg from 'pg';
 import { POOL_DEFAULTS } from '../core/defaults.ts';
 
@@ -31,7 +32,7 @@ export function holdDatabaseLock(
     ...(forcesTls ? { ssl: { rejectUnauthorized: false } } : {}),
   });
   return holdPostgresLock(session, {
-    app: 'MCP Router',
+    app: ROUTER_TITLE,
     key: LOCK_KEY,
     advice: 'Stop the other router first, or give this one a database of its own.',
     onLost,

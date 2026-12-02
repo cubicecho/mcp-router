@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { errorMessage } from '@cubicecho/server-kit/graphql';
 import {
   HttpStatus,
+  MS_PER_MINUTE,
   MS_PER_SECOND,
   type OAuthClientRequest,
   ROUTER_NAME,
@@ -24,6 +25,9 @@ import { OAUTH_DEFAULTS } from '../core/defaults.ts';
 import { httpBadInput, httpUpstreamFailed } from '../core/errors.ts';
 import { SERVER_VERSION } from '../core/version.ts';
 import { type OAuthBackend, type PendingFlow, StoredOAuthProvider } from './provider.ts';
+
+/** How long a started sign-in lasts, in ms. */
+const FLOW_TTL_MS = OAUTH_DEFAULTS.flowTtlMinutes * MS_PER_MINUTE;
 
 /** What the gateway asks about a remote server's sign-in. */
 export interface RemoteAuth {
@@ -344,12 +348,12 @@ export class OAuthService implements OAuthBackend, RemoteAuth {
    * The flow a callback names, removed so a `state` works once.
    *
    * @param state - From the callback.
-   * @returns The flow. Throws a 400 when there is none, or it is older than `OAUTH_DEFAULTS.flowTtlMs`.
+   * @returns The flow. Throws a 400 when there is none, or it is older than `OAUTH_DEFAULTS.flowTtlMinutes`.
    */
   private take(state: string): PendingFlow {
     const flow = this.pending.get(state);
     this.pending.delete(state);
-    if (!flow || Date.now() - flow.createdAt > OAUTH_DEFAULTS.flowTtlMs) {
+    if (!flow || Date.now() - flow.createdAt > FLOW_TTL_MS) {
       throw httpBadInput('This sign-in has expired or was already used. Start it again from MCP Router.');
     }
     return flow;
@@ -357,7 +361,7 @@ export class OAuthService implements OAuthBackend, RemoteAuth {
 
   /** Drops the flows nobody finished. */
   private prune(): void {
-    const cutoff = Date.now() - OAUTH_DEFAULTS.flowTtlMs;
+    const cutoff = Date.now() - FLOW_TTL_MS;
     for (const [state, flow] of this.pending) {
       if (flow.createdAt < cutoff) {
         this.pending.delete(state);

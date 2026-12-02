@@ -1,5 +1,5 @@
 // Every fixed value someone might tune, as plain data. Nothing here computes, reads the environment or imports.
-// What an operator can change at run time lives in the settings row (`SETTINGS_DEFAULTS` in the shared package).
+// What an operator can change at run time lives in the settings row (`ROUTER_DEFAULTS` in the shared package).
 
 /** Settings for the HTTP doors and the connections through them. */
 export interface ConnectionSettings {
@@ -57,20 +57,6 @@ export const OIDC_DEFAULTS: Readonly<OidcSettings> = Object.freeze({
   // The default the OIDC spec names.
   clientAuth: 'client_secret_basic',
   pairingTimeoutMs: 10_000,
-});
-
-/**
- * API keys for machine callers. The longest name and lifetime are the shared package's, since the UI's form is held to
- * them too.
- */
-export interface KeySettings {
-  /** Random characters in a new key, after its prefix. */
-  length: number;
-}
-
-/** The fixed API key settings this build ships with. */
-export const KEY_DEFAULTS: Readonly<KeySettings> = Object.freeze({
-  length: 48,
 });
 
 /** Settings for leaving Postgres. Reaching it is server-kit's `DATABASE_DEFAULTS`. */
@@ -134,40 +120,31 @@ export const REGISTRY_DEFAULTS: Readonly<RegistrySettings> = Object.freeze({
 
 /** Settings for installing a server's package. */
 export interface InstallSettings {
-  /** How long one `npm install` may run before it is killed, in ms. */
-  npmTimeoutMs: number;
+  /** How long one `npm install` may run before it is killed, in seconds. */
+  npmTimeoutSeconds: number;
   /** How much of the end of npm's stderr is passed on as detail when it fails, in characters. */
   stderrTailChars: number;
 }
 
 /** The fixed install settings this build ships with. */
 export const INSTALL_DEFAULTS: Readonly<InstallSettings> = Object.freeze({
-  npmTimeoutMs: 300_000,
+  npmTimeoutSeconds: 300,
   stderrTailChars: 1_000,
 });
 
 /** Settings for the OAuth sign-in to remote servers. */
 export interface OAuthSettings {
-  /** How long a started sign-in waits for its callback before the link stops working, in ms. */
-  flowTtlMs: number;
+  /** How long a started sign-in waits for its callback before the link stops working, in minutes. */
+  flowTtlMinutes: number;
   /** How long the after-install check waits for a remote server to say whether it wants a sign-in, in ms. */
   checkTimeoutMs: number;
   /** Random bytes in a sign-in's `state`. It is sent as base64url. */
   stateBytes: number;
-  /** The router's name, as a server's login shows it on its consent page. */
-  clientName: string;
-  /** Where the login sends the browser back to, under the router's address. */
-  callbackPath: string;
-  /** Where the router's client metadata document is served, under its address. Doubles as its client id. */
-  clientMetadataPath: string;
 }
 
 /** The fixed OAuth settings this build ships with. */
 export const OAUTH_DEFAULTS: Readonly<OAuthSettings> = Object.freeze({
-  flowTtlMs: 600_000,
+  flowTtlMinutes: 10,
   checkTimeoutMs: 10_000,
   stateBytes: 32,
-  clientName: 'MCP Router',
-  callbackPath: '/oauth/callback',
-  clientMetadataPath: '/oauth/client-metadata.json',
 });

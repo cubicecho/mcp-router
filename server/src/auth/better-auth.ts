@@ -1,9 +1,8 @@
 import { apiKey } from '@better-auth/api-key';
 import { authPreset, createSetupGate, type SetupGate, signInPlugins } from '@cubicecho/server-kit/auth';
-import { API_KEY_MAX_EXPIRES_IN_DAYS, API_KEY_NAME_MAX_LENGTH } from '@mcp-router/shared';
+import { API_KEY_DEFAULTS, ROUTER_TITLE } from '@mcp-router/shared';
 import { betterAuth } from 'better-auth';
 import { authSecret, type OidcConfig } from '../config/env.ts';
-import { KEY_DEFAULTS, OAUTH_DEFAULTS } from '../core/defaults.ts';
 import type { DB } from '../db/client.ts';
 import { accounts, apikeys, sessions, ssoProviders, users, verifications } from '../db/schema.ts';
 import { Role } from '../db/tables/users.ts';
@@ -102,7 +101,7 @@ export function createAuth(
         deliver: undefined,
         setup: setupGate,
         oidc: {
-          clientName: OAUTH_DEFAULTS.clientName,
+          clientName: ROUTER_TITLE,
           canPair: ({ userId }) => mayChangeSignIn(db, userId, setupGate),
           ...(pinned === undefined ? {} : { pinned }),
         },
@@ -112,10 +111,10 @@ export function createAuth(
       apiKey({
         enableMetadata: true,
         defaultPrefix: KEY_PREFIX,
-        defaultKeyLength: KEY_DEFAULTS.length,
+        defaultKeyLength: API_KEY_DEFAULTS.lengthChars,
         rateLimit: { enabled: false },
-        maximumNameLength: API_KEY_NAME_MAX_LENGTH,
-        keyExpiration: { maxExpiresIn: API_KEY_MAX_EXPIRES_IN_DAYS },
+        maximumNameLength: API_KEY_DEFAULTS.nameMaxChars,
+        keyExpiration: { maxExpiresIn: API_KEY_DEFAULTS.maxExpiresInDays },
       }),
     ],
   });

@@ -10,5 +10,7 @@ export const SECONDS_PER_MINUTE = 60;
 export const SECONDS_PER_HOUR = 3600;
 /** Seconds in a day. */
 export const SECONDS_PER_DAY = 86_400;
+/** What people call the router: a login's consent page and an OIDC provider show it, and the boot log says it. */
+export const ROUTER_TITLE = 'MCP Router';
 /** What the router calls itself on the MCP wire: its server name to clients, and its client name to the servers. */
 export const ROUTER_NAME = 'mcp-router';

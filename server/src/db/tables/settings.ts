@@ -1,5 +1,5 @@
 import { timestamps } from '@cubicecho/server-kit/columns';
-import { SETTINGS_DEFAULTS } from '@mcp-router/shared';
+import { ROUTER_DEFAULTS } from '@mcp-router/shared';
 import { sql } from 'drizzle-orm';
 import { boolean, check, integer, jsonb, pgTable, text } from 'drizzle-orm/pg-core';
 
@@ -15,7 +15,7 @@ export const settings = pgTable(
   {
     /** Always {@link SETTINGS_ROW_ID}; the check keeps it to one row. */
     id: integer('id').primaryKey().default(SETTINGS_ROW_ID),
-    port: integer('port').notNull().default(SETTINGS_DEFAULTS.port),
+    port: integer('port').notNull().default(ROUTER_DEFAULTS.port),
     /** The bearer token for /graphql, /admin/mcp and /mcp*. Null until first run generates one. */
     authToken: text('auth_token'),
     authEnabled: boolean('auth_enabled').notNull().default(true),
@@ -23,11 +23,11 @@ export const settings = pgTable(
     host: text('host'),
     /** Extra browser Origins allowed to reach /mcp. */
     allowedOrigins: jsonb('allowed_origins').$type<string[]>().notNull().default([]),
-    idleTimeoutMs: integer('idle_timeout_ms').notNull().default(SETTINGS_DEFAULTS.idleTimeoutMs),
-    sessionIdleTimeoutMs: integer('session_idle_timeout_ms').notNull().default(SETTINGS_DEFAULTS.sessionIdleTimeoutMs),
-    maxSessions: integer('max_sessions').notNull().default(SETTINGS_DEFAULTS.maxSessions),
-    connectTimeoutMs: integer('connect_timeout_ms').notNull().default(SETTINGS_DEFAULTS.connectTimeoutMs),
-    callTimeoutMs: integer('call_timeout_ms').notNull().default(SETTINGS_DEFAULTS.callTimeoutMs),
+    idleTimeoutMs: integer('idle_timeout_ms').notNull().default(ROUTER_DEFAULTS.idleTimeoutMs),
+    sessionIdleTimeoutMs: integer('session_idle_timeout_ms').notNull().default(ROUTER_DEFAULTS.sessionIdleTimeoutMs),
+    maxSessions: integer('max_sessions').notNull().default(ROUTER_DEFAULTS.maxSessions),
+    connectTimeoutMs: integer('connect_timeout_ms').notNull().default(ROUTER_DEFAULTS.connectTimeoutMs),
+    callTimeoutMs: integer('call_timeout_ms').notNull().default(ROUTER_DEFAULTS.callTimeoutMs),
     /** The router's network name. Null until first run writes one from the hostname. */
     instanceId: text('instance_id'),
     /** Whether /mcp takes clients without a key, at a private address. */

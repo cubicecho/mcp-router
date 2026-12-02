@@ -5,7 +5,7 @@ import { createSetupGate, isSetUp, setupNotice, setupProblem } from '@cubicecho/
 import { DatabaseBootError, prepareDatabase } from '@cubicecho/server-kit/db';
 import { oidcRedirectUri, stopOnSignals } from '@cubicecho/server-kit/http';
 import type { ReleaseLock } from '@cubicecho/server-kit/lock';
-import { TRANSPORT_STREAMABLE_HTTP } from '@mcp-router/shared';
+import { ROUTER_TITLE, TRANSPORT_STREAMABLE_HTTP } from '@mcp-router/shared';
 import { retireLocalAdmin } from './auth/admin.ts';
 import { type Auth, createAuth } from './auth/better-auth.ts';
 import { ImportedFrom } from './auth/keys.ts';
@@ -107,7 +107,7 @@ async function main(): Promise<void> {
   const port = listenPort(store.getSettings().port);
   // Unset binds all interfaces (Docker/LAN); set HOST=127.0.0.1 to restrict to localhost.
   const host = listenHost(store.getSettings().host);
-  const instanceName = () => `MCP Router on ${store.getSettings().instanceId ?? 'router'}`;
+  const instanceName = () => `${ROUTER_TITLE} on ${store.getSettings().instanceId ?? 'router'}`;
   // A router bound to loopback can't be reached from the LAN, so announcing it would only mislead.
   const isLanReachable = host === undefined || LOOPBACK_HOSTS.has(host) === false;
   const advertiser = createAdvertiser({

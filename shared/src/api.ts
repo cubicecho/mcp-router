@@ -6,6 +6,7 @@ import {
   serverSourceSchema,
   serverTransportSchema,
 } from './config.ts';
+import { API_KEY_DEFAULTS } from './defaults.ts';
 import { ErrorCode } from './wire.ts';
 
 /**
@@ -274,17 +275,12 @@ export const apiErrorSchema = z.object({
 /** The JSON error envelope of a refused HTTP request. */
 export type ApiError = z.infer<typeof apiErrorSchema>;
 
-/** The longest name an API key may have. The server's api-key plugin is held to the same. */
-export const API_KEY_NAME_MAX_LENGTH = 64;
-/** The longest lifetime an API key may be given, in days. A key may also never expire. */
-export const API_KEY_MAX_EXPIRES_IN_DAYS = 365;
-
 /** What `createApiKey` takes. */
 export const createApiKeyRequestSchema = z.object({
   /** What the operator calls it: the agent or client that will hold it. */
-  name: z.string().trim().min(1, 'Name the key.').max(API_KEY_NAME_MAX_LENGTH),
+  name: z.string().trim().min(1, 'Name the key.').max(API_KEY_DEFAULTS.nameMaxChars),
   /** Days until it stops working; null or absent for never. */
-  expiresInDays: z.number().int().min(1).max(API_KEY_MAX_EXPIRES_IN_DAYS).nullable().default(null),
+  expiresInDays: z.number().int().min(1).max(API_KEY_DEFAULTS.maxExpiresInDays).nullable().default(null),
   /** Whether it may manage servers, workspaces and registries. Only an admin may ask for it. */
   canManage: z.boolean().default(false),
 });
