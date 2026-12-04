@@ -49,6 +49,18 @@ function withoutQuery(url: string): string {
 }
 
 /**
+ * The config, if any, linked to a found server by its discovery key.
+ *
+ * @param key - The found server's discovery key.
+ * @param servers - The router's server configs.
+ * @returns The config, or undefined when none is. A link saved from a Server Card (`legacyCard`) is never linked by
+ * key: its host could serve several cards, so its key may name another of them; it is matched by its URL instead.
+ */
+function linkedByKey(key: string, servers: ServerConfig[]): ServerConfig | undefined {
+  return servers.find(({ discovered }) => discovered?.key === key && discovered.legacyCard !== true);
+}
+
+/**
  * The config, if any, that a found server was added as or that already points at its URL.
  *
  * @param found - A found server.
@@ -56,7 +68,7 @@ function withoutQuery(url: string): string {
  * @returns The config, or undefined when none matches.
  */
 function addedAs(found: LanServer, servers: ServerConfig[]): ServerConfig | undefined {
-  const byKey = servers.find((server) => server.discovered?.key === found.key);
+  const byKey = linkedByKey(found.key, servers);
   if (byKey) {
     return byKey;
   }
@@ -104,6 +116,10 @@ function stateOf(config: ServerConfig | undefined, isDismissed: boolean): Discov
  *
  * @param server - A found server.
  * @returns True for a router's door.
+ *
+ * @remarks
+ * This goes by name alone, so it also hides any other server that calls itself exactly `mcp-router` (or
+ * `mcp-router/…`), or is announced under a name starting `MCP Router on `. Such a server can still be added by URL.
  */
 function isRouterDoor(server: LanServer): boolean {
   const serverName = server.discovered?.serverInfo.name;
@@ -123,7 +139,7 @@ function isRouterDoor(server: LanServer): boolean {
  */
 export function createLanServers({ servers, dismissed, onMoved, ...deps }: LanServersDeps): LanServers {
   const followMove = ({ key, connection: { url } }: LanServer): void => {
-    const config = servers().find((candidate) => candidate.discovered?.key === key);
+    const config = linkedByKey(key, servers());
     if (config?.transport.type !== TRANSPORT_STREAMABLE_HTTP) {
       return;
     }

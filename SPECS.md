@@ -727,8 +727,10 @@ Design notes and the mDNS convention are in `@cubicecho/mcp-discovery`'s SPECS.m
   connection }`: the discovery key is the instance name, a server is named by `serverInfo` or its instance name, and
   one that answered 401/403 (`discovered: null`) is offered with `needsCredentials`. A router's endpoint is skipped by
   its `serverInfo.name` or, when it wants a key first, its instance name. A link saved as `<instance>/<card name>`
-  with `cardName` is read as keyed by `<instance>` (`config/rows.ts`, `currentDiscoveredFrom`) and written in the new
-  form on its next save; dismissed keys in the old form no longer match, so those servers are offered once more.
+  with `cardName` is read as keyed by `<instance>` and marked `legacyCard` (`config/rows.ts`,
+  `currentDiscoveredFrom`): one instance could serve several cards, so such a link is matched by its URL only and
+  never moved to another URL; adding the server from the network again saves it in the new form. Dismissed keys in
+  the old form no longer match, so those servers are offered once more.
   The router's own endpoints stay on SDK 1 and answer through the `initialize` fallback.
 
 ### Phase 8 — GraphQL replaces REST (issue #91)

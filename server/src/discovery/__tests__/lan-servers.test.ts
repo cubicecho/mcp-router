@@ -147,6 +147,20 @@ describe('createLanServers', () => {
     expect(onMoved).toHaveBeenCalledWith(config, 'http://192.168.1.99:3000/mcp');
   });
 
+  it('never moves a link saved from a Server Card, which one host could share among several servers', async () => {
+    const { lan, state, announce, onMoved } = setup();
+    await lan.sync();
+    const legacy = { key: skills.key, legacyCard: true } as const;
+    const notes = remote('notes', 'http://192.168.1.20:3000/notes/mcp', legacy);
+    const todo = remote('todo', 'http://192.168.1.20:3000/todo/mcp', legacy);
+    state.servers = [notes, todo];
+    announce(skills);
+    expect(onMoved).not.toHaveBeenCalled();
+    expect(lan.list()[0]).toMatchObject({ state: 'available' });
+    state.servers = [notes, todo, remote('skills', skills.connection.url, legacy)];
+    expect(lan.list()[0]).toMatchObject({ state: 'added', serverName: 'skills' });
+  });
+
   it('leaves a query the user added to a found server alone', async () => {
     const { lan, state, announce, onMoved } = setup();
     await lan.sync();

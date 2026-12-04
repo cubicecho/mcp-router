@@ -112,15 +112,16 @@ export function registryToRow(value: Registry): RegistryValues {
  *
  * @param discovered - As stored.
  * @returns As stored, except a link saved when discovery read Server Cards, keyed `<instance>/<card name>` with the
- * card's name in `cardName`: that one is keyed by its instance alone, which is the key of the server that host now
- * announces under the same name. It is stored that way the next time the server is saved.
+ * card's name in `cardName`: that one is keyed by its instance alone, and marked `legacyCard`, since one host could
+ * serve several cards and the instance's key may now name another of them. It is stored that way the next time the
+ * server is saved.
  */
 export function currentDiscoveredFrom(discovered: DiscoveredFrom): DiscoveredFrom {
   const { key, cardName, ...rest } = discovered;
   const cardSuffix = typeof cardName === 'string' ? `/${cardName}` : null;
   const isCardKey = cardSuffix !== null && key.length > cardSuffix.length && key.endsWith(cardSuffix);
   if (isCardKey) {
-    return { ...rest, key: key.slice(0, -cardSuffix.length) };
+    return { ...rest, key: key.slice(0, -cardSuffix.length), legacyCard: true };
   }
   return discovered;
 }

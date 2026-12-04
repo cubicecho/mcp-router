@@ -209,6 +209,12 @@ export const discoveredFromSchema = z
     key: z.string().min(1),
     /** The name the server gave itself (`serverInfo.name`), when it said. */
     name: z.string().min(1).optional(),
+    /**
+     * Set on a link saved when discovery read Server Cards. One host could serve several cards, so its key, cut to
+     * the instance alone, may name another endpoint than the one saved: such a link is matched by its URL only, and
+     * never moved. Adding the server from the network again saves a link without it.
+     */
+    legacyCard: z.literal(true).optional(),
   })
   .loose();
 
