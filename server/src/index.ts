@@ -1,11 +1,10 @@
 import './config/preflight.ts';
 
-import { createAdvertiser } from '@cubicecho/mcp-discovery/mdns';
 import { createSetupGate, isSetUp, setupNotice, setupProblem } from '@cubicecho/server-kit/auth';
 import { DatabaseBootError, prepareDatabase } from '@cubicecho/server-kit/db';
 import { oidcRedirectUri, stopOnSignals } from '@cubicecho/server-kit/http';
 import type { ReleaseLock } from '@cubicecho/server-kit/lock';
-import { ROUTER_TITLE, TRANSPORT_STREAMABLE_HTTP } from '@mcp-router/shared';
+import { TRANSPORT_STREAMABLE_HTTP } from '@mcp-router/shared';
 import { retireLocalAdmin } from './auth/admin.ts';
 import { type Auth, createAuth } from './auth/better-auth.ts';
 import { ImportedFrom } from './auth/keys.ts';
@@ -30,6 +29,8 @@ import { fatal } from './config/preflight.ts';
 import { ConfigStore } from './config/store.ts';
 import { type Database, type DB, openDatabase } from './db/client.ts';
 import { holdDatabaseLock } from './db/lock.ts';
+import { createAnnouncer } from './discovery/announcer.ts';
+import { routerDoors } from './discovery/endpoints.ts';
 import { createLanServers } from './discovery/lan-servers.ts';
 import { GatewayManager } from './gateway/manager.ts';
 import { reconcileOnChange } from './gateway/reconcile.ts';
@@ -105,17 +106,17 @@ async function main(): Promise<void> {
   const port = listenPort(store.getSettings().port);
   // Unset binds all interfaces (Docker/LAN); set HOST=127.0.0.1 to restrict to localhost.
   const host = listenHost(store.getSettings().host);
-  const instanceName = () => `${ROUTER_TITLE} on ${store.getSettings().instanceId ?? 'router'}`;
+  const doors = () => routerDoors(store, port);
   // A router bound to loopback can't be reached from the LAN, so announcing it would only mislead.
   const isLanReachable = host === undefined || isLoopbackHost(host) === false;
-  const advertiser = createAdvertiser({
+  const announcer = createAnnouncer({
     isWanted: () => store.getSettings().lanAdvertise && isLanReachable,
-    options: () => ({ name: instanceName(), port }),
+    doors,
     log: (message) => console.log(`[discovery] ${message}`),
   });
   const lanServers = createLanServers({
     isWanted: () => store.getSettings().lanDiscovery,
-    ownInstanceName: instanceName,
+    ownInstanceNames: () => doors().map((door) => door.name),
     ownPort: () => port,
     servers: () => store.getServers(),
     dismissed: () => store.getSettings().lanDismissed,
@@ -130,7 +131,7 @@ async function main(): Promise<void> {
   });
   // A toggle in the UI writes the settings, so it arrives as a change.
   store.on('change', () => {
-    void advertiser.sync();
+    void announcer.sync();
     void lanServers.sync();
   });
   const cannotAdvertise = store.getSettings().lanAdvertise && isLanReachable === false;
@@ -149,19 +150,19 @@ async function main(): Promise<void> {
   const onListen = () => {
     console.log(`[server] listening on http://${host ?? 'localhost'}:${port} (data dir: ${dataDir})`);
     void logSignIn(auth, pinned, providers.length > 0);
-    // After listen, so whoever finds the announcement can already read the catalog.
-    void advertiser.sync();
+    // After listen, so whoever finds an announcement can already reach the door.
+    void announcer.sync();
     void lanServers.sync();
   };
   const httpServer = host ? app.listen(port, host, onListen) : app.listen(port, onListen);
   tuneInbound(httpServer);
 
-  // The announcement goes first, so the goodbye is sent while the router can still answer. Held MCP streams end at the
+  // The announcements go first, so the goodbyes are sent while the router can still answer. Held MCP streams end at the
   // drain deadline, so their clients read a clean end. The children go after the drain, once no request needs them,
   // and the database last, once nothing writes to it.
   stopOnSignals(httpServer, {
     before: async () => {
-      await advertiser.close();
+      await announcer.close();
       await lanServers.close();
     },
     cutOff: closeSessions,

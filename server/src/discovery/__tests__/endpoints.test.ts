@@ -1,7 +1,6 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { cardConnection, parseAiCatalog, parseServerCard } from '@cubicecho/mcp-discovery';
 import { HttpStatus } from '@mcp-router/shared';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,9 +11,9 @@ import { createTestDb, createTestStore, resetTestDb } from '../../db/__tests__/t
 import type { Database } from '../../db/client.ts';
 import { GatewayManager } from '../../gateway/manager.ts';
 import { type BuiltApp, createApp } from '../../http/app.ts';
-import { ROUTER_ROLE_META_KEY } from '../endpoints.ts';
+import { routerDoors } from '../endpoints.ts';
 
-describe('discovery documents', () => {
+describe('the doors the router announces', () => {
   let dataDir: string;
   let store: ConfigStore;
   let database: Database;
@@ -69,35 +68,36 @@ describe('discovery documents', () => {
     vi.restoreAllMocks();
   });
 
-  it('lists the aggregate, every enabled server and every enabled workspace, without a token', async () => {
-    const response = await request(app).get('/.well-known/ai-catalog.json');
-    expect(response.status).toBe(HttpStatus.Ok);
-    const catalog = parseAiCatalog(response.body, 'test');
-    expect(catalog.entries.map((entry) => new URL(entry.url ?? '').pathname)).toEqual([
-      '/mcp/server-card',
-      '/mcp/context7/server-card',
-      '/mcp/w/team/server-card',
+  it('announces the aggregate, every enabled server and every enabled workspace, each asking for a key', () => {
+    expect(routerDoors(store, 3000)).toEqual([
+      { name: 'MCP Router on nas', port: 3000, path: '/mcp', requiredHeaders: ['Authorization'] },
+      { name: 'MCP Router on nas: context7', port: 3000, path: '/mcp/context7', requiredHeaders: ['Authorization'] },
+      { name: 'MCP Router on nas: w/team', port: 3000, path: '/mcp/w/team', requiredHeaders: ['Authorization'] },
     ]);
-    expect(catalog.entries[0]?.identifier).toBe('urn:air:nas.mcp-router:mcp:aggregate');
   });
 
-  it('marks every card as a router’s, and names a proxied server’s upstream', async () => {
-    const card = parseServerCard((await request(app).get('/mcp/context7/server-card')).body, 'test');
-    expect(card.name).toBe('io.github.cubicecho.mcp-router.nas/context7');
-    expect(card._meta).toEqual({
-      [ROUTER_ROLE_META_KEY]: 'server',
-      'io.github.cubicecho.mcp-router/upstream': 'io.github.upstash/context7',
-    });
-    const aggregate = parseServerCard((await request(app).get('/mcp/server-card')).body, 'test');
-    expect(aggregate._meta?.[ROUTER_ROLE_META_KEY]).toBe('aggregate');
+  it('asks for no key while openMcp has opened the doors', async () => {
+    vi.stubEnv('PUBLIC_URL', '');
+    await store.updateSettings({ openMcp: true });
+    expect(routerDoors(store, 3000).map((door) => door.requiredHeaders)).toEqual([[], [], []]);
+    vi.unstubAllEnvs();
   });
 
-  it('asks for an API key, and points at the address the client used', async () => {
-    const response = await request(app).get('/mcp/w/team/server-card').set('Host', 'nas.local:3000');
-    expect(cardConnection(parseServerCard(response.body, 'test'))).toEqual({
-      url: 'http://nas.local:3000/mcp/w/team',
-      requiredHeaders: ['Authorization'],
-    });
+  it('cuts a long name to one DNS label, keeping two long names apart', async () => {
+    const slug = 'a'.repeat(60);
+    await store.saveWorkspace({ name: 'Long', slug: `${slug}-1`, enabled: true, members: {} });
+    await store.saveWorkspace({ name: 'Longer', slug: `${slug}-2`, enabled: true, members: {} });
+    const names = routerDoors(store, 3000)
+      .map((door) => door.name)
+      .filter((name) => name.includes(slug.slice(0, 10)));
+    expect(names).toHaveLength(2);
+    expect(names.every((name) => Buffer.byteLength(name) <= 63)).toBe(true);
+    expect(new Set(names).size).toBe(2);
+  });
+
+  it('no longer serves an AI Catalog or Server Cards', async () => {
+    expect((await request(app).get('/.well-known/ai-catalog.json')).status).toBe(HttpStatus.NotFound);
+    expect((await request(app).get('/mcp/server-card')).status).toBe(HttpStatus.Unauthorized);
   });
 
   it('keeps /mcp itself behind an API key', async () => {

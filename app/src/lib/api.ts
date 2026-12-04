@@ -376,13 +376,13 @@ graphql(`
     enabled
     servers {
       key
-      cardName
+      name
       title
-      description
       version
       host
       url
       requiredHeaders
+      needsCredentials
       suggestedName
       state
       serverName

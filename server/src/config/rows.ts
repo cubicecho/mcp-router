@@ -1,6 +1,7 @@
 // Maps the config shapes `@mcp-router/shared` describes to table rows and back. Reads are validated with the same
 // zod schemas the files used, so a row written by hand or by a later GraphQL mutation is checked like a file was.
 import {
+  type DiscoveredFrom,
   type Registry,
   registrySchema,
   type ServerConfig,
@@ -107,6 +108,24 @@ export function registryToRow(value: Registry): RegistryValues {
 }
 
 /**
+ * Where a server was found on the network, keyed as discovery keys it now.
+ *
+ * @param discovered - As stored.
+ * @returns As stored, except a link saved when discovery read Server Cards, keyed `<instance>/<card name>` with the
+ * card's name in `cardName`: that one is keyed by its instance alone, which is the key of the server that host now
+ * announces under the same name. It is stored that way the next time the server is saved.
+ */
+export function currentDiscoveredFrom(discovered: DiscoveredFrom): DiscoveredFrom {
+  const { key, cardName, ...rest } = discovered;
+  const cardSuffix = typeof cardName === 'string' ? `/${cardName}` : null;
+  const isCardKey = cardSuffix !== null && key.length > cardSuffix.length && key.endsWith(cardSuffix);
+  if (isCardKey) {
+    return { ...rest, key: key.slice(0, -cardSuffix.length) };
+  }
+  return discovered;
+}
+
+/**
  * Reads a server row.
  *
  * @param row - The server row.
@@ -115,7 +134,8 @@ export function registryToRow(value: Registry): RegistryValues {
  */
 export function serverFromRow(row: ServerRow): ServerConfig {
   const { id: _id, createdAt: _createdAt, updatedAt: _updatedAt, ...columns } = row;
-  return serverConfigSchema.parse(withoutNulls(columns));
+  const server = serverConfigSchema.parse(withoutNulls(columns));
+  return server.discovered ? { ...server, discovered: currentDiscoveredFrom(server.discovered) } : server;
 }
 
 /**

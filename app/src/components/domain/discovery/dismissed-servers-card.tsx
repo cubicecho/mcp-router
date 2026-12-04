@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { EyeOff } from '@/components/ui/icons';
 import type { LanServer } from '@/lib/api';
 import { useSetDismissed } from '@/lib/queries';
+import { serverLabel } from '@/lib/server-name';
 import { useToasts } from '@/lib/toast';
 
 /** What the dismissed-servers card is given. */
@@ -37,7 +38,7 @@ export function DismissedServersCard({ servers, loading }: DismissedServersCardP
           <EmptyState compact title="No dismissed servers." />
         ) : (
           servers.map((server) => {
-            const title = server.title ?? server.cardName;
+            const title = serverLabel(server.key, server.title ?? undefined);
             return (
               <ListItem
                 key={server.key}

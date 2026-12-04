@@ -856,14 +856,14 @@ export function registryServer(overrides: Partial<RegistryServer> = {}): Registr
  */
 export function discoveredServer(overrides: Partial<LanServer> = {}): LanServer {
   return {
-    key: 'MCP Skills on nas/io.github.cubicecho.mcp-skills.nas/skills',
-    cardName: 'io.github.cubicecho.mcp-skills.nas/skills',
-    title: 'MCP Skills on nas',
-    description: 'Skills for agents, served over MCP.',
+    key: 'MCP Skills on nas',
+    name: 'mcp-skills',
+    title: null,
     version: '4.1.0',
-    host: 'MCP Skills on nas',
+    host: 'nas.local',
     url: 'http://192.168.1.20:3000/mcp',
     requiredHeaders: ['Authorization'],
+    needsCredentials: false,
     suggestedName: 'skills',
     state: LanServerState.Available,
     serverName: null,

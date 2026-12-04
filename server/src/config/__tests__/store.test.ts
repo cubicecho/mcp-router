@@ -91,6 +91,14 @@ describe('ConfigStore', () => {
     expect(store.getServer('direct')?.transport).toEqual(TEST_SERVER.transport);
   });
 
+  it('reads a link saved from a Server Card as keyed by its mDNS instance alone', async () => {
+    const cardName = 'io.github.cubicecho.mcp-skills.nas/skills';
+    const discovered = { key: `MCP Skills on nas/${cardName}`, cardName };
+    await database.db.insert(servers).values({ ...TEST_SERVER, name: 'linked', discovered });
+    await store.reload();
+    expect(store.getServer('linked')?.discovered).toEqual({ key: 'MCP Skills on nas' });
+  });
+
   it('skips an invalid server row with an error instead of failing the whole load', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     await store.saveServer(TEST_SERVER);

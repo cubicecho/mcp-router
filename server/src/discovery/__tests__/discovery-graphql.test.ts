@@ -1,8 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { createServerCard } from '@cubicecho/mcp-discovery';
-import { type ServerWatchHandlers, toMcpHost } from '@cubicecho/mcp-discovery/mdns';
+import type { ServerWatchHandlers } from '@cubicecho/mcp-discovery/mdns';
 import { ErrorCode } from '@mcp-router/shared';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -15,8 +14,7 @@ import { settings } from '../../db/tables/settings.ts';
 import { createLanServers } from '../../discovery/lan-servers.ts';
 import { GatewayManager } from '../../gateway/manager.ts';
 import { type BuiltApp, createApp } from '../../http/app.ts';
-
-const FOUND_URL = 'http://192.168.1.20:3000/mcp';
+import { lanServer } from './test-lan.ts';
 
 describe('LAN discovery over /graphql', () => {
   let dataDir: string;
@@ -45,7 +43,7 @@ describe('LAN discovery over /graphql', () => {
     let handlers: ServerWatchHandlers | undefined;
     const lanServers = createLanServers({
       isWanted: () => true,
-      ownInstanceName: () => 'MCP Router on box',
+      ownInstanceNames: () => ['MCP Router on box'],
       servers: () => store.getServers(),
       dismissed: () => store.getSettings().lanDismissed,
       onMoved: async () => undefined,
@@ -56,20 +54,7 @@ describe('LAN discovery over /graphql', () => {
       },
     });
     await lanServers.sync();
-    const card = createServerCard({
-      name: 'io.github.cubicecho.mcp-skills.nas/skills',
-      version: '1.0.0',
-      description: 'Skills.',
-      remotes: [{ type: 'streamable-http', url: FOUND_URL }],
-    });
-    const host = toMcpHost({ name: 'MCP Skills on nas', host: 'nas.local', port: 3000, addresses: [], txt: {} });
-    handlers?.onUp({
-      key: `MCP Skills on nas/${card.name}`,
-      host,
-      card,
-      cardUrl: null,
-      connection: { url: FOUND_URL, requiredHeaders: [] },
-    });
+    handlers?.onUp(lanServer('MCP Skills on nas', { serverInfo: { name: 'skills', version: '1.0.0' } }));
     ({ app } = createApp({
       db: database.db,
       auth,
@@ -101,7 +86,8 @@ describe('LAN discovery over /graphql', () => {
     return body.data;
   };
 
-  const LAN_SERVERS = '{ lanServers { enabled servers { key cardName suggestedName url state serverName } } }';
+  const LAN_SERVERS =
+    '{ lanServers { enabled servers { key name suggestedName url needsCredentials state serverName } } }';
 
   it('lists what was found, behind the token', async () => {
     const anonymous = await request(app).post('/graphql').send({ query: LAN_SERVERS });
@@ -109,12 +95,12 @@ describe('LAN discovery over /graphql', () => {
     const { lanServers } = await gql(LAN_SERVERS);
     expect(lanServers).toMatchObject({
       enabled: true,
-      servers: [{ suggestedName: 'skills', url: FOUND_URL, state: 'AVAILABLE' }],
+      servers: [{ suggestedName: 'skills', url: 'http://192.168.1.20:3000/mcp', state: 'AVAILABLE' }],
     });
   });
 
   it('dismisses a found server and restores it, keeping the choice in the settings row', async () => {
-    const key = 'MCP Skills on nas/io.github.cubicecho.mcp-skills.nas/skills';
+    const key = 'MCP Skills on nas';
     const dismiss =
       'mutation($key: String!, $dismissed: Boolean!) { setLanServerDismissed(key: $key, dismissed: $dismissed) { servers { state } } }';
     const dismissed = await gql(dismiss, { key, dismissed: true });
@@ -132,10 +118,10 @@ describe('LAN discovery over /graphql', () => {
         name: found.suggestedName,
         source: { type: 'remote' },
         transport: { type: 'streamable-http', url: found.url, headers: { Authorization: 'Bearer secret' } },
-        discovered: { key: found.key, cardName: found.cardName },
+        discovered: { key: found.key, name: found.name },
       },
     });
-    expect(store.getServer('skills')?.discovered).toEqual({ key: found.key, cardName: found.cardName });
+    expect(store.getServer('skills')?.discovered).toEqual({ key: 'MCP Skills on nas', name: 'skills' });
     const after = await gql(LAN_SERVERS);
     expect(after.lanServers.servers[0]).toMatchObject({ state: 'ADDED', serverName: 'skills' });
   });

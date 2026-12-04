@@ -266,16 +266,28 @@ export const OAuthStartType = new GraphQLObjectType({
 
 export const LanServerType = new GraphQLObjectType({
   name: 'LanServer',
-  description: 'A server another host on the local network advertises.',
+  description: 'An MCP server another host on the local network announces.',
   fields: {
-    key: { type: required(GraphQLString), description: 'Unique on the network: `<mDNS instance>/<card name>`.' },
-    cardName: { type: required(GraphQLString) },
+    key: {
+      type: required(GraphQLString),
+      description: 'Unique on the network: the mDNS instance name it is announced under.',
+    },
+    name: {
+      type: GraphQLString,
+      description: 'The name it gives itself (`serverInfo.name`). Null when it wants credentials before saying.',
+    },
     title: { type: GraphQLString },
-    description: { type: required(GraphQLString) },
-    version: { type: required(GraphQLString) },
-    host: { type: required(GraphQLString), description: "The announcing host's mDNS instance name." },
+    version: { type: GraphQLString, description: 'Null when it wants credentials before saying.' },
+    host: { type: required(GraphQLString), description: "The announcing host's mDNS name, e.g. `nas.local`." },
     url: { type: required(GraphQLString), description: 'The streamable-HTTP endpoint to add.' },
-    requiredHeaders: { type: listOf(GraphQLString), description: 'Headers to supply before it can be added.' },
+    requiredHeaders: {
+      type: listOf(GraphQLString),
+      description: 'Headers its announcement says to supply before it can be added.',
+    },
+    needsCredentials: {
+      type: required(GraphQLBoolean),
+      description: 'It refused to say what it is without credentials, so only its announcement is known.',
+    },
     suggestedName: { type: required(GraphQLString), description: 'A local name for it, free in this router.' },
     state: { type: required(LanServerStateType) },
     serverName: { type: GraphQLString, description: 'The local server it was added as.' },
@@ -325,7 +337,10 @@ export const InstallServerInputType = new GraphQLInputObjectType({
     env: { type: GraphQLJSON, description: 'Env vars for a stdio child, as an object of strings.' },
     enabled: { type: GraphQLBoolean },
     oauthClient: { type: OAuthClientInputType },
-    discovered: { type: GraphQLJSON, description: 'For a server found on the network: `{ key, cardName }`.' },
+    discovered: {
+      type: GraphQLJSON,
+      description: 'For a server found on the network: `{ key, name }`, its instance name and the name it gave itself.',
+    },
   },
 });
 
