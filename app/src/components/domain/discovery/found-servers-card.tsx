@@ -42,10 +42,10 @@ export function FoundServersCard({ servers }: FoundServersCardProps) {
         contentClassName="flex flex-col gap-2"
         contentSlot={servers.map((server) => {
           const title = serverLabel(server.key, server.title ?? undefined);
-          const needsToken = server.requiredHeaders.length > 0 || server.needsCredentials;
-          const about = server.name
-            ? `${server.name} ${server.version ?? ''}`.trim()
-            : 'Asks for credentials before it says what it is.';
+          const needsToken = server.requiredHeaders.length > 0;
+          const about = server.needsCredentials
+            ? 'Asks for credentials before it says what it is.'
+            : `${server.name ?? ''} ${server.version ?? ''}`.trim();
           return (
             // Stacked on a phone, so the badge and buttons never squeeze the name to a sliver.
             <div key={server.key} className="flex flex-col gap-1 sm:flex-row sm:items-center">
@@ -60,6 +60,9 @@ export function FoundServersCard({ servers }: FoundServersCardProps) {
               />
               <div className="flex shrink-0 items-center gap-2 px-3 pb-2 sm:pb-0">
                 {needsToken && <Badge variant="secondary">Needs a token</Badge>}
+                {needsToken === false && server.needsCredentials && (
+                  <Badge variant="secondary">Needs credentials</Badge>
+                )}
                 <Button
                   size="sm"
                   variant="outline"

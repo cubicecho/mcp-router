@@ -63,7 +63,8 @@ export const SaysWhichOnesAskForCredentialsFirst: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByText('Wiki on attic')).toBeVisible();
     await expect(canvas.getByText(/Asks for credentials before it says what it is/)).toBeVisible();
-    await expect(canvas.getByText('Needs a token')).toBeVisible();
+    await expect(canvas.getByText('Needs credentials')).toBeVisible();
+    await expect(canvas.queryByText('Needs a token')).toBeNull();
   },
 };
 
