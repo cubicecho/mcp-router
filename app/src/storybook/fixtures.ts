@@ -368,11 +368,14 @@ export function ssoSetup(overrides: Partial<SsoSetup> = {}): SsoSetup {
   };
 }
 
+/** How long before the story runs the fixture key was last used, so "used … ago" never ages out of the card's range. */
+const KEY_LAST_USED_MS_AGO = 7_200_000; // two hours
+
 /**
  * Builds an API key, as the key list answers it.
  *
  * @param [overrides] - Any part of the key to replace.
- * @returns A key called "Claude Code", used once.
+ * @returns A key called "Claude Code", last used two hours ago.
  */
 export function apiKey(overrides: Partial<ApiKey> = {}): ApiKey {
   return {
@@ -380,7 +383,7 @@ export function apiKey(overrides: Partial<ApiKey> = {}): ApiKey {
     name: 'Claude Code',
     start: 'mcpr_7f3a',
     createdAt: '2026-11-01T09:00:00.000Z',
-    lastUsedAt: '2026-11-26T15:30:00.000Z',
+    lastUsedAt: new Date(Date.now() - KEY_LAST_USED_MS_AGO).toISOString(),
     expiresAt: null,
     canManage: false,
     ownerEmail: 'ada@example.test',
