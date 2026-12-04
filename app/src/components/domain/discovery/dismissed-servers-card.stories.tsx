@@ -9,10 +9,10 @@ import { DismissedServersCard } from './dismissed-servers-card.tsx';
 const DISMISS_ROUTE = 'SetLanServerDismissed';
 const skills = discoveredServer({ state: LanServerState.Dismissed });
 const notes = discoveredServer({
-  key: 'MCP Notes on desk/io.github.cubicecho.mcp-notes.desk/notes',
-  cardName: 'io.github.cubicecho.mcp-notes.desk/notes',
+  key: 'MCP Notes on desk',
+  name: 'notes',
   title: 'Notes',
-  host: 'MCP Notes on desk',
+  host: 'desk.local',
   url: 'http://192.168.1.30:3100/mcp',
   suggestedName: 'notes',
   state: LanServerState.Dismissed,

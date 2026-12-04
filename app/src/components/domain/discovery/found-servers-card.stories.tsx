@@ -9,10 +9,10 @@ import { FoundServersCard } from './found-servers-card.tsx';
 const DISMISS_ROUTE = 'SetLanServerDismissed';
 const skills = discoveredServer();
 const notes = discoveredServer({
-  key: 'MCP Notes on desk/io.github.cubicecho.mcp-notes.desk/notes',
-  cardName: 'io.github.cubicecho.mcp-notes.desk/notes',
+  key: 'MCP Notes on desk',
+  name: 'notes',
   title: 'Notes',
-  host: 'MCP Notes on desk',
+  host: 'desk.local',
   url: 'http://192.168.1.30:3100/mcp',
   requiredHeaders: [],
   suggestedName: 'notes',
@@ -44,6 +44,27 @@ export const OffersEachFoundServer: Story = {
     await expect(canvas.getAllByText('Needs a token')).toHaveLength(1);
     await expect(canvas.getByRole('button', { name: 'Add Notes' })).toBeVisible();
     await expect(canvasElement.ownerDocument.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
+  },
+};
+
+export const SaysWhichOnesAskForCredentialsFirst: Story = {
+  args: {
+    servers: [
+      discoveredServer({
+        key: 'Wiki on attic',
+        name: null,
+        version: null,
+        requiredHeaders: [],
+        needsCredentials: true,
+      }),
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText('Wiki on attic')).toBeVisible();
+    await expect(canvas.getByText(/Asks for credentials before it says what it is/)).toBeVisible();
+    await expect(canvas.getByText('Needs credentials')).toBeVisible();
+    await expect(canvas.queryByText('Needs a token')).toBeNull();
   },
 };
 

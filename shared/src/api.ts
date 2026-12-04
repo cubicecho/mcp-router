@@ -222,29 +222,31 @@ export const DiscoveredServerState = {
 /** One of the {@link DiscoveredServerState} values. */
 export type DiscoveredServerState = (typeof DiscoveredServerState)[keyof typeof DiscoveredServerState];
 
-/** A server another host on the local network advertises. */
+/** An MCP server another host on the local network announces. */
 const discoveredServerSchema = z.object({
-  /** Unique on the network: `<mDNS instance>/<card name>`. */
+  /** Unique on the network: the mDNS instance name it is announced under, e.g. `MCP Skills on nas`. */
   key: z.string(),
-  /** The Server Card's `name`, e.g. `io.github.cubicecho.mcp-skills.nas/skills`. */
-  cardName: z.string(),
-  /** The card's display name, when it has one. */
+  /** The name it gives itself (`serverInfo.name`), e.g. `mcp-skills`; absent when it wants credentials first. */
+  name: z.string().optional(),
+  /** Its display name, when it gave one. */
   title: z.string().optional(),
-  description: z.string(),
-  version: z.string(),
-  /** The announcing host's mDNS instance name, e.g. `MCP Skills on nas`. */
+  /** Its version; absent when it wants credentials first. */
+  version: z.string().optional(),
+  /** The announcing host's mDNS name, e.g. `nas.local`. */
   host: z.string(),
   /** The streamable-HTTP endpoint to add. */
   url: z.string(),
-  /** Headers the user has to supply before it can be added, e.g. `Authorization`. */
+  /** Headers its announcement says to supply before it can be added, e.g. `Authorization`. */
   requiredHeaders: z.array(z.string()),
-  /** A local name for it, derived from the card and free in this router. */
+  /** It refused to say what it is without credentials (401 or 403), so it is offered by its instance name alone. */
+  needsCredentials: z.boolean(),
+  /** A local name for it, derived from its name (or its instance name) and free in this router. */
   suggestedName: z.string(),
   state: z.enum(DiscoveredServerState),
   /** The local server it was added as, when `state` is `added`. */
   serverName: z.string().optional(),
 });
-/** A server another host on the local network advertises. */
+/** An MCP server another host on the local network announces. */
 export type DiscoveredServer = z.infer<typeof discoveredServerSchema>;
 
 /** What `lanServers` answers. */

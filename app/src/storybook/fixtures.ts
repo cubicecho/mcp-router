@@ -368,11 +368,14 @@ export function ssoSetup(overrides: Partial<SsoSetup> = {}): SsoSetup {
   };
 }
 
+/** How long before the story runs the fixture key was last used, so "used … ago" never ages out of the card's range. */
+const KEY_LAST_USED_MS_AGO = 7_200_000; // two hours
+
 /**
  * Builds an API key, as the key list answers it.
  *
  * @param [overrides] - Any part of the key to replace.
- * @returns A key called "Claude Code", used once.
+ * @returns A key called "Claude Code", last used two hours ago.
  */
 export function apiKey(overrides: Partial<ApiKey> = {}): ApiKey {
   return {
@@ -380,7 +383,7 @@ export function apiKey(overrides: Partial<ApiKey> = {}): ApiKey {
     name: 'Claude Code',
     start: 'mcpr_7f3a',
     createdAt: '2026-11-01T09:00:00.000Z',
-    lastUsedAt: '2026-11-26T15:30:00.000Z',
+    lastUsedAt: new Date(Date.now() - KEY_LAST_USED_MS_AGO).toISOString(),
     expiresAt: null,
     canManage: false,
     ownerEmail: 'ada@example.test',
@@ -856,14 +859,14 @@ export function registryServer(overrides: Partial<RegistryServer> = {}): Registr
  */
 export function discoveredServer(overrides: Partial<LanServer> = {}): LanServer {
   return {
-    key: 'MCP Skills on nas/io.github.cubicecho.mcp-skills.nas/skills',
-    cardName: 'io.github.cubicecho.mcp-skills.nas/skills',
-    title: 'MCP Skills on nas',
-    description: 'Skills for agents, served over MCP.',
+    key: 'MCP Skills on nas',
+    name: 'mcp-skills',
+    title: null,
     version: '4.1.0',
-    host: 'MCP Skills on nas',
+    host: 'nas.local',
     url: 'http://192.168.1.20:3000/mcp',
     requiredHeaders: ['Authorization'],
+    needsCredentials: false,
     suggestedName: 'skills',
     state: LanServerState.Available,
     serverName: null,

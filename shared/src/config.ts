@@ -42,7 +42,7 @@ export const DEFAULT_REGISTRY: Registry = {
   url: 'https://registry.modelcontextprotocol.io',
 };
 
-/** A router's network name: lowercase letters, digits and dashes, as a Server Card's namespace allows. */
+/** A router's network name: lowercase letters, digits and dashes. */
 export const instanceIdSchema = z
   .string()
   .min(1)
@@ -83,14 +83,14 @@ export const settingsFileSchema = z
      *  of the MCP SDK's 60 s. Long, since the client's own timeout and its cancellation reach the downstream anyway.
      *  Read at call time. */
     callTimeoutMs: z.number().int().positive().default(ROUTER_DEFAULTS.callTimeoutMs),
-    /** This router's name on the network, in its Server Cards and mDNS announcement. Written on first run from the
+    /** This router's name on the network, in its mDNS instance names. Written on first run from the
      *  hostname and then kept, so renaming the machine does not change the router's identity. */
     instanceId: instanceIdSchema.optional(),
     /** Whether the proxied /mcp endpoints take MCP clients without a key. Only ever while the router's address is a
      *  private one: anyone who can reach the port then uses every server. */
     openMcp: z.boolean().default(false),
-    /** Announce the router on the local network over mDNS (`_mcp._tcp`), so other tools find it without its address.
-     *  The discovery documents (`/.well-known/ai-catalog.json`, `<endpoint>/server-card`) are served either way. */
+    /** Announce each of the router's MCP endpoints on the local network over mDNS (`_mcp._tcp`), so other tools find
+     *  them without its address. */
     lanAdvertise: z.boolean().default(false),
     /** Watch the local network for MCP servers that advertise themselves, and offer to add each one. */
     lanDiscovery: z.boolean().default(true),
@@ -205,10 +205,16 @@ export type ServerOAuth = z.infer<typeof serverOAuthSchema>;
 /** Which server on the local network a config was added from, so the router can recognise it again. */
 export const discoveredFromSchema = z
   .object({
-    /** The discovery key: the announcing host's mDNS instance name and the card's name, `<instance>/<card name>`. */
+    /** The discovery key: the mDNS instance name the server is announced under. */
     key: z.string().min(1),
-    /** The Server Card's `name`. */
-    cardName: z.string().min(1),
+    /** The name the server gave itself (`serverInfo.name`), when it said. */
+    name: z.string().min(1).optional(),
+    /**
+     * Set on a link saved when discovery read Server Cards. One host could serve several cards, so its key, cut to
+     * the instance alone, may name another endpoint than the one saved: such a link is matched by its URL only, and
+     * never moved. Adding the server from the network again saves a link without it.
+     */
+    legacyCard: z.literal(true).optional(),
   })
   .loose();
 

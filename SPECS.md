@@ -73,16 +73,21 @@ Postgres does not answer. It sits in front of
 every credential check so Docker's healthcheck, the CI boot job and a load balancer can call it without a key,
 and it reports nothing else.
 
-### Discovery documents (no auth)
+### mDNS announcements (no discovery documents)
 
-`GET /.well-known/ai-catalog.json` (an AI Catalog) and `GET <endpoint>/server-card` (an MCP Server Card, SEP-2127)
-for the aggregate `/mcp`, every enabled server `/mcp/<name>` and every enabled workspace `/mcp/w/<slug>`. Mounted
-ahead of the origin and auth guards because they are public by design; they are built per request from the
-origin the client used, so a LAN client is told LAN URLs. A card names
-`io.github.cubicecho.mcp-router.<instanceId>/<endpoint>`, declares `Authorization` as a required secret header
-when auth is on (never its value), and carries `_meta["io.github.cubicecho.mcp-router/role"]`
-(`aggregate` | `server` | `workspace`), plus `…/upstream` with the registry name for a registry-installed server.
-Served by `discoveryMiddleware` from `@cubicecho/mcp-discovery`; the cards are built in `server/src/discovery/endpoints.ts`.
+There is no AI Catalog and no Server Card (both were removed with `@cubicecho/mcp-discovery` 0.9). While
+`lanAdvertise` is on and the router is not bound to loopback, each MCP endpoint is announced as its own `_mcp._tcp`
+instance (TXT version 2: `path`, `tls`, `headers`): the aggregate `/mcp` as `MCP Router on <instanceId>`, every
+enabled server as `MCP Router on <instanceId>: <name>` at `/mcp/<name>`, and every enabled workspace as
+`MCP Router on <instanceId>: w/<slug>` at `/mcp/w/<slug>`. `headers` is `Authorization` unless `openMcp` has opened
+the endpoints. Every name goes through the library's `fitInstanceName`: a `.` becomes `-` (as bonjour-service puts it
+on the wire), and a name over 63 bytes is cut and ends in `~<6 hex of its sha256>`. When two endpoints fit to the same
+name (`foo.bar` and `foo-bar`), the one whose name was already as it goes on the wire keeps it, and the other is
+announced as its own name followed by ` #<6 hex of its sha256>`, fitted. The list is built in
+`server/src/discovery/endpoints.ts` (`routerDoors`), and its names are the ones the router recognises as its own;
+the library's `createAdvertiser` (in `index.ts`) keeps one announcement per endpoint in step with the config. What an endpoint is comes from MCP: `serverInfo.name` is `mcp-router` (aggregate, workspace)
+or `mcp-router/<name>` (server). Those names and the `MCP Router on ` instance prefix are how a router tells another
+router's endpoints apart, in place of the card's old `_meta["io.github.cubicecho.mcp-router/role"]`.
 
 ### No REST API
 
@@ -703,7 +708,7 @@ The router finds MCP servers other machines announce, and offers each one to add
 Design notes and the mDNS convention are in `@cubicecho/mcp-discovery`'s SPECS.md.
 
 - [x] D1 **Shared:** `settings.instanceId` (written from the hostname on first run, then kept), `lanAdvertise`
-  (default false), `lanDiscovery` (default true), `lanDismissed`; `discovered: { key, cardName }` on a server
+  (default false), `lanDiscovery` (default true), `lanDismissed`; `discovered: { key, name? }` on a server
   config and on the install request; `DiscoveredServer`, `GET /api/discovery`, `POST /api/discovery/dismissed`;
   the three settings on `RouterStatus` and the settings PATCH.
 - [x] D2 **Server:** discovery documents (above). `discovery/lan-servers.ts` wraps `watchServers`: it leaves out
@@ -717,6 +722,16 @@ Design notes and the mDNS convention are in `@cubicecho/mcp-discovery`'s SPECS.m
   again" for dismissed servers.
 - [x] D4 **End to end, 2026-11-05:** mcp-skills-manager advertising on the LAN; the router offered `/mcp` and its
   workspace, the UI added `/mcp` with its token, and the router served its tools as `skills__*` on `/mcp`.
+- [ ] D5 **mDNS presence (`@cubicecho/mcp-discovery` 0.9):** the router stops serving the AI Catalog and Server
+  Cards and announces each endpoint (above). `lan-servers.ts` reads `LanServer { key, endpoint, discovered,
+  connection }`: the discovery key is the instance name, a server is named by `serverInfo` or its instance name, and
+  one that answered 401/403 (`discovered: null`) is offered with `needsCredentials`. A router's endpoint is skipped by
+  its `serverInfo.name` or, when it wants a key first, its instance name. A link saved as `<instance>/<card name>`
+  with `cardName` is read as keyed by `<instance>` and marked `legacyCard` (`config/rows.ts`,
+  `currentDiscoveredFrom`): one instance could serve several cards, so such a link is matched by its URL only and
+  never moved to another URL; adding the server from the network again saves it in the new form. Dismissed keys in
+  the old form no longer match, so those servers are offered once more.
+  The router's own endpoints stay on SDK 1 and answer through the `initialize` fallback.
 
 ### Phase 8 — GraphQL replaces REST (issue #91)
 

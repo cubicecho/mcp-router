@@ -1,6 +1,5 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { discoveryMiddleware } from '@cubicecho/mcp-discovery';
 import { createRateLimiter, type RateLimiter } from '@cubicecho/server-kit/auth';
 import { checkHealth, createStaticHandler, mountAuthRedirects } from '@cubicecho/server-kit/http';
 import { HttpStatus } from '@mcp-router/shared';
@@ -13,7 +12,6 @@ import { createContextFactory } from '../core/context.ts';
 import { CONNECTION_DEFAULTS } from '../core/defaults.ts';
 import { SERVER_VERSION } from '../core/version.ts';
 import type { DB } from '../db/client.ts';
-import { discoveryEndpoints } from '../discovery/endpoints.ts';
 import { idleLanServers, type LanServers } from '../discovery/lan-servers.ts';
 import type { GatewayManager } from '../gateway/manager.ts';
 import { createMcpRouter } from '../gateway/routes.ts';
@@ -90,7 +88,7 @@ function isUnder(requestPath: string, prefix: string): boolean {
  * Build the Express app (separate from listen() so tests can drive it with supertest).
  *
  * @param deps - The store, the gateway and the auth instance, plus the test overrides.
- * @returns The app: /healthz, the discovery documents, /oauth, the OIDC sign-in's two legs, /mcp, /graphql,
+ * @returns The app: /healthz, /oauth, the OIDC sign-in's two legs, /mcp, /graphql,
  * /admin/mcp, and the built web UI when its directory exists. Beside it, what ends its MCP sessions.
  */
 export function createApp(deps: AppDeps): BuiltApp {
@@ -114,11 +112,7 @@ export function createApp(deps: AppDeps): BuiltApp {
     res.status(health.ok ? HttpStatus.Ok : HttpStatus.ServiceUnavailable).json(health);
   });
 
-  // Also public: the AI Catalog and each endpoint's Server Card name the endpoints and say a key is needed, but never
-  // carry one.
-  app.use(discoveryMiddleware(() => discoveryEndpoints(store)));
-
-  // Also public: a server's login fetches the client metadata and sends the browser back with no key. The callback is
+  // Public: a server's login fetches the client metadata and sends the browser back with no key. The callback is
   // held to the `state` of a sign-in started through `startServerOAuth` instead.
   app.use(createOAuthRoutes({ oauth }));
 
