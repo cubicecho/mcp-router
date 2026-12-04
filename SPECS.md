@@ -75,7 +75,7 @@ and it reports nothing else.
 
 ### mDNS announcements (no discovery documents)
 
-There is no AI Catalog and no Server Card (both were removed with `@cubicecho/mcp-discovery` 1.0). While
+There is no AI Catalog and no Server Card (both were removed with `@cubicecho/mcp-discovery` 0.9). While
 `lanAdvertise` is on and the router is not bound to loopback, each MCP endpoint is announced as its own `_mcp._tcp`
 instance (TXT version 2: `path`, `tls`, `headers`): the aggregate `/mcp` as `MCP Router on <instanceId>`, every
 enabled server as `MCP Router on <instanceId>: <name>` at `/mcp/<name>`, and every enabled workspace as
@@ -722,7 +722,7 @@ Design notes and the mDNS convention are in `@cubicecho/mcp-discovery`'s SPECS.m
   again" for dismissed servers.
 - [x] D4 **End to end, 2026-11-05:** mcp-skills-manager advertising on the LAN; the router offered `/mcp` and its
   workspace, the UI added `/mcp` with its token, and the router served its tools as `skills__*` on `/mcp`.
-- [ ] D5 **mDNS presence (`@cubicecho/mcp-discovery` 1.0):** the router stops serving the AI Catalog and Server
+- [ ] D5 **mDNS presence (`@cubicecho/mcp-discovery` 0.9):** the router stops serving the AI Catalog and Server
   Cards and announces each endpoint (above). `lan-servers.ts` reads `LanServer { key, endpoint, discovered,
   connection }`: the discovery key is the instance name, a server is named by `serverInfo` or its instance name, and
   one that answered 401/403 (`discovered: null`) is offered with `needsCredentials`. A router's endpoint is skipped by
