@@ -128,7 +128,9 @@ each MCP endpoint (the aggregate, every enabled server and every enabled workspa
 | `MCP Router on <instanceId>: w/<slug>` | `/mcp/w/<slug>` | `Authorization` |
 
 `headers` names the header a client must send, never its value, and is left out while `openMcp` has opened the
-endpoints. A name longer than a DNS label (63 bytes) is cut, and ends in `~` and six hex characters of a hash of the
-whole name. A client learns what an endpoint is from `server/discover`, or from `initialize` on this router, which is
+endpoints. A `.` in a name is announced as `-`, and a name longer than a DNS label (63 bytes) is cut, and ends in `~`
+and six hex characters of a hash of the whole name. When two endpoints would go out under the same name (a server
+`foo.bar` beside `foo-bar`), the one whose name has no dot keeps it, and the other ends in ` #` and six hex characters
+of a hash of its name. A client learns what an endpoint is from `server/discover`, or from `initialize` on this router, which is
 still on the 2025 protocol: `serverInfo.name` is `mcp-router` for the aggregate and a workspace, and
 `mcp-router/<server>` for a server. Both need the key.

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { AdvertiseOptions } from '@cubicecho/mcp-discovery/mdns';
+import { type AdvertiseOptions, fitInstanceName } from '@cubicecho/mcp-discovery/mdns';
 import { ROUTER_NAME, ROUTER_TITLE } from '@mcp-router/shared';
 import { isMcpOpen } from '../config/env.ts';
 import type { ConfigStore } from '../config/store.ts';
@@ -10,32 +10,50 @@ const AGGREGATE_PATH = '/mcp';
 /** The header a client sends its API key in (x-api-key works too); only its name is announced. */
 const AUTH_HEADER = 'Authorization';
 
-/** The longest DNS-SD instance name, in bytes: one DNS label. */
-const INSTANCE_NAME_MAX_BYTES = 63;
-
-/** How many hex characters of a hash end an instance name that had to be cut, so two cut names stay apart. */
-const CUT_NAME_HASH_CHARS = 6;
-
 /** What separates the router's own name from a door's in that door's instance name. */
 const DOOR_SEPARATOR = ': ';
 
 /** What every instance name a router announces starts with. */
 const ROUTER_INSTANCE_PREFIX = `${ROUTER_TITLE} on `;
 
+/** What separates a door's name from the hash that keeps it apart from another door's. */
+const TWIN_MARK = ' #';
+
+/** How many hex characters of its own name's hash end a door's name that another door's took. */
+const TWIN_HASH_CHARS = 6;
+
+/** A door before it is announced: its name as built, and its path. */
+interface Door {
+  name: string;
+  path: string;
+}
+
 /**
- * An instance name cut to what one DNS label holds, with a short hash of the whole name at the end when it had to
- * be cut.
+ * The doors under the names they are announced under: each fitted to one DNS label, and kept apart when two fit to
+ * the same name (`foo.bar` and `foo-bar` both go on the wire as `foo-bar`).
  *
- * @param name - The name as built; ASCII, as server names, slugs and the instance id are.
- * @returns At most 63 bytes.
+ * @param doors - Each door with its name as built, every name different.
+ * @returns The doors in the same order. Of the doors that fit to one name, the one whose name fits as it is keeps
+ * it (else the first); each other one is announced as its own name, ` #` and 6 hex characters of that name's hash,
+ * fitted.
  */
-function fitInstanceName(name: string): string {
-  const fits = Buffer.byteLength(name) <= INSTANCE_NAME_MAX_BYTES;
-  if (fits) {
-    return name;
+function withInstanceNames(doors: readonly Door[]): Door[] {
+  const fitted = doors.map((door) => ({ ...door, fitted: fitInstanceName(door.name) }));
+  const keeperOf = new Map<string, Door>();
+  for (const door of fitted) {
+    const keeper = keeperOf.get(door.fitted);
+    const takesOver = keeper === undefined || (door.name === door.fitted && keeper.name !== door.fitted);
+    if (takesOver) {
+      keeperOf.set(door.fitted, door);
+    }
   }
-  const hash = createHash('sha256').update(name).digest('hex').slice(0, CUT_NAME_HASH_CHARS);
-  return `${name.slice(0, INSTANCE_NAME_MAX_BYTES - CUT_NAME_HASH_CHARS - 1)}~${hash}`;
+  return fitted.map((door) => {
+    if (keeperOf.get(door.fitted) === door) {
+      return { name: door.fitted, path: door.path };
+    }
+    const hash = createHash('sha256').update(door.name).digest('hex').slice(0, TWIN_HASH_CHARS);
+    return { name: fitInstanceName(`${door.name}${TWIN_MARK}${hash}`), path: door.path };
+  });
 }
 
 /**
@@ -67,7 +85,8 @@ export function isRouterServerName(serverName: string): boolean {
  * @param store - Where the servers, workspaces and settings are read from; read on every call.
  * @param port - The port the router listens on.
  * @returns What to announce for each door. Its instance name is `MCP Router on <instance>` for the aggregate, and
- * that followed by `: <server>` or `: w/<slug>`, the door's path under `/mcp`, for the others.
+ * that followed by `: <server>` or `: w/<slug>`, the door's path under `/mcp`, for the others; each as it goes on
+ * the wire (`withInstanceNames`), so the names are also what the router recognises as its own.
  *
  * @remarks
  * Every door asks for an API key, unless the `openMcp` setting has opened them. What a door is (its name, version
@@ -87,12 +106,9 @@ export function routerDoors(store: ConfigStore, port: number): AdvertiseOptions[
       .filter((workspace) => workspace.enabled)
       .map((workspace) => `w/${workspace.slug}`),
   ];
-  const aggregate = { name: fitInstanceName(router), port, path: AGGREGATE_PATH, requiredHeaders };
-  const doors = doorPaths.map((door) => ({
-    name: fitInstanceName(`${router}${DOOR_SEPARATOR}${door}`),
-    port,
-    path: `${AGGREGATE_PATH}/${door}`,
-    requiredHeaders,
-  }));
-  return [aggregate, ...doors];
+  const doors = [
+    { name: router, path: AGGREGATE_PATH },
+    ...doorPaths.map((door) => ({ name: `${router}${DOOR_SEPARATOR}${door}`, path: `${AGGREGATE_PATH}/${door}` })),
+  ];
+  return withInstanceNames(doors).map(({ name, path }) => ({ name, port, path, requiredHeaders }));
 }

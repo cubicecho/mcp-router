@@ -80,9 +80,12 @@ There is no AI Catalog and no Server Card (both were removed with `@cubicecho/mc
 instance (TXT version 2: `path`, `tls`, `headers`): the aggregate `/mcp` as `MCP Router on <instanceId>`, every
 enabled server as `MCP Router on <instanceId>: <name>` at `/mcp/<name>`, and every enabled workspace as
 `MCP Router on <instanceId>: w/<slug>` at `/mcp/w/<slug>`. `headers` is `Authorization` unless `openMcp` has opened
-the endpoints. A name over 63 bytes is cut and ends in `~<6 hex of its sha256>`. The list is built in
-`server/src/discovery/endpoints.ts` (`routerDoors`); `discovery/announcer.ts` keeps one announcement per endpoint in
-step with the config. What an endpoint is comes from MCP: `serverInfo.name` is `mcp-router` (aggregate, workspace)
+the endpoints. Every name goes through the library's `fitInstanceName`: a `.` becomes `-` (as bonjour-service puts it
+on the wire), and a name over 63 bytes is cut and ends in `~<6 hex of its sha256>`. When two endpoints fit to the same
+name (`foo.bar` and `foo-bar`), the one whose name was already as it goes on the wire keeps it, and the other is
+announced as its own name followed by ` #<6 hex of its sha256>`, fitted. The list is built in
+`server/src/discovery/endpoints.ts` (`routerDoors`), and its names are the ones the router recognises as its own;
+the library's `createAdvertiser` (in `index.ts`) keeps one announcement per endpoint in step with the config. What an endpoint is comes from MCP: `serverInfo.name` is `mcp-router` (aggregate, workspace)
 or `mcp-router/<name>` (server). Those names and the `MCP Router on ` instance prefix are how a router tells another
 router's endpoints apart, in place of the card's old `_meta["io.github.cubicecho.mcp-router/role"]`.
 

@@ -1,7 +1,8 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { HttpStatus } from '@mcp-router/shared';
+import { assertInstanceName } from '@cubicecho/mcp-discovery/mdns';
+import { HttpStatus, type ServerConfig } from '@mcp-router/shared';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestAuth } from '../../auth/__tests__/test-auth.ts';
@@ -12,6 +13,23 @@ import type { Database } from '../../db/client.ts';
 import { GatewayManager } from '../../gateway/manager.ts';
 import { type BuiltApp, createApp } from '../../http/app.ts';
 import { routerDoors } from '../endpoints.ts';
+
+/**
+ * An enabled remote server.
+ *
+ * @param name - Its name.
+ * @returns Its config.
+ */
+function remoteServer(name: string): ServerConfig {
+  return {
+    name,
+    enabled: true,
+    source: { type: 'remote' },
+    transport: { type: 'streamable-http', url: `https://example.com/${name}/mcp`, headers: {} },
+    env: {},
+    envMeta: {},
+  };
+}
 
 describe('the doors the router announces', () => {
   let dataDir: string;
@@ -93,6 +111,36 @@ describe('the doors the router announces', () => {
     expect(names).toHaveLength(2);
     expect(names.every((name) => Buffer.byteLength(name) <= 63)).toBe(true);
     expect(new Set(names).size).toBe(2);
+  });
+
+  it('announces a dotted name as it goes on the wire, keeping it apart from the name it turns into', async () => {
+    await store.saveServer(remoteServer('foo.bar'));
+    await store.saveServer(remoteServer('foo-bar'));
+    const names = routerDoors(store, 3000).map((door) => door.name);
+    expect(names).toContain('MCP Router on nas: foo-bar');
+    expect(names).toContainEqual(expect.stringMatching(/^MCP Router on nas: foo-bar #[0-9a-f]{6}$/));
+    expect(new Set(names).size).toBe(names.length);
+    const dotted = routerDoors(store, 3000).find((door) => door.path === '/mcp/foo.bar');
+    expect(dotted?.name).toMatch(/ #[0-9a-f]{6}$/);
+  });
+
+  it('leaves a name alone when a dotted twin of it is added', async () => {
+    await store.saveServer(remoteServer('foo-bar'));
+    const before = routerDoors(store, 3000).find((door) => door.path === '/mcp/foo-bar')?.name;
+    await store.saveServer(remoteServer('foo.bar'));
+    expect(routerDoors(store, 3000).find((door) => door.path === '/mcp/foo-bar')?.name).toBe(before);
+  });
+
+  it('announces every door under a name that goes on the wire as it is', async () => {
+    await store.saveServer(remoteServer('io.github.someone.a-server-with-a-rather-long-name'));
+    await store.saveServer(remoteServer('io-github-someone-a-server-with-a-rather-long-name'));
+    await store.saveWorkspace({ name: 'Dotted', slug: 'team.a', enabled: true, members: {} });
+    await store.saveWorkspace({ name: 'Long', slug: `${'b'.repeat(60)}.c`, enabled: true, members: {} });
+    const names = routerDoors(store, 3000).map((door) => door.name);
+    for (const name of names) {
+      expect(() => assertInstanceName(name)).not.toThrow();
+    }
+    expect(new Set(names).size).toBe(names.length);
   });
 
   it('no longer serves an AI Catalog or Server Cards', async () => {

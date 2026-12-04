@@ -1,5 +1,6 @@
 import './config/preflight.ts';
 
+import { createAdvertiser } from '@cubicecho/mcp-discovery/mdns';
 import { createSetupGate, isSetUp, setupNotice, setupProblem } from '@cubicecho/server-kit/auth';
 import { DatabaseBootError, prepareDatabase } from '@cubicecho/server-kit/db';
 import { oidcRedirectUri, stopOnSignals } from '@cubicecho/server-kit/http';
@@ -29,7 +30,6 @@ import { fatal } from './config/preflight.ts';
 import { ConfigStore } from './config/store.ts';
 import { type Database, type DB, openDatabase } from './db/client.ts';
 import { holdDatabaseLock } from './db/lock.ts';
-import { createAnnouncer } from './discovery/announcer.ts';
 import { routerDoors } from './discovery/endpoints.ts';
 import { createLanServers } from './discovery/lan-servers.ts';
 import { GatewayManager } from './gateway/manager.ts';
@@ -109,9 +109,9 @@ async function main(): Promise<void> {
   const doors = () => routerDoors(store, port);
   // A router bound to loopback can't be reached from the LAN, so announcing it would only mislead.
   const isLanReachable = host === undefined || isLoopbackHost(host) === false;
-  const announcer = createAnnouncer({
+  const advertiser = createAdvertiser({
     isWanted: () => store.getSettings().lanAdvertise && isLanReachable,
-    doors,
+    endpoints: doors,
     log: (message) => console.log(`[discovery] ${message}`),
   });
   const lanServers = createLanServers({
@@ -131,7 +131,7 @@ async function main(): Promise<void> {
   });
   // A toggle in the UI writes the settings, so it arrives as a change.
   store.on('change', () => {
-    void announcer.sync();
+    void advertiser.sync();
     void lanServers.sync();
   });
   const cannotAdvertise = store.getSettings().lanAdvertise && isLanReachable === false;
@@ -151,7 +151,7 @@ async function main(): Promise<void> {
     console.log(`[server] listening on http://${host ?? 'localhost'}:${port} (data dir: ${dataDir})`);
     void logSignIn(auth, pinned, providers.length > 0);
     // After listen, so whoever finds an announcement can already reach the door.
-    void announcer.sync();
+    void advertiser.sync();
     void lanServers.sync();
   };
   const httpServer = host ? app.listen(port, host, onListen) : app.listen(port, onListen);
@@ -162,7 +162,7 @@ async function main(): Promise<void> {
   // and the database last, once nothing writes to it.
   stopOnSignals(httpServer, {
     before: async () => {
-      await announcer.close();
+      await advertiser.close();
       await lanServers.close();
     },
     cutOff: closeSessions,
