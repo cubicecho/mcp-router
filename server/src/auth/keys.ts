@@ -1,5 +1,5 @@
 import { defaultKeyHasher } from '@better-auth/api-key';
-import { notFound } from '@cubicecho/server-kit/graphql';
+import { conflict, notFound } from '@cubicecho/server-kit/graphql';
 import { API_KEY_DEFAULTS, SECONDS_PER_DAY } from '@mcp-router/shared';
 import { and, desc, eq, type SQL, sql } from 'drizzle-orm';
 import { CALLER_AGENT } from '../core/context.ts';
@@ -22,6 +22,8 @@ export const ImportedFrom = {
   Settings: 'settings',
   /** The `MCP_ROUTER_TOKEN` environment variable. */
   Env: 'env',
+  /** The `MCP_ROUTER_API_KEY` environment variable: the key that manages the router with no one signed in. */
+  AdminEnv: 'admin-env',
 } as const;
 /** One of the values in {@link ImportedFrom}. */
 export type ImportedFrom = (typeof ImportedFrom)[keyof typeof ImportedFrom];
@@ -30,6 +32,7 @@ export type ImportedFrom = (typeof ImportedFrom)[keyof typeof ImportedFrom];
 const IMPORTED_NAMES: Readonly<Record<ImportedFrom, string>> = {
   [ImportedFrom.Settings]: 'Imported router token',
   [ImportedFrom.Env]: 'MCP_ROUTER_TOKEN',
+  [ImportedFrom.AdminEnv]: 'MCP_ROUTER_API_KEY',
 };
 
 /** An API key as the operator sees it. Never the key itself, which exists only in the answer to `createApiKey`. */
@@ -49,6 +52,8 @@ export interface ApiKeySummary {
   canManage: boolean;
   /** Whose it is, by address. Null for one carried over from the old router token. */
   ownerEmail: string | null;
+  /** Whether `MCP_ROUTER_API_KEY` sets it: it changes and goes with the variable, and can't be revoked here. */
+  fromEnvironment: boolean;
 }
 
 /** A key just made: the only time its plaintext exists. */
@@ -89,7 +94,18 @@ function metadataOf(metadata: unknown): Record<string, unknown> {
  */
 function importedFrom(metadata: unknown): ImportedFrom | null {
   const source = metadataOf(metadata).imported;
-  return source === ImportedFrom.Settings || source === ImportedFrom.Env ? source : null;
+  return Object.values(ImportedFrom).find((from) => from === source) ?? null;
+}
+
+/**
+ * Whether a key is the one `MCP_ROUTER_API_KEY` sets.
+ *
+ * @param referenceId - Who owns it.
+ * @param metadata - Its metadata.
+ * @returns True for the router's own key from that variable. It may manage servers with no admin behind it.
+ */
+export function isEnvironmentKey(referenceId: string, metadata: unknown): boolean {
+  return referenceId === IMPORTED_KEY_OWNER && importedFrom(metadata) === ImportedFrom.AdminEnv;
 }
 
 /**
@@ -121,6 +137,7 @@ function summarize(row: ApiKeyRow, ownerEmail: string | null): ApiKeySummary {
     importedFrom: importedFrom(row.metadata),
     canManage: hasManageScope(row.metadata),
     ownerEmail,
+    fromEnvironment: isEnvironmentKey(row.referenceId, row.metadata),
   };
 }
 
@@ -214,6 +231,16 @@ export function listKeys(db: DB, { userId, isAdmin }: KeyAccess): Promise<ApiKey
  */
 export async function revokeKey(db: DB, id: string, { userId, isAdmin }: KeyAccess): Promise<void> {
   const isTheirs = isAdmin ? undefined : eq(apikeys.referenceId, userId);
+  const [target] = await db
+    .select({ referenceId: apikeys.referenceId, metadata: apikeys.metadata })
+    .from(apikeys)
+    .where(and(eq(apikeys.id, id), isTheirs));
+  if (target !== undefined && isEnvironmentKey(target.referenceId, target.metadata)) {
+    throw conflict(
+      'MCP_ROUTER_API_KEY sets this key, and it would come back at the next start. Unset the variable and restart ' +
+        'the router to remove it, or change its value to replace it.',
+    );
+  }
   const deleted = await db
     .delete(apikeys)
     .where(and(eq(apikeys.id, id), isTheirs))
@@ -254,4 +281,75 @@ export async function importToken(db: DB, token: string, from: ImportedFrom): Pr
     .onConflictDoNothing({ target: apikeys.key })
     .returning({ id: apikeys.id });
   return inserted.length > 0;
+}
+
+/** What making the environment's key agree with `MCP_ROUTER_API_KEY` did. */
+export const EnvironmentKeyChange = {
+  /** The variable is set and there was no key from it: one was made. */
+  Created: 'created',
+  /** The variable changed: the old key was removed and one with the new value made. */
+  Replaced: 'replaced',
+  /** The variable is unset: the key it used to set was removed. */
+  Removed: 'removed',
+  /** The key already matches the variable, or both are absent. */
+  Unchanged: 'unchanged',
+} as const;
+/** One of the values in {@link EnvironmentKeyChange}. */
+export type EnvironmentKeyChange = (typeof EnvironmentKeyChange)[keyof typeof EnvironmentKeyChange];
+
+/** What boot logs for each change, or null for none. */
+export const ENVIRONMENT_KEY_NOTICES: Readonly<Record<EnvironmentKeyChange, string | null>> = {
+  [EnvironmentKeyChange.Created]:
+    'MCP_ROUTER_API_KEY is now an API key that manages servers, workspaces and registries',
+  [EnvironmentKeyChange.Replaced]: 'MCP_ROUTER_API_KEY changed: its old value no longer works',
+  [EnvironmentKeyChange.Removed]: 'MCP_ROUTER_API_KEY is unset: the key it set was removed',
+  [EnvironmentKeyChange.Unchanged]: null,
+};
+
+/**
+ * Makes the key `MCP_ROUTER_API_KEY` sets agree with the variable: the router's own key, which manages servers,
+ * workspaces and registries with no one signed in, the way an orchestrator such as ai-router calls it.
+ *
+ * @param db - The database.
+ * @param token - The variable's value, or undefined when it is unset.
+ * @returns What changed. Runs on every boot: the variable is the only place the key is set.
+ *
+ * @remarks
+ * Written straight to the table, hashed the way the plugin hashes, like {@link importToken}. A key with the same value
+ * made another way (an imported router token) becomes this one, so one value never names two keys.
+ */
+export async function syncEnvironmentKey(db: DB, token: string | undefined): Promise<EnvironmentKeyChange> {
+  const hash = token === undefined ? null : await defaultKeyHasher(token);
+  return db.transaction(async (tx) => {
+    const owned = await tx
+      .select({ id: apikeys.id, key: apikeys.key, metadata: apikeys.metadata })
+      .from(apikeys)
+      .where(eq(apikeys.referenceId, IMPORTED_KEY_OWNER));
+    const current = owned.filter((row) => isEnvironmentKey(IMPORTED_KEY_OWNER, row.metadata));
+    const stale = current.filter((row) => row.key !== hash);
+    for (const row of stale) {
+      await tx.delete(apikeys).where(eq(apikeys.id, row.id));
+    }
+    const isAlreadySet = current.length > stale.length;
+    if (token === undefined || hash === null) {
+      return stale.length > 0 ? EnvironmentKeyChange.Removed : EnvironmentKeyChange.Unchanged;
+    }
+    if (isAlreadySet) {
+      return EnvironmentKeyChange.Unchanged;
+    }
+    const values = {
+      name: IMPORTED_NAMES[ImportedFrom.AdminEnv],
+      start: token.slice(0, API_KEY_DEFAULTS.visibleChars),
+      prefix: null,
+      referenceId: IMPORTED_KEY_OWNER,
+      rateLimitEnabled: false,
+      expiresAt: null,
+      metadata: JSON.stringify({ kind: CALLER_AGENT, imported: ImportedFrom.AdminEnv, scopes: [MANAGE_SCOPE] }),
+    };
+    await tx
+      .insert(apikeys)
+      .values({ ...values, key: hash })
+      .onConflictDoUpdate({ target: apikeys.key, set: values });
+    return stale.length > 0 ? EnvironmentKeyChange.Replaced : EnvironmentKeyChange.Created;
+  });
 }

@@ -61,11 +61,13 @@ the setup code (`SETUP_CODE`, or the one in the boot log) unless `OPEN_SETUP` is
 spending a link are throttled per address.
 
 `createApiKey` answers `{ key, apiKey }`: `key` is the whole key, shown this once; only its hash is kept. A key
-that is left out `expiresInDays` never expires.
+that is left out `expiresInDays` never expires. `apiKeys` lists the key `MCP_ROUTER_API_KEY` sets with
+`fromEnvironment: true`; `revokeApiKey` refuses it with `CONFLICT`, since the variable sets it.
 
 **Who may call what.** The caller comes from the credential: a session is the operator, an API key an agent, neither
 nobody. An agent reads and uses what is there, without the servers' credentials, as a user does. An admin, or a key an
-admin made with `canManage`, manages servers, workspaces and registries. Only an admin, signed in, edits settings,
+admin made with `canManage`, or the key `MCP_ROUTER_API_KEY` sets (for a service such as ai-router that runs the
+router headless), manages servers, workspaces and registries. Only an admin, signed in, edits settings,
 providers and people (`people`, `setUserRole`); only a person manages keys, their own or, for an admin, everyone's.
 
 A workspace's try-it calls take the name its aggregate shows (`<server>__<tool>`) and run on that member's own

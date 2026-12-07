@@ -1,7 +1,7 @@
 import { CALLER_AGENT, CALLER_OPERATOR, type Identity } from '../core/context.ts';
 import { Role } from '../db/tables/users.ts';
 import { type Auth, KEY_PREFIX, sessionUser } from './better-auth.ts';
-import { hasManageScope, IMPORTED_KEY_OWNER } from './keys.ts';
+import { hasManageScope, IMPORTED_KEY_OWNER, isEnvironmentKey } from './keys.ts';
 
 /** The header a machine caller may send its key in, beside or instead of `Authorization: Bearer`. */
 export const API_KEY_HEADER = 'x-api-key';
@@ -80,7 +80,10 @@ async function keyIdentity(auth: Auth, key: string): Promise<Identity> {
     return ANONYMOUS;
   }
   const userId = verified.referenceId === IMPORTED_KEY_OWNER ? null : verified.referenceId;
-  const canManage = userId !== null && hasManageScope(verified.metadata) && (await isAdminUser(auth, userId));
+  // MCP_ROUTER_API_KEY's key manages with no one behind it: the operator who set the variable vouches for it.
+  const canManage =
+    isEnvironmentKey(verified.referenceId, verified.metadata) ||
+    (userId !== null && hasManageScope(verified.metadata) && (await isAdminUser(auth, userId)));
   return { caller: CALLER_AGENT, userId, role: null, keyId: verified.id, canManage };
 }
 

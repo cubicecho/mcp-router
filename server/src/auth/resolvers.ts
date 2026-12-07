@@ -141,9 +141,17 @@ const ApiKeyType = new GraphQLObjectType<ApiKeySummary>({
     expiresAt: { type: GraphQLDateTime, description: 'Null for a key that never expires.' },
     canManage: {
       type: required(GraphQLBoolean),
-      description: 'Whether it may manage servers, workspaces and registries. Counts only while its owner is an admin.',
+      description:
+        'Whether it may manage servers, workspaces and registries. Counts only while its owner is an admin, or for the ' +
+        'key `MCP_ROUTER_API_KEY` sets.',
     },
     ownerEmail: { type: GraphQLString, description: 'Whose it is. Null for one carried over from the router token.' },
+    fromEnvironment: {
+      type: required(GraphQLBoolean),
+      description:
+        'Whether `MCP_ROUTER_API_KEY` sets it. Such a key manages servers with no owner, changes with the variable, and ' +
+        'cannot be revoked here: unset the variable instead.',
+    },
   },
 });
 
@@ -341,7 +349,9 @@ export function authMutations(): GraphQLFieldConfigMap<unknown, Context> {
     }),
     revokeApiKey: handField<RevokeArgs>({
       type: required(GraphQLBoolean),
-      description: 'Revokes an API key: it stops working on its next request. Only from a session.',
+      description:
+        'Revokes an API key: it stops working on its next request. Only from a session. CONFLICT for the key ' +
+        '`MCP_ROUTER_API_KEY` sets.',
       args: { id: { type: new GraphQLNonNull(GraphQLUUID) } },
       resolve: async (args, ctx) => {
         await revokeKey(ctx.db, args.id, keyAccess(ctx));

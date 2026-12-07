@@ -45,6 +45,9 @@ services:
       OIDC_ISSUER: ${OIDC_ISSUER:-}
       OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
       OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      # Optional: a key that manages the router headless, for ai-router or
+      # another service (openssl rand -hex 32).
+      MCP_ROUTER_API_KEY: ${MCP_ROUTER_API_KEY:-}
       # Optional: the old router token, imported on boot as an API key so clients
       # configured with it keep working.
       MCP_ROUTER_TOKEN: ${MCP_ROUTER_TOKEN:-}

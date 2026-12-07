@@ -8,6 +8,14 @@ import { ApiKeysCard, IMPORTED_KEY_NAME } from './api-keys-card.tsx';
 const KEY = apiKey();
 const UNUSED = apiKey({ id: '00000000-0000-4000-8000-0000000000a2', name: 'CI', start: 'mcpr_c1d2', lastUsedAt: null });
 const IMPORTED = apiKey({ id: '00000000-0000-4000-8000-0000000000a3', name: IMPORTED_KEY_NAME, start: null });
+const FROM_ENVIRONMENT = apiKey({
+  id: '00000000-0000-4000-8000-0000000000a4',
+  name: 'MCP_ROUTER_API_KEY',
+  start: '9c41e0',
+  canManage: true,
+  ownerEmail: null,
+  fromEnvironment: true,
+});
 
 const meta = {
   component: ApiKeysCard,
@@ -52,6 +60,17 @@ export const ExplainsTheImportedToken: Story = {
     const canvas = within(canvasElement);
     await expect(await canvas.findByText(/was kept as a key named “Imported router token”/)).toBeVisible();
     await expect(canvas.getByRole('button', { name: `Revoke ${IMPORTED_KEY_NAME}` })).toBeVisible();
+  },
+};
+
+export const KeepsTheEnvironmentKey: Story = {
+  parameters: { api: { ApiKeys: { apiKeys: [FROM_ENVIRONMENT, KEY] } } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText('MCP_ROUTER_API_KEY')).toBeVisible();
+    await expect(canvas.getByText(/manages servers · set by the environment$/)).toBeVisible();
+    await expect(canvas.queryByRole('button', { name: 'Revoke MCP_ROUTER_API_KEY' })).not.toBeInTheDocument();
+    await expect(canvas.getByRole('button', { name: 'Revoke Claude Code' })).toBeVisible();
   },
 };
 
