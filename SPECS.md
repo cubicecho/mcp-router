@@ -45,8 +45,8 @@ mcp-router/
   deprecated and not served: boot imports `authToken` as an API key and clears it, and ignores `authEnabled`
 - better-auth's tables — `users` (with `role`: admin or user; the first account is the admin), `sessions`,
   `accounts`, `verifications` (OIDC state, one-time tokens), `apikeys` (the api-key plugin's; `reference_id` is the
-  maker's user id, or `router` for an imported token), `sso_providers` (the OIDC providers, the environment's and the paired ones) and `oidc_settings` (a 3.x pairing, moved to
-  `sso_providers` on boot).
+  maker's user id, or `router` for an imported token), and `sso_providers` (the OIDC providers, the environment's and the paired ones). `oidc_settings`, where 3.x kept its
+  pairing, was moved to `sso_providers` on boot through 6.x and is dropped in 7.0.
   None is in the generated GraphQL schema
 - `registries` — `{ name, url }`, seeded with `official`
 - `servers` — one row per installed server (`serverConfigSchema`):

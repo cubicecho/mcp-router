@@ -141,9 +141,10 @@ which deletes its data.
   `/api/auth/callback/oidc`). Until then the provider refuses the sign-in. Boot prints it.
 - **`OIDC_CLIENT_SECRET` is required** with `OIDC_ISSUER`. Make a public client a confidential one at the provider.
 - **`OIDC_ISSUER` is used as written.** Give it the trailing slash if the provider's discovery document has one.
-- **A paired provider moves by itself** on the first boot: the router updates its client at the provider. If the
-  provider can't be reached, the next boot tries again. If it refuses, the boot log says so and it has to be paired
-  again.
+- **A paired provider moves by itself** on the first boot of a 4.x to 6.x router: it updates its client at the
+  provider. If the provider can't be reached, the next boot tries again. If it refuses, the boot log says so and it
+  has to be paired again. **7.0 no longer moves it:** upgrade a 3.x router to 6.x first and let it boot once, or pair
+  the provider again after.
 
 ### Upgrading from 2.x
 

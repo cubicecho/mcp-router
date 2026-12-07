@@ -29,7 +29,7 @@ import {
 } from './config/env.ts';
 import { fatal } from './config/preflight.ts';
 import { ConfigStore } from './config/store.ts';
-import { type Database, type DB, openDatabase } from './db/client.ts';
+import { type Database, openDatabase } from './db/client.ts';
 import { holdDatabaseLock } from './db/lock.ts';
 import { routerDoors } from './discovery/endpoints.ts';
 import { createLanServers } from './discovery/lan-servers.ts';
@@ -38,7 +38,6 @@ import { reconcileOnChange } from './gateway/reconcile.ts';
 import { createApp } from './http/app.ts';
 import { tuneInbound } from './http/tuning.ts';
 import { OAuthService } from './oauth/service.ts';
-import { movePairing, PairingMove } from './sso/migrate.ts';
 
 /**
  * Opens and migrates the database, loads the config, starts the gateway and the HTTP server, and arranges a graceful
@@ -94,7 +93,6 @@ async function main(): Promise<void> {
     );
   }
   const pinned = oidcConfig();
-  await moveOldPairing(database.db, appUrl, pinned !== null);
   const auth = createAuth(database.db, {
     baseUrl: appUrl,
     pinned,
@@ -207,26 +205,6 @@ async function prepareAndLock(database: Database, url: string): Promise<ReleaseL
       process.exit(1);
     }
     throw new Error(`[db] Could not use ${database.location}`, { cause: error });
-  }
-}
-
-/**
- * Moves the pairing of a router before 4.0, and says what came of it.
- *
- * @param db - The database.
- * @param baseUrl - The router's address.
- * @param hasEnvProvider - Whether the environment names a provider.
- */
-async function moveOldPairing(db: DB, baseUrl: string, hasEnvProvider: boolean): Promise<void> {
-  const { move, reason } = await movePairing(db, { baseUrl, hasEnvProvider });
-  if (move === PairingMove.Moved) {
-    console.log('[auth] moved the paired OIDC provider to its new redirect URI');
-  }
-  if (move === PairingMove.Dropped) {
-    console.warn(`[auth] the paired OIDC provider could not be moved, so pair it again: ${reason}`);
-  }
-  if (move === PairingMove.Deferred) {
-    console.warn(`[auth] the paired OIDC provider could not be moved yet; the next start tries again: ${reason}`);
   }
 }
 
