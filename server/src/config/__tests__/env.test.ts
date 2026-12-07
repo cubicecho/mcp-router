@@ -62,6 +62,17 @@ describe('refuseBadAuthConfig', () => {
     expect(() => refuseBadAuthConfig({})).not.toThrow();
   });
 
+  it('refuses an MCP_ROUTER_API_KEY that is short, a placeholder, or the router token', () => {
+    const key = 'b'.repeat(64);
+    expect(() => refuseBadAuthConfig({ MCP_ROUTER_API_KEY: 'short' })).toThrow('openssl rand -hex 32');
+    expect(() => refuseBadAuthConfig({ MCP_ROUTER_API_KEY: 'change-me-to-a-long-random-string' })).toThrow(
+      'at least 32 characters',
+    );
+    expect(() => refuseBadAuthConfig({ MCP_ROUTER_API_KEY: key, MCP_ROUTER_TOKEN: key })).toThrow('same value');
+    expect(() => refuseBadAuthConfig({ MCP_ROUTER_API_KEY: key, MCP_ROUTER_TOKEN: 'c'.repeat(64) })).not.toThrow();
+    expect(() => refuseBadAuthConfig({ MCP_ROUTER_API_KEY: '  ' })).not.toThrow();
+  });
+
   it('refuses a missing, published or short signing secret in production only', () => {
     expect(() => refuseBadAuthConfig({ NODE_ENV: 'production' })).toThrow('BETTER_AUTH_SECRET is not set');
     expect(() =>

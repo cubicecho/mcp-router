@@ -48,6 +48,7 @@ The file reads these from the environment or a `.env` beside it:
 | `OPEN_SETUP` | `false` | `true` lets anyone who can reach the router set it up, with no code, for 15 minutes after it starts. Refused when `PUBLIC_URL` is a public address |
 | `PUBLIC_URL` | unset | The address your browser reaches the router at, e.g. `https://mcp.example.com`. The OIDC redirect URI (`<PUBLIC_URL>/api/auth/sso/callback/oidc`) and a remote server's OAuth callback are built on it. Unset, sign-in uses `http://localhost:<port>` |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | unset | Sign in through an OIDC provider. Or leave them unset and paste the provider's setup URL on the login page |
+| `MCP_ROUTER_API_KEY` | unset | A key that manages the router with no one signed in, for ai-router or another service. `openssl rand -hex 32` |
 | `MCP_ROUTER_TOKEN` | unset | Upgrading: the old router token, imported as an API key with the same value |
 
 ## Portainer

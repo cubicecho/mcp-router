@@ -1,4 +1,4 @@
-import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import type { Client } from '@modelcontextprotocol/client';
 import type { EmptyResult, SubscribeRequest, UnsubscribeRequest } from '@modelcontextprotocol/sdk/types.js';
 import type { InstanceKey } from './instance-key.ts';
 import type { ProxyDeps } from './track.ts';

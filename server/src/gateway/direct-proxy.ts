@@ -1,5 +1,5 @@
 import { CallVia, ROUTER_NAME } from '@mcp-router/shared';
-import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import type { Client } from '@modelcontextprotocol/client';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import {
   CallToolRequestSchema,
@@ -88,7 +88,7 @@ export function createProxyServer(name: string, deps: ProxyDeps, downstream: Han
 
     server.setRequestHandler(CallToolRequestSchema, async (req, extra) =>
       targetedCall(McpMethod.ToolsCall, req.params.name, req.params, (c) =>
-        c.callTool(req.params, undefined, callOptions(server, extra, deps.callTimeoutMs(name))),
+        c.callTool(req.params, callOptions(server, extra, deps.callTimeoutMs(name))),
       ),
     );
   }

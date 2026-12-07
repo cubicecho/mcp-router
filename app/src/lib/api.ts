@@ -1305,6 +1305,7 @@ graphql(`
     expiresAt
     canManage
     ownerEmail
+    fromEnvironment
   }
 `);
 

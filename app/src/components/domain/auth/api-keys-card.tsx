@@ -35,6 +35,9 @@ function keyDescription(key: ApiKey): string {
   if (key.ownerEmail) {
     parts.push(key.ownerEmail);
   }
+  if (key.fromEnvironment) {
+    parts.push('set by the environment');
+  }
   if (key.expiresAt) {
     parts.push(`expires ${formatDateTime(key.expiresAt)}`);
   }
@@ -53,7 +56,7 @@ function lastUsed(key: ApiKey): string {
 
 /**
  * The API keys card of Settings: the caller's keys (everyone's for an admin), with when each was made and last used, a button that makes one
- * and a revoke on each.
+ * and a revoke on each but the one `MCP_ROUTER_API_KEY` sets.
  */
 export function ApiKeysCard() {
   const toasts = useToasts();
@@ -104,15 +107,18 @@ export function ApiKeysCard() {
                     </span>
                   }
                   actionSlot={
-                    <ConfirmButton
-                      size="icon-sm"
-                      aria-label={`Revoke ${key.name}`}
-                      title={`Revoke ${key.name}?`}
-                      description="A client sending this key is refused from now on. This can't be undone; the client needs a new key."
-                      confirmLabel="Revoke key"
-                      onConfirm={() => revoke.mutate(key.id, toasts.outcome(`Revoked ${key.name}`))}
-                      iconSlot={<Trash2 className="text-negative" />}
-                    />
+                    // The variable sets it, so revoking it here would only last until the next start.
+                    !key.fromEnvironment && (
+                      <ConfirmButton
+                        size="icon-sm"
+                        aria-label={`Revoke ${key.name}`}
+                        title={`Revoke ${key.name}?`}
+                        description="A client sending this key is refused from now on. This can't be undone; the client needs a new key."
+                        confirmLabel="Revoke key"
+                        onConfirm={() => revoke.mutate(key.id, toasts.outcome(`Revoked ${key.name}`))}
+                        iconSlot={<Trash2 className="text-negative" />}
+                      />
+                    )
                   }
                 />
               ))}

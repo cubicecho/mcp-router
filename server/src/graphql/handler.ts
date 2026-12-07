@@ -28,7 +28,7 @@ export function createGraphQLHandler(schema: GraphQLSchema, contextFor: ContextF
     graphqlEndpoint: GRAPHQL_PATH,
     graphiql: isProduction() === false,
     // Masked errors are logged here with their real cause. Variables never are.
-    logging: graphqlLogger,
+    logging: graphqlLogger(),
     requestId: REQUEST_ID,
     plugins: [useOperationLimits()],
     context: async ({ request, req }) => {

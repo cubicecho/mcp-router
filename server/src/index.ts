@@ -8,11 +8,12 @@ import type { ReleaseLock } from '@cubicecho/server-kit/lock';
 import { TRANSPORT_STREAMABLE_HTTP } from '@mcp-router/shared';
 import { retireLocalAdmin } from './auth/admin.ts';
 import { type Auth, createAuth } from './auth/better-auth.ts';
-import { ImportedFrom } from './auth/keys.ts';
+import { ENVIRONMENT_KEY_NOTICES, ImportedFrom, syncEnvironmentKey } from './auth/keys.ts';
 import { carryOverRouterTokens } from './auth/router-token.ts';
 import {
   databaseUrl,
   dbConnectTimeoutMs,
+  envApiKey,
   dataDir as envDataDir,
   isLoopbackHost,
   isProduction,
@@ -70,6 +71,12 @@ async function main(): Promise<void> {
   for (const from of carried.imported) {
     const where = from === ImportedFrom.Env ? 'MCP_ROUTER_TOKEN' : 'the stored router token';
     console.log(`[auth] imported ${where} as an API key; clients configured with it keep working`);
+  }
+  // MCP_ROUTER_API_KEY is the key an orchestrator manages the router with, so it needs no one to sign in first.
+  const environmentKey = await syncEnvironmentKey(database.db, envApiKey());
+  const environmentKeyNotice = ENVIRONMENT_KEY_NOTICES[environmentKey];
+  if (environmentKeyNotice !== null) {
+    console.log(`[auth] ${environmentKeyNotice}`);
   }
   if (carried.wasAuthDisabled) {
     console.warn(

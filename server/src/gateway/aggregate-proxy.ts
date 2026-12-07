@@ -1,6 +1,6 @@
 import { listAllPrompts, listAllResources, listAllResourceTemplates, listAllTools } from '@cubicecho/agent-mcp-pool';
 import { CallVia, ROUTER_NAME } from '@mcp-router/shared';
-import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import type { Client } from '@modelcontextprotocol/client';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import {
   CallToolRequestSchema,
@@ -128,7 +128,7 @@ export function createAggregateServer(deps: AggregateDeps, instructions?: string
       async (client, params, serverName) =>
         namespaceResultLinks(
           serverName,
-          await client.callTool(params, undefined, callOptions(server, extra, deps.callTimeoutMs(serverName))),
+          await client.callTool(params, callOptions(server, extra, deps.callTimeoutMs(serverName))),
         ),
     ),
   );

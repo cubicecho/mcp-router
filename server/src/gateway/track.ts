@@ -1,18 +1,34 @@
+import { ProtocolError, SdkError, SdkErrorCode } from '@cubicecho/mcp-host';
 import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
 import { errorDetailMessage } from '../core/errors.ts';
 import type { ActivityRecord } from './activity-log.ts';
 import type { WithClient } from './downstream.ts';
 import { type RecordedCallContext, recordedCall } from './recorded-call.ts';
 
+/** The client-side failures of the downstream (SDK v2) client that have a JSON-RPC code of their own upstream. */
+const SDK_ERROR_CODES: Readonly<Partial<Record<SdkErrorCode, ErrorCode>>> = {
+  [SdkErrorCode.RequestTimeout]: ErrorCode.RequestTimeout,
+  [SdkErrorCode.ConnectionClosed]: ErrorCode.ConnectionClosed,
+};
+
 /**
- * Turns a downstream failure into a proper MCP error.
+ * Turns a downstream failure into a proper MCP error for the upstream session.
  *
  * @param err - The thrown value.
- * @returns The value itself when it is already an McpError, else an InternalError carrying its message and detail.
+ * @returns The value itself when it is already an McpError. The downstream client speaks SDK v2 and the upstream
+ * server v1, so a downstream's own protocol error crosses with its code, message and data, and a timeout or a closed
+ * connection with v1's code for it. Anything else is an InternalError carrying its message and detail.
  */
 function toMcpError(err: unknown): McpError {
   if (err instanceof McpError) {
     return err;
+  }
+  if (ProtocolError.isInstance(err)) {
+    return new McpError(err.code, err.message, err.data);
+  }
+  const sdkCode = SdkError.isInstance(err) ? SDK_ERROR_CODES[err.code] : undefined;
+  if (sdkCode !== undefined) {
+    return new McpError(sdkCode, errorDetailMessage(err));
   }
   return new McpError(ErrorCode.InternalError, errorDetailMessage(err));
 }

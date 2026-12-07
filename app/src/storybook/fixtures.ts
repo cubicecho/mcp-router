@@ -387,6 +387,7 @@ export function apiKey(overrides: Partial<ApiKey> = {}): ApiKey {
     expiresAt: null,
     canManage: false,
     ownerEmail: 'ada@example.test',
+    fromEnvironment: false,
     ...overrides,
   };
 }

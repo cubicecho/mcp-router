@@ -271,6 +271,18 @@ export function envToken(env: NodeJS.ProcessEnv = process.env): string | undefin
 }
 
 /**
+ * The key an orchestrator such as ai-router manages the router with, from `MCP_ROUTER_API_KEY`. Boot makes it an API
+ * key that may manage servers, workspaces and registries with no one signed in, and removes it when the variable is
+ * unset.
+ *
+ * @param [env] - The process environment.
+ * @returns The key, or undefined when the variable is unset or empty (compose passes an unset variable as '').
+ */
+export function envApiKey(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  return env.MCP_ROUTER_API_KEY?.trim() || undefined;
+}
+
+/**
  * Says why a secret must not sign production sessions.
  *
  * @param secret - `BETTER_AUTH_SECRET` as set.
@@ -410,8 +422,8 @@ export function dbConnectTimeoutMs(env: NodeJS.ProcessEnv = process.env): number
 }
 
 /**
- * Refuses a misconfiguration of sign-in before anything opens: the placeholder token, a weak signing secret in
- * production, and half an OIDC setup.
+ * Refuses a misconfiguration of sign-in before anything opens: the placeholder token, a weak or reused
+ * `MCP_ROUTER_API_KEY`, a weak signing secret in production, and half an OIDC setup.
  *
  * @param [env] - The process environment.
  * @throws With a sentence saying what to fix.
@@ -422,6 +434,23 @@ export function refuseBadAuthConfig(env: NodeJS.ProcessEnv = process.env): void 
       `MCP_ROUTER_TOKEN is still the placeholder "${PLACEHOLDER_TOKEN}", which would become an API key anyone can ` +
         'guess. Remove it and create an API key in Settings, or set it to a long random value (openssl rand -hex 32).',
     );
+  }
+  const apiKey = envApiKey(env);
+  if (apiKey !== undefined) {
+    // It manages the router: a guessable one is a door anyone can open.
+    const isTooShort = apiKey.length < SECRET_DEFAULTS.minSecretLength;
+    if (isTooShort || apiKey === PLACEHOLDER_TOKEN || apiKey === PLACEHOLDER_SECRET) {
+      throw new Error(
+        `MCP_ROUTER_API_KEY manages the router, so it must be a random value of at least ` +
+          `${SECRET_DEFAULTS.minSecretLength} characters: generate one with \`openssl rand -hex 32\`.`,
+      );
+    }
+    if (apiKey === envToken(env)) {
+      throw new Error(
+        'MCP_ROUTER_API_KEY and MCP_ROUTER_TOKEN are the same value. MCP_ROUTER_TOKEN only reaches /mcp; give it a ' +
+          'value of its own, or unset it.',
+      );
+    }
   }
   if (isProduction(env)) {
     // A known or guessable secret lets anyone forge a session.

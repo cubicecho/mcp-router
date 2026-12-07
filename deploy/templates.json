@@ -43,6 +43,11 @@
           "description": "Who may set the router up: whoever has this code, 16 characters or more (openssl rand -hex 16). Left empty, the router prints one in its log."
         },
         {
+          "name": "MCP_ROUTER_API_KEY",
+          "label": "Headless API key (optional)",
+          "description": "A key that manages the router with no one signed in, for ai-router or another service. 32 characters or more (openssl rand -hex 32)."
+        },
+        {
           "name": "MCP_ROUTER_TOKEN",
           "label": "Old router token (optional)",
           "description": "Upgrading: the token your MCP clients already use. It is imported as an API key with the same value."
@@ -76,6 +81,11 @@
           "name": "SETUP_CODE",
           "label": "Setup code",
           "description": "Who may set the router up: whoever has this code, 16 characters or more. Left empty, the router prints one in its log."
+        },
+        {
+          "name": "MCP_ROUTER_API_KEY",
+          "label": "Headless API key (optional)",
+          "description": "A key that manages the router with no one signed in, for ai-router or another service. 32 characters or more (openssl rand -hex 32)."
         },
         {
           "name": "MCP_ROUTER_TOKEN",
