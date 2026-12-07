@@ -84,7 +84,7 @@ export const RunsAToolAndShowsItsResult: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Run' }));
     await waitFor(() =>
       expect(apiRequest).toHaveBeenCalledWith(CALL, {
-        name: 'filesystem',
+        id: FILESYSTEM_ID,
         tool: 'read_file',
         arguments: { path: '/tmp/notes.txt' },
       }),

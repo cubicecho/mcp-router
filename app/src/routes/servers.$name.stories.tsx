@@ -200,7 +200,7 @@ export const SavesTheEnvironment: Story = {
 
     await waitFor(() =>
       expect(apiRequest).toHaveBeenCalledWith('UpdateServer', {
-        name: 'filesystem',
+        id: FILESYSTEM_ID,
         input: { env: { ROOT_DIR: '/srv/files' } },
       }),
     );

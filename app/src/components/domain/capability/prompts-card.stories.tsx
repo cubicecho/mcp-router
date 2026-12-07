@@ -72,7 +72,7 @@ export const GetsAPromptWithItsArguments: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Get' }));
     await waitFor(() =>
       expect(apiRequest).toHaveBeenCalledWith(GET, {
-        name: 'filesystem',
+        id: FILESYSTEM_ID,
         prompt: 'summarise',
         arguments: { path: '/tmp/notes.txt' },
       }),
@@ -113,7 +113,7 @@ export const LeavesOutArgumentsLeftBlank: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Get' }));
     await waitFor(() =>
       expect(apiRequest).toHaveBeenCalledWith(GET, {
-        name: 'filesystem',
+        id: FILESYSTEM_ID,
         prompt: 'greet',
         arguments: { tone: 'casual' },
       }),

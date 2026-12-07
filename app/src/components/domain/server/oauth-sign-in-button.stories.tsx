@@ -76,7 +76,7 @@ export const OpensTheLoginAndHearsBack: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Sign in' }));
     await waitFor(() =>
       expect(apiRequest).toHaveBeenCalledWith('StartServerOAuth', {
-        name: 'home-assistant',
+        id: serverId('home-assistant'),
         origin: window.location.origin,
       }),
     );
