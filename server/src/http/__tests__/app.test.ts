@@ -3,7 +3,9 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { SdkError, SdkErrorCode } from '@cubicecho/mcp-host';
 import { CallVia, ErrorCode, HttpStatus, serverConfigSchema } from '@mcp-router/shared';
+import { Client as DownstreamSdkClient } from '@modelcontextprotocol/client';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { FetchLike } from '@modelcontextprotocol/sdk/shared/transport.js';
@@ -23,6 +25,7 @@ import { SERVER_VERSION } from '../../core/version.ts';
 import { createTestDb, createTestStore, resetTestDb } from '../../db/__tests__/test-db.ts';
 import type { Database } from '../../db/client.ts';
 import { ECHO_INSTRUCTIONS } from '../../gateway/__tests__/fixtures/echo-instructions.ts';
+import { withListRequests } from '../../gateway/__tests__/fixtures/fake-downstream.ts';
 import { workspaceInstanceKey } from '../../gateway/instance-key.ts';
 import { GatewayManager } from '../../gateway/manager.ts';
 import { McpMethod } from '../../gateway/mcp-method.ts';
@@ -33,12 +36,15 @@ import { type BuiltApp, createApp } from '../app.ts';
  *
  * @param stub - The methods a test answers; the rest are the real client's, which fail unconnected.
  */
-function fakeClient(stub: Partial<Client>): Client {
-  return Object.assign(new Client({ name: 'fake-downstream', version: SERVER_VERSION }), stub);
+function fakeClient(stub: Partial<DownstreamSdkClient>): DownstreamSdkClient {
+  return Object.assign(
+    new DownstreamSdkClient({ name: 'fake-downstream', version: SERVER_VERSION }),
+    withListRequests(stub),
+  );
 }
 
 /** Stand a stub in for a server's downstream client, at the one door a resolver sends a request through. */
-function stubDownstream(manager: GatewayManager, stub: Partial<Client>) {
+function stubDownstream(manager: GatewayManager, stub: Partial<DownstreamSdkClient>) {
   vi.spyOn(manager, 'withClient').mockImplementation(async (_name, run) => run(fakeClient(stub)));
 }
 
@@ -208,7 +214,12 @@ describe('the management API over /graphql', () => {
     });
 
     const unsupported = () =>
-      Promise.reject(new Error('Server does not support resources (required for resources/list)'));
+      Promise.reject(
+        new SdkError(
+          SdkErrorCode.CapabilityNotSupported,
+          'Server does not support resources (required for resources/list)',
+        ),
+      );
     stubDownstream(manager, {
       listResources: unsupported,
       listResourceTemplates: unsupported,

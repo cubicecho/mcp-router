@@ -118,7 +118,7 @@ other method is a 404. Each route's replacement:
 
 The HTTP doors that remain (`/mcp*`, the auth and origin guards, a malformed body) still refuse with the JSON
 envelope `{ error, code, detail? }` (`ApiError`), with the status the code maps to: `BAD_USER_INPUT` 400,
-`UNAUTHENTICATED` 401, `FORBIDDEN` 403, `NOT_FOUND` 404, `CONFLICT` 409, `INTERNAL` 500, `UPSTREAM_FAILED` 502,
+`UNAUTHENTICATED` 401, `FORBIDDEN` 403, `NOT_FOUND` 404, `CONFLICT` 409, `INTERNAL_SERVER_ERROR` 500, `UPSTREAM_FAILED` 502,
 `UNAVAILABLE` 503, `UPSTREAM_TIMEOUT` 504.
 
 ### Management GraphQL (`/graphql`) and its MCP door (`/admin/mcp`), session or API key
@@ -307,7 +307,9 @@ typed-in client forgets the tokens and registered client.
 Reviewed 2026-09-06, re-reviewed 2026-09-08 against `agent-core@2.2.4` and
 `agent-mcp-pool@2.5.0`; pool taken to `3.1.0` on 2026-09-13 and to `4.0.1` on
 2026-11-30. Both 4.x changes are to session hooks and `contextBlocks`, which the
-router does not call.
+router does not call. Taken to `5.1.0` on 2026-12-07, with server-kit 0.30 and
+graphql-mcp 4: the pool hands out SDK v2 clients, so the gateway is a v1 server
+over v2 clients, translating errors at `gateway/track.ts` and `gateway/capability.ts`.
 
 **`@cubicecho/agent-core` — wrong layer, still closed.** It is the
 endpoint-agnostic half of an OpenAI-compatible agent loop: capability

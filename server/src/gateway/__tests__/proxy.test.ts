@@ -1,9 +1,10 @@
+import { ProtocolError, ProtocolErrorCode } from '@cubicecho/mcp-host';
 import { type ActivityEntry, CallVia } from '@mcp-router/shared';
+import type { Client as DownstreamSdkClient, RequestOptions } from '@modelcontextprotocol/client';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { Server } from '@modelcontextprotocol/sdk/server/index.js';
-import type { RequestOptions } from '@modelcontextprotocol/sdk/shared/protocol.js';
-import { ErrorCode, McpError, type Progress } from '@modelcontextprotocol/sdk/types.js';
+import { ErrorCode, type Progress } from '@modelcontextprotocol/sdk/types.js';
 import { describe, expect, it, vi } from 'vitest';
 import { httpUpstreamFailed } from '../../core/errors.ts';
 import { type AggregateDeps, createAggregateServer } from '../aggregate-proxy.ts';
@@ -13,6 +14,7 @@ import { mergeInstructions } from '../instructions.ts';
 import { McpMethod } from '../mcp-method.ts';
 import { SubscriptionLedger } from '../subscriptions.ts';
 import type { ProxyDeps } from '../track.ts';
+import { withListRequests } from './fixtures/fake-downstream.ts';
 
 type RecordedActivity = ActivityEntry & { name: string };
 
@@ -68,8 +70,8 @@ function collector() {
  * @remarks
  * The SDK client cannot be built without a connection, so this is the one place the fake is asserted to be one.
  */
-function clientOf(methods: Partial<Client>): Client {
-  return methods as Client;
+function clientOf(methods: Partial<DownstreamSdkClient>): DownstreamSdkClient {
+  return withListRequests(methods) as DownstreamSdkClient;
 }
 
 /**
@@ -79,7 +81,7 @@ function clientOf(methods: Partial<Client>): Client {
  * @param [overrides] - The deps a test replaces.
  * @returns The deps, with a subscription ledger of their own.
  */
-function stubDeps(fakeClient: Partial<Client> | null, overrides: Partial<ProxyDeps> = {}): ProxyDeps {
+function stubDeps(fakeClient: Partial<DownstreamSdkClient> | null, overrides: Partial<ProxyDeps> = {}): ProxyDeps {
   // A ledger of its own, so the sessions of one test count against each other and no other test's.
   const ledger = new SubscriptionLedger();
   return {
@@ -99,7 +101,7 @@ function stubDeps(fakeClient: Partial<Client> | null, overrides: Partial<ProxyDe
 describe('proxy activity recording', () => {
   it('records successful calls but not routine list successes', async () => {
     const { activity, record } = collector();
-    const fakeClient: Partial<Client> = {
+    const fakeClient: Partial<DownstreamSdkClient> = {
       listTools: async () => ({ tools: [{ name: 'echo', inputSchema: { type: 'object' } }] }),
       callTool: async (params: { arguments?: { msg?: string } }) => ({
         content: [{ type: 'text', text: `echo:${params.arguments?.msg}` }],
@@ -142,7 +144,7 @@ describe('proxy activity recording', () => {
 
   it('records a failed direct list', async () => {
     const { activity, record } = collector();
-    const fakeClient: Partial<Client> = {
+    const fakeClient: Partial<DownstreamSdkClient> = {
       listTools: async () => {
         throw new Error('connection reset');
       },
@@ -159,7 +161,7 @@ describe('proxy activity recording', () => {
 
   it('records a failed tool call with its error message', async () => {
     const { activity, record } = collector();
-    const fakeClient: Partial<Client> = {
+    const fakeClient: Partial<DownstreamSdkClient> = {
       callTool: async () => {
         throw new Error('downstream boom');
       },
@@ -176,7 +178,7 @@ describe('proxy activity recording', () => {
 
   it('records a tool call that resolves with isError as a failure', async () => {
     const { activity, record } = collector();
-    const fakeClient: Partial<Client> = {
+    const fakeClient: Partial<DownstreamSdkClient> = {
       callTool: async () => ({ content: [{ type: 'text', text: 'boom' }], isError: true }),
     };
     const { client, close } = await connectProxy(stubDeps(fakeClient, { recordActivity: record }));
@@ -193,7 +195,7 @@ describe('proxy activity recording', () => {
 
   it('records a failed tool that answered only in structuredContent with that content as its error', async () => {
     const { activity, record } = collector();
-    const fakeClient: Partial<Client> = {
+    const fakeClient: Partial<DownstreamSdkClient> = {
       callTool: async () => ({ content: [], structuredContent: { reason: 'quota exceeded' }, isError: true }),
     };
     const { client, close } = await connectProxy(stubDeps(fakeClient, { recordActivity: record }));
@@ -208,9 +210,9 @@ describe('proxy activity recording', () => {
   it('serves a capability-less list as an empty result, resetting the tool count, without recording it', async () => {
     const { activity, record } = collector();
     const toolCounts: Record<string, number> = {};
-    const fakeClient: Partial<Client> = {
+    const fakeClient: Partial<DownstreamSdkClient> = {
       listTools: async () => {
-        throw new McpError(ErrorCode.MethodNotFound, 'no tools here');
+        throw new ProtocolError(ProtocolErrorCode.MethodNotFound, 'no tools here');
       },
     };
     const deps = stubDeps(fakeClient, {
@@ -233,7 +235,7 @@ describe('proxy activity recording', () => {
 describe('aggregate activity recording', () => {
   it('records a routed tools/call under the owning server and honors isError', async () => {
     const { activity, record } = collector();
-    const fakeClient: Partial<Client> = {
+    const fakeClient: Partial<DownstreamSdkClient> = {
       callTool: async () => ({ content: [{ type: 'text', text: 'nope' }], isError: true }),
     };
     const deps: AggregateDeps = { ...stubDeps(fakeClient, { recordActivity: record }), serverNames: () => ['alpha'] };
@@ -255,7 +257,7 @@ describe('aggregate activity recording', () => {
 
   it('does not record routine aggregate list fan-outs', async () => {
     const { activity, record } = collector();
-    const fakeClient: Partial<Client> = {
+    const fakeClient: Partial<DownstreamSdkClient> = {
       listTools: async () => ({ tools: [{ name: 'echo', inputSchema: { type: 'object' } }] }),
     };
     const deps: AggregateDeps = {
@@ -272,7 +274,7 @@ describe('aggregate activity recording', () => {
   });
 
   it('merges and namespaces resource templates across servers', async () => {
-    const fakeClient: Partial<Client> = {
+    const fakeClient: Partial<DownstreamSdkClient> = {
       listResourceTemplates: async () => ({
         resourceTemplates: [{ uriTemplate: 'file:///{path}', name: 'Files' }],
       }),
@@ -295,7 +297,7 @@ describe('aggregate activity recording', () => {
   it('drains every page of a paginating downstream list', async () => {
     const { activity, record } = collector();
     const toolCounts: Record<string, number> = {};
-    const fakeClient: Partial<Client> = {
+    const fakeClient: Partial<DownstreamSdkClient> = {
       listTools: async (params?: { cursor?: string }) =>
         params?.cursor === 'page2'
           ? { tools: [{ name: 'two', inputSchema: { type: 'object' } }] }
@@ -322,7 +324,7 @@ describe('aggregate activity recording', () => {
 
   it('skips and records a downstream that repeats a tools/list cursor, rather than truncating it', async () => {
     const { activity, record } = collector();
-    const loopingClient: Partial<Client> = {
+    const loopingClient: Partial<DownstreamSdkClient> = {
       listTools: async () => ({ tools: [{ name: 'again', inputSchema: { type: 'object' } }], nextCursor: 'same' }),
     };
     const deps: AggregateDeps = {
@@ -347,7 +349,7 @@ describe('aggregate activity recording', () => {
 
   it('skips and records a downstream that repeats a resources/list cursor, rather than truncating it', async () => {
     const { activity, record } = collector();
-    const loopingClient: Partial<Client> = {
+    const loopingClient: Partial<DownstreamSdkClient> = {
       listResources: async () => ({ resources: [{ uri: 'file:///again', name: 'again' }], nextCursor: 'same' }),
     };
     const deps: AggregateDeps = {
@@ -372,10 +374,10 @@ describe('aggregate activity recording', () => {
 
   it('records a server that errors during the aggregate list fan-out, and still serves the rest', async () => {
     const { activity, record } = collector();
-    const goodClient: Partial<Client> = {
+    const goodClient: Partial<DownstreamSdkClient> = {
       listTools: async () => ({ tools: [{ name: 'echo', inputSchema: { type: 'object' } }] }),
     };
-    const badClient: Partial<Client> = {
+    const badClient: Partial<DownstreamSdkClient> = {
       listTools: async () => {
         throw new Error('connect ECONNREFUSED');
       },
@@ -401,7 +403,7 @@ describe('aggregate activity recording', () => {
 
 describe('completions passthrough', () => {
   it('forwards a completion request on the per-server endpoint', async () => {
-    const fakeClient: Partial<Client> = {
+    const fakeClient: Partial<DownstreamSdkClient> = {
       complete: async ({ ref }) => {
         const refName = ref.type === 'ref/prompt' ? ref.name : ref.uri;
         return { completion: { values: [`${refName}:done`] } };
@@ -419,9 +421,9 @@ describe('completions passthrough', () => {
   });
 
   it('returns empty values when the downstream lacks the completions capability', async () => {
-    const fakeClient: Partial<Client> = {
+    const fakeClient: Partial<DownstreamSdkClient> = {
       complete: async () => {
-        throw new McpError(ErrorCode.MethodNotFound, 'no completions');
+        throw new ProtocolError(ProtocolErrorCode.MethodNotFound, 'no completions');
       },
     };
     const { client, close } = await connectProxy(stubDeps(fakeClient));
@@ -437,7 +439,7 @@ describe('completions passthrough', () => {
 
   it('strips the namespace off a completion ref and routes to the owning server', async () => {
     let seenRef: unknown;
-    const fakeClient: Partial<Client> = {
+    const fakeClient: Partial<DownstreamSdkClient> = {
       complete: async (params: { ref: unknown }) => {
         seenRef = params.ref;
         return { completion: { values: ['ok'] } };
@@ -460,7 +462,7 @@ describe('completions passthrough', () => {
 describe('resource subscriptions', () => {
   it('forwards subscribe and unsubscribe on the per-server endpoint', async () => {
     const calls: Array<[string, string]> = [];
-    const fakeClient: Partial<Client> = {
+    const fakeClient: Partial<DownstreamSdkClient> = {
       subscribeResource: async (p: { uri: string }) => {
         calls.push(['sub', p.uri]);
         return {};
@@ -484,7 +486,7 @@ describe('resource subscriptions', () => {
 
   it('strips the namespace off a subscribed resource uri on the aggregate', async () => {
     let seen: string | undefined;
-    const fakeClient: Partial<Client> = {
+    const fakeClient: Partial<DownstreamSdkClient> = {
       subscribeResource: async (p: { uri: string }) => {
         seen = p.uri;
         return {};
@@ -500,7 +502,7 @@ describe('resource subscriptions', () => {
   });
   it('keeps a subscription another session still holds when one session unsubscribes', async () => {
     const calls: Array<[string, string]> = [];
-    const fakeClient: Partial<Client> = {
+    const fakeClient: Partial<DownstreamSdkClient> = {
       subscribeResource: async (p: { uri: string }) => {
         calls.push(['sub', p.uri]);
         return {};
@@ -532,7 +534,7 @@ describe('resource subscriptions', () => {
 
   it('counts the per-server endpoint and the aggregate against one another', async () => {
     const calls: string[] = [];
-    const fakeClient: Partial<Client> = {
+    const fakeClient: Partial<DownstreamSdkClient> = {
       subscribeResource: async () => {
         calls.push('sub');
         return {};
@@ -556,7 +558,7 @@ describe('resource subscriptions', () => {
 
   it("lets go of a closed session's subscriptions, so the last holder's unsubscribe reaches the downstream", async () => {
     const calls: string[] = [];
-    const fakeClient: Partial<Client> = {
+    const fakeClient: Partial<DownstreamSdkClient> = {
       subscribeResource: async () => {
         calls.push('sub');
         return {};
@@ -594,8 +596,8 @@ describe('resource subscriptions', () => {
 describe('proxied tool calls', () => {
   it("sends the call downstream with the caller's abort signal and the server's call timeout", async () => {
     let options: RequestOptions | undefined;
-    const fakeClient: Partial<Client> = {
-      callTool: async (_params: unknown, _schema: unknown, opts: RequestOptions) => {
+    const fakeClient: Partial<DownstreamSdkClient> = {
+      callTool: async (_params: unknown, opts: RequestOptions) => {
         options = opts;
         return { content: [] };
       },
@@ -621,8 +623,8 @@ describe('proxied tool calls', () => {
     const running = new Promise<void>((resolve) => {
       started = resolve;
     });
-    const fakeClient: Partial<Client> = {
-      callTool: (_params: unknown, _schema: unknown, opts: RequestOptions) =>
+    const fakeClient: Partial<DownstreamSdkClient> = {
+      callTool: (_params: unknown, opts: RequestOptions) =>
         new Promise((_resolve, reject) => {
           downstream = opts.signal;
           opts.signal?.addEventListener('abort', () => reject(new Error('aborted')));
@@ -642,8 +644,8 @@ describe('proxied tool calls', () => {
   });
 
   it("relays the downstream's progress to the caller", async () => {
-    const fakeClient: Partial<Client> = {
-      callTool: async (_params: unknown, _schema: unknown, opts: RequestOptions) => {
+    const fakeClient: Partial<DownstreamSdkClient> = {
+      callTool: async (_params: unknown, opts: RequestOptions) => {
         opts.onprogress?.({ progress: 1, total: 2, message: 'half' });
         opts.onprogress?.({ progress: 2, total: 2 });
         return { content: [{ type: 'text', text: 'done' }] };
@@ -665,7 +667,7 @@ describe('proxied tool calls', () => {
 
   it('namespaces the resource links in a tool result on the aggregate, so reading one routes back', async () => {
     let read: string | undefined;
-    const fakeClient: Partial<Client> = {
+    const fakeClient: Partial<DownstreamSdkClient> = {
       callTool: async () => ({
         content: [
           { type: 'text', text: 'wrote two notes' },
@@ -694,7 +696,7 @@ describe('proxied tool calls', () => {
   });
 
   it("leaves resource links alone on the per-server endpoint, whose URIs are the server's own", async () => {
-    const fakeClient: Partial<Client> = {
+    const fakeClient: Partial<DownstreamSdkClient> = {
       callTool: async () => ({ content: [{ type: 'resource_link', uri: 'file:///a', name: 'a' }] }),
     };
     const { client, close } = await connectProxy(stubDeps(fakeClient));
@@ -709,7 +711,7 @@ describe('proxied tool calls', () => {
 describe('logging passthrough', () => {
   it('forwards logging/setLevel on the per-server endpoint', async () => {
     let level: string | undefined;
-    const fakeClient: Partial<Client> = {
+    const fakeClient: Partial<DownstreamSdkClient> = {
       setLoggingLevel: async (l) => {
         level = l;
         return {};

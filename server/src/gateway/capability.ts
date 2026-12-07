@@ -1,15 +1,7 @@
 // Re-exported by the pool so this file can type the field without reaching into the SDK's
 // module layout, which the pool pins through its peer dependency anyway.
 import type { ServerCapabilities } from '@cubicecho/agent-mcp-pool';
-import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
-
-/**
- * How the SDK client words its own refusal to send a method the server did not declare.
- *
- * @remarks
- * The client throws a plain `Error` there, with no code, so the message is all there is to recognise it by.
- */
-const CLIENT_CAPABILITY_REFUSAL = /does not support/i;
+import { ProtocolError, ProtocolErrorCode, SdkError, SdkErrorCode } from '@cubicecho/mcp-host';
 
 /**
  * Tells whether a failure means the downstream lacks the capability entirely.
@@ -18,11 +10,8 @@ const CLIENT_CAPABILITY_REFUSAL = /does not support/i;
  * @returns True when it answered "method not found", or our client-side capability assertion refused to send.
  */
 function lacksCapability(err: unknown): boolean {
-  const isMethodNotFound = err instanceof McpError && err.code === ErrorCode.MethodNotFound;
-  if (isMethodNotFound) {
-    return true;
-  }
-  return err instanceof Error && CLIENT_CAPABILITY_REFUSAL.test(err.message);
+  const isMethodNotFound = ProtocolError.isInstance(err) && err.code === ProtocolErrorCode.MethodNotFound;
+  return isMethodNotFound || (SdkError.isInstance(err) && err.code === SdkErrorCode.CapabilityNotSupported);
 }
 
 /**

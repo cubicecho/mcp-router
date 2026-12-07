@@ -1,5 +1,6 @@
+import type { RequestOptions } from '@modelcontextprotocol/client';
 import type { Server } from '@modelcontextprotocol/sdk/server/index.js';
-import type { RequestHandlerExtra, RequestOptions } from '@modelcontextprotocol/sdk/shared/protocol.js';
+import type { RequestHandlerExtra } from '@modelcontextprotocol/sdk/shared/protocol.js';
 import type { ServerNotification, ServerRequest } from '@modelcontextprotocol/sdk/types.js';
 import { McpNotification } from './mcp-method.ts';
 import { pushNotification } from './notifications.ts';
@@ -13,7 +14,8 @@ export type UpstreamExtra = RequestHandlerExtra<ServerRequest, ServerNotificatio
  * @param server - The session's proxy server, which relayed progress is pushed to.
  * @param extra - The upstream request's own extra: its abort signal and its `_meta`.
  * @param timeoutMs - How long the downstream call may take.
- * @returns The signal, the timeout, and a progress relay when the caller asked for progress.
+ * @returns The signal, the timeout, and a progress relay when the caller asked for progress, as the downstream (SDK v2)
+ *   client takes them.
  *
  * @remarks
  * Without these a cancelled call kept running downstream, progress went nowhere, and every call was cut off at 60s.

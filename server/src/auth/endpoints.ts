@@ -77,7 +77,9 @@ export function applyBetterAuthExtension(schema: GraphQLSchema, db: DB): GraphQL
   const built = betterAuthGraphQL<Context>(describing, {
     include: BETTER_AUTH_OPERATIONS,
     auth: (context) => context.auth,
-    headers: (context) => context.headers,
+    // A native copy: Yoga's request headers are @whatwg-node's, which graphql-better-auth doesn't take for `Headers` and
+    // would copy as a plain object, dropping every header, the session's included.
+    headers: (context) => new Headers(context.headers),
     before: ({ context }) => {
       if (context.caller === CALLER_AGENT) {
         throw forbidden(PEOPLE_ONLY);

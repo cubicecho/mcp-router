@@ -13,7 +13,7 @@
     "build-storybook": "storybook build"
   },
   "dependencies": {
-    "@cubicecho/agent-mcp-pool": "^4.0.1",
+    "@cubicecho/agent-mcp-pool": "^5.1.0",
     "@graphql-typed-document-node/core": "^3.2.0",
     "@mcp-router/shared": "*",
     "@radix-ui/react-slot": "^1.5.0",
