@@ -1,4 +1,4 @@
-import { CallVia, type WorkspaceConfig, workspaceConfigSchema } from '@mcp-router/shared';
+import { CallVia, type StoredWorkspace, workspaceFileSchema } from '@mcp-router/shared';
 import { type McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { ListResourceTemplatesRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -16,6 +16,7 @@ import {
 } from '../listings.ts';
 import { McpMethod } from '../mcp-method.ts';
 import { type GatewayHarness, startGateway } from './fixtures/gateway-harness.ts';
+import { storedWorkspace, testId } from './fixtures/ids.ts';
 
 /**
  * Gives a server one tool.
@@ -54,10 +55,21 @@ const withPrompt = (server: McpServer): void => {
  * Builds the Acme workspace.
  *
  * @param members - The members, by server name.
- * @returns The parsed workspace.
+ * @returns The parsed workspace, with the ids the store would give it and its members' servers.
  */
-const acme = (members: Record<string, unknown>): WorkspaceConfig =>
-  workspaceConfigSchema.parse({ name: 'Acme', slug: 'acme', members });
+const acme = (members: Record<string, unknown>): StoredWorkspace =>
+  storedWorkspace(workspaceFileSchema.parse({ name: 'Acme', slug: 'acme', members }));
+
+/**
+ * Names the instance a member of Acme runs as.
+ *
+ * @param name - The member's server name.
+ * @returns Its workspace instance's key.
+ */
+const inAcme = (name: string): string => workspaceInstanceKey(acme({}).id, testId(name));
+
+/** Server `a`, as a listing asks for it. */
+const serverA = { id: testId('a'), name: 'a' };
 
 let gateway: GatewayHarness | undefined;
 
@@ -71,22 +83,22 @@ describe('server listings', () => {
   it("lists a server's tools and records the count on its status", async () => {
     gateway = await startGateway({ a: withTool('ping') });
 
-    const tools = await listServerTools(gateway.manager, 'a');
+    const tools = await listServerTools(gateway.manager, serverA);
 
     expect(tools.map((tool) => tool.name)).toEqual(['ping']);
-    expect(gateway.manager.status('a')?.toolCount).toBe(1);
+    expect(gateway.manager.status(testId('a'))?.toolCount).toBe(1);
   });
 
   it('rejects a tool listing from a server without tools (B6: the other listings list none)', async () => {
     gateway = await startGateway({ a: withPrompt });
 
-    await expect(listServerTools(gateway.manager, 'a')).rejects.toThrow(/Method not found/i);
+    await expect(listServerTools(gateway.manager, serverA)).rejects.toThrow(/Method not found/i);
   });
 
   it("lists a server's resources and resource templates", async () => {
     gateway = await startGateway({ a: withResources });
 
-    const listing = await listServerResources(gateway.manager, 'a');
+    const listing = await listServerResources(gateway.manager, serverA);
 
     expect(listing.resources.map((resource) => resource.uri)).toEqual(['note://a']);
     expect(listing.resourceTemplates.map((template) => template.uriTemplate)).toEqual(['item://{id}']);
@@ -103,7 +115,7 @@ describe('server listings', () => {
       },
     });
 
-    const listing = await listServerResources(gateway.manager, 'a');
+    const listing = await listServerResources(gateway.manager, serverA);
 
     expect(listing.resources.map((resource) => resource.uri)).toEqual(['note://a']);
     expect(listing.resourceTemplates).toEqual([]);
@@ -113,14 +125,17 @@ describe('server listings', () => {
   it('lists no resources or prompts from a server without them', async () => {
     gateway = await startGateway({ a: withTool('ping') });
 
-    await expect(listServerResources(gateway.manager, 'a')).resolves.toEqual({ resources: [], resourceTemplates: [] });
-    await expect(listServerPrompts(gateway.manager, 'a')).resolves.toEqual([]);
+    await expect(listServerResources(gateway.manager, serverA)).resolves.toEqual({
+      resources: [],
+      resourceTemplates: [],
+    });
+    await expect(listServerPrompts(gateway.manager, serverA)).resolves.toEqual([]);
   });
 
   it("lists a server's prompts", async () => {
     gateway = await startGateway({ a: withPrompt });
 
-    const prompts = await listServerPrompts(gateway.manager, 'a');
+    const prompts = await listServerPrompts(gateway.manager, serverA);
 
     expect(prompts.map((prompt) => prompt.name)).toEqual(['greet']);
   });
@@ -134,14 +149,14 @@ describe('workspace listings', () => {
     const tools = await listWorkspaceTools(gateway.manager, gateway.servers, workspace);
 
     expect(tools.map((tool) => tool.name)).toEqual(['a__one', 'b__two']);
-    expect(gateway.manager.status(workspaceInstanceKey('acme', 'a'))?.toolCount).toBe(1);
-    expect(gateway.manager.status('a')?.toolCount).toBeUndefined();
+    expect(gateway.manager.status(inAcme('a'))?.toolCount).toBe(1);
+    expect(gateway.manager.status(testId('a'))?.toolCount).toBeUndefined();
   });
 
   it("leaves a member's earlier tool count when it turns out to have no tools (B6: the aggregate clears it)", async () => {
     const workspace = acme({ a: {} });
     gateway = await startGateway({ a: withPrompt }, [workspace]);
-    const key = workspaceInstanceKey('acme', 'a');
+    const key = inAcme('a');
     gateway.manager.recordToolCount(key, 5);
 
     const tools = await listWorkspaceTools(gateway.manager, gateway.servers, workspace);
@@ -158,7 +173,7 @@ describe('workspace listings', () => {
     const tools = await listWorkspaceTools(gateway.manager, gateway.servers, workspace);
 
     expect(tools.map((tool) => tool.name)).toEqual(['a__one']);
-    expect(gateway.manager.getActivity(workspaceInstanceKey('acme', 'dead'))).toEqual([
+    expect(gateway.manager.getActivity(inAcme('dead'))).toEqual([
       expect.objectContaining({ method: McpMethod.ToolsList, ok: false }),
     ]);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('member "dead" of workspace "acme"'));
@@ -197,9 +212,9 @@ describe('workspace activity', () => {
       ok: true,
       durationMs: 1,
     };
-    gateway.manager.recordActivity(workspaceInstanceKey('acme', 'a'), { ...entry, target: 'first' });
-    gateway.manager.recordActivity(workspaceInstanceKey('acme', 'off'), { ...entry, target: 'second' });
-    gateway.manager.recordActivity('a', { ...entry, target: 'global' });
+    gateway.manager.recordActivity(inAcme('a'), { ...entry, target: 'first' });
+    gateway.manager.recordActivity(inAcme('off'), { ...entry, target: 'second' });
+    gateway.manager.recordActivity(testId('a'), { ...entry, target: 'global' });
 
     expect(workspaceActivity(gateway.manager, gateway.servers, workspace).map((row) => row.target)).toEqual([
       'second',
@@ -209,6 +224,6 @@ describe('workspace activity', () => {
     clearWorkspaceActivity(gateway.manager, gateway.servers, workspace);
 
     expect(workspaceActivity(gateway.manager, gateway.servers, workspace)).toEqual([]);
-    expect(gateway.manager.getActivity('a')).toHaveLength(1);
+    expect(gateway.manager.getActivity(testId('a'))).toHaveLength(1);
   });
 });

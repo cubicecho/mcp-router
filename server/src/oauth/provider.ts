@@ -18,6 +18,8 @@ export const CLIENT_METADATA_PATH = '/oauth/client-metadata.json';
 export interface PendingFlow {
   /** The OAuth `state`: the key the callback is matched by, and its CSRF check. */
   state: string;
+  /** The server signing in: its id keys its sign-in, its name is for messages and the UI. */
+  serverId: string;
   serverName: string;
   /** The router's address for this sign-in: `PUBLIC_URL`, else the UI's origin. */
   base: string;
@@ -31,18 +33,24 @@ export interface PendingFlow {
   authorizationUrl?: string;
 }
 
-/** What a provider reads and writes; the service implements it over the config store. */
+/** The server a provider signs in: its id keys the sign-in, its name is for messages. */
+export interface SigningInServer {
+  id: string;
+  name: string;
+}
+
+/** What a provider reads and writes, keyed by server id; the service implements it over the config store. */
 export interface OAuthBackend {
   /** The server's stored sign-in, as last saved. */
-  read(serverName: string): ServerOAuth | undefined;
+  read(serverId: string): ServerOAuth | undefined;
   /** Replaces the server's stored sign-in with what `mutate` makes of it. */
-  write(serverName: string, mutate: (current: ServerOAuth) => ServerOAuth): Promise<void>;
+  write(serverId: string, mutate: (current: ServerOAuth) => ServerOAuth): Promise<void>;
   /** Discovery results, kept in memory only: they are cheap to redo and not worth a config write. */
-  discovery(serverName: string): OAuthDiscoveryState | undefined;
+  discovery(serverId: string): OAuthDiscoveryState | undefined;
   /** Keeps the server's discovery results, or forgets them when given undefined. */
-  saveDiscovery(serverName: string, state: OAuthDiscoveryState | undefined): void;
+  saveDiscovery(serverId: string, state: OAuthDiscoveryState | undefined): void;
   /** Notes that the server asked for a login nobody can do from here. */
-  markNeedsSignIn(serverName: string): void;
+  markNeedsSignIn(serverId: string): void;
 }
 
 /** Thrown into the SDK when a background connect would need a login; the connect fails with it. */
@@ -115,17 +123,17 @@ export function routerClientMetadata(
  */
 export class StoredOAuthProvider implements OAuthClientProvider {
   private readonly backend: OAuthBackend;
-  private readonly serverName: string;
+  private readonly server: SigningInServer;
   private readonly flow?: PendingFlow;
 
   /**
    * @param backend - Where the sign-in is stored.
-   * @param serverName - The base server's name; a workspace instance signs in as its server.
+   * @param server - The base server; a workspace instance signs in as its server.
    * @param [flow] - The interactive sign-in this provider serves, when there is one.
    */
-  constructor(backend: OAuthBackend, serverName: string, flow?: PendingFlow) {
+  constructor(backend: OAuthBackend, server: SigningInServer, flow?: PendingFlow) {
     this.backend = backend;
-    this.serverName = serverName;
+    this.server = server;
     this.flow = flow;
   }
 
@@ -135,7 +143,7 @@ export class StoredOAuthProvider implements OAuthClientProvider {
    * @returns The stored sign-in, or an empty one when there is none.
    */
   private stored(): ServerOAuth {
-    return this.backend.read(this.serverName) ?? {};
+    return this.backend.read(this.server.id) ?? {};
   }
 
   /**
@@ -210,12 +218,12 @@ export class StoredOAuthProvider implements OAuthClientProvider {
       }
     }
     if (!this.flow) {
-      this.backend.markNeedsSignIn(this.serverName);
-      throw new NeedsSignInError(this.serverName);
+      this.backend.markNeedsSignIn(this.server.id);
+      throw new NeedsSignInError(this.server.name);
     }
     const metadataUrl = clientMetadataUrl(this.flow.base);
     const takesMetadataUrls =
-      this.backend.discovery(this.serverName)?.authorizationServerMetadata?.client_id_metadata_document_supported ===
+      this.backend.discovery(this.server.id)?.authorizationServerMetadata?.client_id_metadata_document_supported ===
       true;
     // The SDK only offers an HTTPS metadata URL itself; a plain-HTTP one is offered here.
     const offersPlainMetadataUrl = takesMetadataUrls && isHttpsUrl(metadataUrl) === false;
@@ -234,7 +242,7 @@ export class StoredOAuthProvider implements OAuthClientProvider {
    */
   async saveClientInformation(info: OAuthClientInformationMixed): Promise<void> {
     const redirectUri = this.redirectUrl;
-    await this.backend.write(this.serverName, (current) => ({
+    await this.backend.write(this.server.id, (current) => ({
       ...current,
       clientInformation: { ...info },
       redirectUri,
@@ -262,7 +270,7 @@ export class StoredOAuthProvider implements OAuthClientProvider {
    */
   async saveTokens(tokens: OAuthTokens): Promise<void> {
     const redirectUri = this.redirectUrl;
-    await this.backend.write(this.serverName, (current) => ({
+    await this.backend.write(this.server.id, (current) => ({
       ...current,
       // A refresh may leave the refresh token out, meaning "keep using the one you have".
       tokens: { ...tokens, refresh_token: tokens.refresh_token ?? current.tokens?.refresh_token },
@@ -281,7 +289,7 @@ export class StoredOAuthProvider implements OAuthClientProvider {
       this.flow.authorizationUrl = authorizationUrl.toString();
       return;
     }
-    this.backend.markNeedsSignIn(this.serverName);
+    this.backend.markNeedsSignIn(this.server.id);
   }
 
   /**
@@ -303,7 +311,7 @@ export class StoredOAuthProvider implements OAuthClientProvider {
    */
   codeVerifier(): string {
     if (!this.flow?.verifier) {
-      throw new Error(`No sign-in is in progress for server "${this.serverName}"`);
+      throw new Error(`No sign-in is in progress for server "${this.server.name}"`);
     }
     return this.flow.verifier;
   }
@@ -314,7 +322,7 @@ export class StoredOAuthProvider implements OAuthClientProvider {
    * @param state - The resource and authorization server metadata.
    */
   saveDiscoveryState(state: OAuthDiscoveryState): void {
-    this.backend.saveDiscovery(this.serverName, state);
+    this.backend.saveDiscovery(this.server.id, state);
   }
 
   /**
@@ -323,7 +331,7 @@ export class StoredOAuthProvider implements OAuthClientProvider {
    * @returns The kept discovery results, or undefined when there are none.
    */
   discoveryState(): OAuthDiscoveryState | undefined {
-    return this.backend.discovery(this.serverName);
+    return this.backend.discovery(this.server.id);
   }
 
   /**
@@ -340,12 +348,12 @@ export class StoredOAuthProvider implements OAuthClientProvider {
     }
     const dropsDiscovery = scope === 'all' || scope === 'discovery';
     if (dropsDiscovery) {
-      this.backend.saveDiscovery(this.serverName, undefined);
+      this.backend.saveDiscovery(this.server.id, undefined);
     }
     if (scope === 'discovery') {
       return;
     }
-    await this.backend.write(this.serverName, (current) => {
+    await this.backend.write(this.server.id, (current) => {
       const next = { ...current };
       const dropsClient = scope === 'all' || scope === 'client';
       if (dropsClient) {

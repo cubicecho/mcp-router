@@ -73,10 +73,10 @@ describe('generated CRUD', () => {
     const [state] = await changed;
 
     expect(state.workspaces).toEqual(harness.store.getWorkspaces());
-    expect(harness.store.getWorkspace('work')?.members).toEqual({ remote: { enabled: true } });
+    expect(harness.store.getWorkspace(createWorkspace.id)?.members).toEqual({ [servers[0].id]: { enabled: true } });
     expect(harness.store.getServers().map((server) => server.name)).toEqual(['remote']);
     // The harness follows the store as boot does, so the change alone gave the workspace its own instance.
-    expect(harness.manager.status(workspaceInstanceKey('work', 'remote'))).toBeDefined();
+    expect(harness.manager.status(workspaceInstanceKey(createWorkspace.id, servers[0].id))).toBeDefined();
   });
 
   it('refuses a slug the workspace rules reject, writes nothing and does not reload', async () => {

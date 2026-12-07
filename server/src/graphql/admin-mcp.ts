@@ -35,9 +35,9 @@ export const ADMIN_TOOLS: readonly string[] = Object.freeze([
 /** Orientation for generated fields, which only describe themselves as "the `servers` query". Keyed by tool name. */
 const HINTS: Readonly<Record<string, string>> = {
   servers:
-    'Every installed MCP server: how the router reaches it and whether it is on. Never its sign-in tokens. Its live state is `server_runtimes`.',
+    'Every installed MCP server: how the router reaches it and whether it is on. Never its sign-in tokens. Its live state is `server_runtimes`; the tools about one server take its `id` from here.',
   workspaces:
-    'Every workspace: a chosen set of servers served together at /mcp/w/<slug>. Save one with `save_workspace`.',
+    'Every workspace: a chosen set of servers served together at /mcp/w/<slug>. Save one with `save_workspace`; the tools about one workspace take its `id` from here.',
   registries: 'The registries the router can install from. Browse one with `registry_servers`.',
   delete_workspace: 'Deletes a workspace; its servers stay installed.',
 };

@@ -1,4 +1,9 @@
-import { type CapabilityScope, SCOPE_SERVER } from './api.ts';
+import { SCOPE_SERVER, type SCOPE_WORKSPACE } from './api.ts';
+
+/** What an endpoint's path is made from: a server's name or a workspace's slug. */
+export type EndpointTarget =
+  | { kind: typeof SCOPE_SERVER; name: string }
+  | { kind: typeof SCOPE_WORKSPACE; slug: string };
 
 /** Path of the aggregate endpoint that merges every enabled server. */
 export const AGGREGATE_ENDPOINT_PATH = '/mcp';
@@ -9,7 +14,7 @@ export const AGGREGATE_ENDPOINT_PATH = '/mcp';
  * @param scope - The server or workspace.
  * @returns `/mcp/:name` or `/mcp/w/:slug`, the name or slug not URL-encoded.
  */
-export function endpointPath(scope: CapabilityScope): string {
+export function endpointPath(scope: EndpointTarget): string {
   return scope.kind === SCOPE_SERVER ? `/mcp/${scope.name}` : `/mcp/w/${scope.slug}`;
 }
 

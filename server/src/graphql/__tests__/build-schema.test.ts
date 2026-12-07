@@ -48,9 +48,9 @@ describe('createSchema', () => {
 
   it('leaves the server writes CRUD cannot keep safe to hand-written mutations', () => {
     const mutations = createSchema(db).schema.getMutationType()?.getFields() ?? {};
-    // updateServer and deleteServer are the hand-written ones, taking a name.
-    expect(mutations.updateServer?.args.map((arg) => arg.name)).toEqual(['name', 'input']);
-    expect(mutations.deleteServer?.args.map((arg) => arg.name)).toEqual(['name']);
+    // updateServer and deleteServer are the hand-written ones, taking an id.
+    expect(mutations.updateServer?.args.map((arg) => arg.name)).toEqual(['id', 'input']);
+    expect(mutations.deleteServer?.args.map((arg) => arg.name)).toEqual(['id']);
     expect(mutations.updateServers).toBeUndefined();
     expect(mutations.deleteServers).toBeUndefined();
   });

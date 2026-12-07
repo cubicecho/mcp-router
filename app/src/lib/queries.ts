@@ -242,13 +242,13 @@ export function useInstallServer() {
 /**
  * Changes a server's config.
  *
- * @returns The mutation; takes the server's `name` plus the fields to change, yields its config, and invalidates
+ * @returns The mutation; takes the server's `id` plus the fields to change, yields its config, and invalidates
  * everything a server change makes stale.
  */
 export function useUpdateServer() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: ({ name, ...input }: EditServerChanges & { name: string }) => api.updateServer(name, input),
+    mutationFn: ({ id, ...input }: EditServerChanges & { id: string }) => api.updateServer(id, input),
     onSuccess: () => invalidate(...SERVER_CHANGE_KEYS),
   });
 }
@@ -256,12 +256,12 @@ export function useUpdateServer() {
 /**
  * Uninstalls a server.
  *
- * @returns The mutation; takes the server's name and invalidates everything a server change makes stale.
+ * @returns The mutation; takes the server's id and invalidates everything a server change makes stale.
  */
 export function useDeleteServer() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: (name: string) => api.deleteServer(name),
+    mutationFn: (id: string) => api.deleteServer(id),
     onSuccess: () => invalidate(...SERVER_CHANGE_KEYS),
   });
 }
@@ -269,13 +269,13 @@ export function useDeleteServer() {
 /**
  * Asks a remote server whether it wants a sign-in.
  *
- * @returns The mutation; takes the server's name, yields its status, and invalidates everything a server change makes
+ * @returns The mutation; takes the server's id, yields its status, and invalidates everything a server change makes
  * stale.
  */
 export function useCheckServerOAuth() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: (name: string) => api.checkServerOAuth(name),
+    mutationFn: (id: string) => api.checkServerOAuth(id),
     onSuccess: () => invalidate(...SERVER_CHANGE_KEYS),
   });
 }
@@ -283,12 +283,12 @@ export function useCheckServerOAuth() {
 /**
  * Starts a remote server's sign-in. Nothing is stale yet: the window it opens reports back when it is done.
  *
- * @returns The mutation; takes the server's name and this window's origin, and yields the login page to open.
+ * @returns The mutation; takes the server's id and this window's origin, and yields the login page to open.
  */
 export function useStartServerOAuth() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: ({ name, origin }: { name: string; origin: string }) => api.startServerOAuth(name, origin),
+    mutationFn: ({ id, origin }: { id: string; origin: string }) => api.startServerOAuth(id, origin),
     // Only when it finished without a login: a refreshed sign-in changes the status now.
     onSuccess: (result) => {
       if (result.signedIn) {
@@ -301,13 +301,13 @@ export function useStartServerOAuth() {
 /**
  * Signs a remote server out.
  *
- * @returns The mutation; takes the server's name, yields its status, and invalidates everything a server change makes
+ * @returns The mutation; takes the server's id, yields its status, and invalidates everything a server change makes
  * stale.
  */
 export function useSignOutServerOAuth() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: (name: string) => api.signOutServerOAuth(name),
+    mutationFn: (id: string) => api.signOutServerOAuth(id),
     onSuccess: () => invalidate(...SERVER_CHANGE_KEYS),
   });
 }
@@ -325,13 +325,13 @@ export function useInvalidateServers() {
 /**
  * Restarts a server.
  *
- * @returns The mutation; takes the server's name, yields its status, and invalidates everything a server change makes
+ * @returns The mutation; takes the server's id, yields its status, and invalidates everything a server change makes
  * stale.
  */
 export function useRestartServer() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: (name: string) => api.restartServer(name),
+    mutationFn: (id: string) => api.restartServer(id),
     onSuccess: () => invalidate(...SERVER_CHANGE_KEYS),
   });
 }
@@ -339,13 +339,13 @@ export function useRestartServer() {
 /**
  * Health-checks a server by connecting (spawning it if needed) and listing its tools.
  *
- * @returns The mutation; takes the server's name, yields the tools listing, and invalidates everything a server change
+ * @returns The mutation; takes the server's id and name, yields the tools listing, and invalidates everything a server change
  * makes stale, so state and tool count refresh.
  */
 export function useTestServerConnection() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: (name: string) => api.getTools({ kind: SCOPE_SERVER, name }),
+    mutationFn: ({ id, name }: { id: string; name: string }) => api.getTools({ kind: SCOPE_SERVER, id, name }),
     onSuccess: () => invalidate(queryKeys.servers, queryKeys.status),
   });
 }
@@ -428,12 +428,12 @@ export function useCreateRegistry() {
 /**
  * Removes a registry.
  *
- * @returns The mutation; takes the registry's name and invalidates the registry list and its searches.
+ * @returns The mutation; takes the registry's id and invalidates the registry list and its searches.
  */
 export function useDeleteRegistry() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: (name: string) => api.deleteRegistry(name),
+    mutationFn: (id: string) => api.deleteRegistry(id),
     onSuccess: () => invalidate(queryKeys.registries),
   });
 }
@@ -455,12 +455,12 @@ export function useSaveWorkspace() {
 /**
  * Deletes a workspace.
  *
- * @returns The mutation; takes the workspace's slug and invalidates every workspace query.
+ * @returns The mutation; takes the workspace's id and invalidates every workspace query.
  */
 export function useDeleteWorkspace() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: (slug: string) => api.deleteWorkspace(slug),
+    mutationFn: (id: string) => api.deleteWorkspace(id),
     onSuccess: () => invalidate(queryKeys.workspaces),
   });
 }

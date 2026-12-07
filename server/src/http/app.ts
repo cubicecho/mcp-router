@@ -95,7 +95,7 @@ export function createApp(deps: AppDeps): BuiltApp {
   const { store, manager, auth } = deps;
   const limiter = deps.limiter ?? createRateLimiter();
   const registryClient = deps.registryClient ?? new RegistryClient();
-  const oauth = deps.oauth ?? new OAuthService(store, { onChange: (name) => manager.resetServer(name) });
+  const oauth = deps.oauth ?? new OAuthService(store, { onChange: (serverId) => manager.resetServer(serverId) });
   const app = express();
   app.disable('x-powered-by');
   // The sign-in throttle keys on req.ip, which is the real client only when this matches the proxy in front.

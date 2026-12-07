@@ -1,7 +1,8 @@
-import { type ServerConfig, serverConfigSchema, settingsFileSchema, type WorkspaceConfig } from '@mcp-router/shared';
+import { type StoredServer, type StoredWorkspace, serverConfigSchema, settingsFileSchema } from '@mcp-router/shared';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { GatewayManager } from '../../manager.ts';
 import type { ServerLookup } from '../../members.ts';
+import { storedServer } from './ids.ts';
 import { type RemoteServer, serveRemote } from './remote-server.ts';
 
 /** A URL nothing listens on, for a server that never connects. */
@@ -22,15 +23,17 @@ export interface GatewayHarness {
  * @param name - The server's name.
  * @param url - Where it listens.
  * @param [extra] - Any other config fields, such as `enabled`.
- * @returns The parsed config.
+ * @returns The parsed config, with the id {@link storedServer} gives it.
  */
-export function remoteConfig(name: string, url: string, extra: Record<string, unknown> = {}): ServerConfig {
-  return serverConfigSchema.parse({
-    name,
-    source: { type: 'remote' },
-    transport: { type: 'streamable-http', url },
-    ...extra,
-  });
+export function remoteConfig(name: string, url: string, extra: Record<string, unknown> = {}): StoredServer {
+  return storedServer(
+    serverConfigSchema.parse({
+      name,
+      source: { type: 'remote' },
+      transport: { type: 'streamable-http', url },
+      ...extra,
+    }),
+  );
 }
 
 /**
@@ -42,10 +45,10 @@ export function remoteConfig(name: string, url: string, extra: Record<string, un
  */
 export async function startGateway(
   remotes: Record<string, ((server: McpServer) => void) | null>,
-  workspaces: WorkspaceConfig[] = [],
+  workspaces: StoredWorkspace[] = [],
 ): Promise<GatewayHarness> {
   const running: RemoteServer[] = [];
-  const configs: ServerConfig[] = [];
+  const configs: StoredServer[] = [];
   for (const [name, define] of Object.entries(remotes)) {
     if (define === null) {
       configs.push(remoteConfig(name, UNREACHABLE_URL));
@@ -60,7 +63,7 @@ export async function startGateway(
   await manager.reconcile(configs, workspaces);
   return {
     manager,
-    servers: { getServer: (name) => configs.find((config) => config.name === name) },
+    servers: { getServer: (id) => configs.find((config) => config.id === id) },
     close: async () => {
       await manager.stopAll();
       await Promise.all(running.map((remote) => remote.close()));

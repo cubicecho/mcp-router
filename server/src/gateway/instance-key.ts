@@ -1,36 +1,34 @@
 /**
- * Identifies one managed instance: a server's global one is keyed by the server name, a workspace member's by
+ * Identifies one managed instance: a server's global one is keyed by the server's id, a workspace member's by
  * {@link workspaceInstanceKey}.
  */
 export type InstanceKey = string;
 
-/**
- * Builds the key of a server's instance inside a workspace.
- *
- * @param slug - The workspace's slug.
- * @param serverName - The member's server name.
- * @returns `w:<slug>:<serverName>`; the ':' means it never collides with a server name.
- */
-export function workspaceInstanceKey(slug: string, serverName: string): InstanceKey {
-  return `w:${slug}:${serverName}`;
+/** A server as an endpoint exposes it: by the name its tools are namespaced under, reaching one instance. */
+export interface ScopedServer {
+  /** The server's name, which prefixes its tools, prompts and resources. */
+  name: string;
+  /** The instance this endpoint reaches it through. */
+  key: InstanceKey;
 }
 
 /**
- * Tells a workspace member's key from a global one.
+ * Builds the key of a server's instance inside a workspace.
  *
- * @param key - Any instance key.
- * @returns True when it contains ':', which a global key (a plain server name) cannot.
+ * @param workspaceId - The workspace's id.
+ * @param serverId - The member's server id.
+ * @returns `w:<workspaceId>:<serverId>`; the ':' means it never collides with a server's id.
  */
-function isWorkspaceKey(key: InstanceKey): boolean {
-  return key.includes(':');
+export function workspaceInstanceKey(workspaceId: string, serverId: string): InstanceKey {
+  return `w:${workspaceId}:${serverId}`;
 }
 
 /**
  * Tells whether a key is a server's own, the one its global instance runs under.
  *
  * @param key - Any instance key.
- * @returns True when it is not a workspace member's key.
+ * @returns True when it is not a workspace member's key, which alone contains ':'.
  */
 export function isBaseServerKey(key: InstanceKey): boolean {
-  return isWorkspaceKey(key) === false;
+  return key.includes(':') === false;
 }

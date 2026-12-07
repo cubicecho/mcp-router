@@ -7,6 +7,7 @@ import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestAuth, TEST_ROUTER_URL } from '../../auth/__tests__/test-auth.ts';
 import type { Auth } from '../../auth/better-auth.ts';
+import type { ConfigStore } from '../../config/store.ts';
 import { createTestDb, createTestStore, resetTestDb } from '../../db/__tests__/test-db.ts';
 import type { Database } from '../../db/client.ts';
 import { GatewayManager } from '../../gateway/manager.ts';
@@ -19,13 +20,16 @@ const SECRET = 'sk-very-secret';
 const INSTALL = `mutation { installServer(input: { name: "mine", source: { type: "remote" },
   transport: { type: "streamable-http", url: "http://127.0.0.1:9/mcp" } }) { name } }`;
 
+/** Stands for the id of the server `box`, which each test saves anew. */
+const BOX_ID = '$BOX_ID';
+
 /** What takes `canManage`: each runs commands on the host, changes what runs, or ends someone else's work. */
 const MANAGED = [
   INSTALL,
-  'mutation { updateServer(name: "box", input: { enabled: false }) { name } }',
-  'mutation { deleteServer(name: "box") { name } }',
-  'mutation { restartServer(name: "box") { __typename } }',
-  'mutation { clearServerActivity(name: "box") }',
+  `mutation { updateServer(id: "${BOX_ID}", input: { enabled: false }) { name } }`,
+  `mutation { deleteServer(id: "${BOX_ID}") { name } }`,
+  `mutation { restartServer(id: "${BOX_ID}") { __typename } }`,
+  `mutation { clearServerActivity(id: "${BOX_ID}") }`,
   'mutation { reloadConfig { reloaded } }',
   'mutation { createRegistry(values: { name: "r", url: "https://r.example" }) { id } }',
   'mutation { createWorkspace(values: { slug: "w", name: "W" }) { id } }',
@@ -46,6 +50,7 @@ const PROBES = [
 describe('roles', () => {
   let database: Database;
   let dataDir: string;
+  let store: ConfigStore;
   let manager: GatewayManager;
   let auth: Auth;
   let app: Express;
@@ -87,7 +92,7 @@ describe('roles', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     await resetTestDb(database);
     dataDir = await mkdtemp(path.join(tmpdir(), 'mcp-router-roles-'));
-    const store = await createTestStore(database, dataDir);
+    store = await createTestStore(database, dataDir);
     manager = new GatewayManager(() => store.getSettings());
     unfollow = reconcileOnChange({ store, manager });
     auth = createTestAuth(database.db, TEST_ROUTER_URL);
@@ -123,13 +128,23 @@ describe('roles', () => {
     vi.restoreAllMocks();
   });
 
-  it.each(MANAGED)('refuses a user and a plain key, even an admin’s: %s', async (query) => {
+  /**
+   * Fills in the id of the server `box`.
+   *
+   * @param query - One of {@link MANAGED}.
+   * @returns The query to send.
+   */
+  const withBox = (query: string) => query.replaceAll(BOX_ID, store.getServerByName('box')?.id ?? '');
+
+  it.each(MANAGED)('refuses a user and a plain key, even an admin’s: %s', async (managed) => {
+    const query = withBox(managed);
     expect(await codeOf(query, user)).toBe(ErrorCode.Forbidden);
     expect(await codeOf(query, await makeKey(admin, false))).toBe(ErrorCode.Forbidden);
     expect(await codeOf(query)).toBe(ErrorCode.Unauthenticated);
   });
 
-  it.each(MANAGED)('lets an admin, and a key an admin gave the scope: %s', async (query) => {
+  it.each(MANAGED)('lets an admin, and a key an admin gave the scope: %s', async (managed) => {
+    const query = withBox(managed);
     // A server that can't be reached may still fail its own way, but never as refused or as no such operation.
     const refusals = [ErrorCode.Forbidden, ErrorCode.Unauthenticated, 'GRAPHQL_VALIDATION_FAILED'];
     const scoped = await makeKey(admin, true);

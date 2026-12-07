@@ -1,8 +1,32 @@
-import type { ServerConfig, WorkspaceConfig } from '@mcp-router/shared';
+import type { StoredServer, StoredWorkspace } from '@mcp-router/shared';
+import { type ScopedServer, workspaceInstanceKey } from './instance-key.ts';
 
-/** The slice of ConfigStore these helpers need: is this base server still installed? */
+/** The slice of ConfigStore these helpers need: is this base server still installed, and what is it called? */
 export interface ServerLookup {
-  getServer(name: string): ServerConfig | undefined;
+  getServer(id: string): StoredServer | undefined;
+}
+
+/**
+ * Lists a workspace's members whose base server still exists, each as it reaches its own instance in the workspace.
+ *
+ * @param workspace - The workspace.
+ * @param servers - Tells whether a member's base server is still installed, and its name.
+ * @param isIncluded - Which members to keep.
+ * @returns The members, sorted by name.
+ */
+function scopedMembers(
+  workspace: StoredWorkspace,
+  servers: ServerLookup,
+  isIncluded: (member: StoredWorkspace['members'][string]) => boolean,
+): ScopedServer[] {
+  return Object.entries(workspace.members)
+    .flatMap(([serverId, member]) => {
+      const server = servers.getServer(serverId);
+      return server !== undefined && isIncluded(member)
+        ? [{ name: server.name, key: workspaceInstanceKey(workspace.id, serverId) }]
+        : [];
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /**
@@ -10,17 +34,14 @@ export interface ServerLookup {
  *
  * @param workspace - The workspace; a member with no `enabled` flag counts as enabled.
  * @param servers - Tells whether a member's base server is still installed.
- * @returns The member names, sorted.
+ * @returns The members by name, each with its instance in the workspace, sorted by name.
  *
  * @remarks
- * A member entry outlives a deleted server (the workspace file keeps it), so existence is re-checked against the
- * store every time rather than trusted from the config.
+ * Existence is re-checked against the store every time rather than trusted from the config the caller holds, which
+ * may have been read before the server was deleted.
  */
-export function enabledMembers(workspace: WorkspaceConfig, servers: ServerLookup): string[] {
-  return Object.entries(workspace.members)
-    .filter(([name, member]) => (member.enabled ?? true) && servers.getServer(name))
-    .map(([name]) => name)
-    .sort();
+export function enabledMembers(workspace: StoredWorkspace, servers: ServerLookup): ScopedServer[] {
+  return scopedMembers(workspace, servers, (member) => member.enabled ?? true);
 }
 
 /**
@@ -28,10 +49,8 @@ export function enabledMembers(workspace: WorkspaceConfig, servers: ServerLookup
  *
  * @param workspace - The workspace.
  * @param servers - Tells whether a member's base server is still installed.
- * @returns The member names, sorted.
+ * @returns The members by name, each with its instance in the workspace, sorted by name.
  */
-export function existingMembers(workspace: WorkspaceConfig, servers: ServerLookup): string[] {
-  return Object.keys(workspace.members)
-    .filter((name) => servers.getServer(name))
-    .sort();
+export function existingMembers(workspace: StoredWorkspace, servers: ServerLookup): ScopedServer[] {
+  return scopedMembers(workspace, servers, () => true);
 }

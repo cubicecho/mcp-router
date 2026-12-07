@@ -1,13 +1,8 @@
 import { notFound } from '@cubicecho/server-kit/graphql';
 import { serverNameSchema, slugify, workspaceConfigSchema, workspaceMemberSchema } from '@mcp-router/shared';
+import { GraphQLUUID } from '@vantreeseba/drizzle-graphql';
 import { eq } from 'drizzle-orm';
-import {
-  GraphQLBoolean,
-  type GraphQLFieldConfigMap,
-  GraphQLNonNull,
-  type GraphQLObjectType,
-  GraphQLString,
-} from 'graphql';
+import { GraphQLBoolean, type GraphQLFieldConfigMap, GraphQLNonNull, type GraphQLObjectType } from 'graphql';
 import { z } from 'zod';
 import { memberToRow, workspaceToRow } from '../../config/rows.ts';
 import type { Context } from '../../core/context.ts';
@@ -34,13 +29,13 @@ import {
 } from '../types.ts';
 import { settleWrite, withoutNulls } from '../write-hooks.ts';
 
-/** A field that names one workspace. */
+/** A field about one workspace. */
 interface WorkspaceArgs {
-  slug: string;
+  id: string;
 }
 
-/** The `slug` argument of every field about one workspace. */
-const SLUG_ARG = { slug: { type: new GraphQLNonNull(GraphQLString), description: "The workspace's slug." } };
+/** The `id` argument of every field about one workspace. */
+const ID_ARG = { id: { type: new GraphQLNonNull(GraphQLUUID), description: "The workspace's id." } };
 
 /**
  * The workspace queries the generated CRUD can't answer: what its aggregate at /mcp/w/<slug> serves now. Names are
@@ -53,36 +48,36 @@ export function workspaceQueries(): GraphQLFieldConfigMap<unknown, Context> {
     workspaceTools: handField<WorkspaceArgs & PageArgs>({
       type: listOf(McpToolType),
       description: "The tools a workspace's enabled members offer, each asked now on its workspace instance.",
-      args: SLUG_ARG,
+      args: ID_ARG,
       paged: true,
-      resolve: async ({ slug, limit }, ctx) =>
-        page(await listWorkspaceTools(ctx.manager, ctx.store, requireWorkspace(ctx, slug)), limit),
+      resolve: async ({ id, limit }, ctx) =>
+        page(await listWorkspaceTools(ctx.manager, ctx.store, requireWorkspace(ctx, id)), limit),
     }),
     workspaceResources: handField<WorkspaceArgs & PageArgs>({
       type: new GraphQLNonNull(McpResourceListingType),
       description: "The resources and templates a workspace's enabled members offer. `limit` applies to each.",
-      args: SLUG_ARG,
+      args: ID_ARG,
       paged: true,
-      resolve: async ({ slug, limit }, ctx) => {
-        const listing = await listWorkspaceResources(ctx.manager, ctx.store, requireWorkspace(ctx, slug));
+      resolve: async ({ id, limit }, ctx) => {
+        const listing = await listWorkspaceResources(ctx.manager, ctx.store, requireWorkspace(ctx, id));
         return { resources: page(listing.resources, limit), resourceTemplates: page(listing.resourceTemplates, limit) };
       },
     }),
     workspacePrompts: handField<WorkspaceArgs & PageArgs>({
       type: listOf(McpPromptType),
       description: "The prompts a workspace's enabled members offer.",
-      args: SLUG_ARG,
+      args: ID_ARG,
       paged: true,
-      resolve: async ({ slug, limit }, ctx) =>
-        page(await listWorkspacePrompts(ctx.manager, ctx.store, requireWorkspace(ctx, slug)), limit),
+      resolve: async ({ id, limit }, ctx) =>
+        page(await listWorkspacePrompts(ctx.manager, ctx.store, requireWorkspace(ctx, id)), limit),
     }),
     workspaceActivity: handField<WorkspaceArgs & PageArgs>({
       type: listOf(ActivityEntryType),
       description: 'The calls recorded for every member of a workspace, newest first, kept in memory only.',
-      args: SLUG_ARG,
+      args: ID_ARG,
       paged: true,
-      resolve: ({ slug, limit }, ctx) =>
-        page(workspaceActivity(ctx.manager, ctx.store, requireWorkspace(ctx, slug)), limit),
+      resolve: ({ id, limit }, ctx) =>
+        page(workspaceActivity(ctx.manager, ctx.store, requireWorkspace(ctx, id)), limit),
     }),
   };
 }
@@ -189,9 +184,9 @@ export function workspaceMutations(Workspace: GraphQLObjectType): GraphQLFieldCo
     clearWorkspaceActivity: handField<WorkspaceArgs>({
       type: new GraphQLNonNull(GraphQLBoolean),
       description: 'Empties the activity log of every member of a workspace. Always true.',
-      args: SLUG_ARG,
-      resolve: ({ slug }, ctx) => {
-        clearWorkspaceActivity(ctx.manager, ctx.store, requireWorkspace(ctx, slug));
+      args: ID_ARG,
+      resolve: ({ id }, ctx) => {
+        clearWorkspaceActivity(ctx.manager, ctx.store, requireWorkspace(ctx, id));
         return true;
       },
     }),

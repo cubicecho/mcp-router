@@ -50,11 +50,12 @@ function ServerDetailPage() {
   const signOut = useSignOutServerOAuth();
   const [editOpen, setEditOpen] = useState(false);
 
-  const scope = { kind: SCOPE_SERVER, name } as const;
-  const endpoint = endpointUrl(endpointPath(scope));
+  const endpoint = endpointUrl(endpointPath({ kind: SCOPE_SERVER, name }));
+  /** The server's id, once it has loaded; the actions below are only shown after that. */
+  const id = server?.id ?? '';
 
   const handleDelete = () => {
-    remove.mutate(name, {
+    remove.mutate(id, {
       onSuccess: () => {
         toasts.success(`Deleted ${name}`);
         navigate({ to: '/' });
@@ -64,16 +65,16 @@ function ServerDetailPage() {
   };
 
   const handleRestart = () => {
-    restart.mutate(name, toasts.outcome(`Restarted ${name}`));
+    restart.mutate(id, toasts.outcome(`Restarted ${name}`));
   };
 
   const handleSignOut = () => {
-    signOut.mutate(name, toasts.outcome(`Signed out of ${name}`));
+    signOut.mutate(id, toasts.outcome(`Signed out of ${name}`));
   };
 
   const handleSaveEnv = async (env: Record<string, string>) => {
     try {
-      await update.mutateAsync({ name, env });
+      await update.mutateAsync({ id, env });
       toasts.success('Environment saved', {
         description: 'Restart the server for changes to take effect.',
         actionSlot: (dismiss) => (
@@ -240,7 +241,7 @@ function ServerDetailPage() {
                           aria-label={`Enable ${name}`}
                           onCheckedChange={(enabled) =>
                             update.mutate(
-                              { name, enabled },
+                              { id: server.id, enabled },
                               toasts.outcome(`${enabled ? 'Enabled' : 'Disabled'} ${name}`),
                             )
                           }
@@ -252,7 +253,7 @@ function ServerDetailPage() {
                         variant="warning"
                         title="Sign in required"
                         description="This server asks for a login before it answers. Sign in so MCP Router can reach it."
-                        actionSlot={canManage && <OAuthSignInButton name={name} />}
+                        actionSlot={canManage && <OAuthSignInButton id={server.id} name={name} />}
                       />
                     )}
                     {server.state === ServerRuntimeState.Error && server.lastError && (
@@ -280,7 +281,7 @@ function ServerDetailPage() {
               )}
 
               <CapabilityTabs
-                scope={scope}
+                scope={{ kind: SCOPE_SERVER, id: server.id, name }}
                 view={view}
                 onViewChange={(next) => navigate({ to: '/servers/$name', params: { name }, search: next })}
               />

@@ -64,13 +64,15 @@ describe('ConfigStore', () => {
   });
 
   it('round-trips server configs through the database', async () => {
-    await store.saveServer(TEST_SERVER);
-    expect(store.getServer('echo')?.env.API_KEY).toBe('secret');
+    const saved = await store.saveServer(TEST_SERVER);
+    expect(saved.id).toEqual(expect.any(String));
+    expect(store.getServer(saved.id)?.env.API_KEY).toBe('secret');
 
     const fresh = await createTestStore(database, dataDir);
-    expect(fresh.getServer('echo')).toEqual(TEST_SERVER);
+    expect(fresh.getServer(saved.id)).toEqual({ ...TEST_SERVER, id: saved.id });
+    expect(fresh.getServerByName('echo')).toEqual(fresh.getServer(saved.id));
 
-    await fresh.deleteServer('echo');
+    await fresh.deleteServer(saved.id);
     const reloaded = await store.reload();
     expect(reloaded.servers).toHaveLength(0);
   });
@@ -78,17 +80,17 @@ describe('ConfigStore', () => {
   it('emits change after its own writes and after a reload', async () => {
     const changes: string[][] = [];
     store.on('change', (state) => changes.push(state.servers.map((server) => server.name)));
-    await store.saveServer(TEST_SERVER);
+    const saved = await store.saveServer(TEST_SERVER);
     await store.reload();
-    await store.deleteServer('echo');
+    await store.deleteServer(saved.id);
     expect(changes).toEqual([['echo'], ['echo'], []]);
   });
 
   it('picks up a row written straight to the table on reload', async () => {
     await database.db.insert(servers).values({ ...TEST_SERVER, name: 'direct' });
-    expect(store.getServer('direct')).toBeUndefined();
+    expect(store.getServerByName('direct')).toBeUndefined();
     await store.reload();
-    expect(store.getServer('direct')?.transport).toEqual(TEST_SERVER.transport);
+    expect(store.getServerByName('direct')?.transport).toEqual(TEST_SERVER.transport);
   });
 
   it('reads a link saved from a Server Card as keyed by its mDNS instance alone, marked as such', async () => {
@@ -96,7 +98,7 @@ describe('ConfigStore', () => {
     const discovered = { key: `MCP Skills on nas/${cardName}`, cardName };
     await database.db.insert(servers).values({ ...TEST_SERVER, name: 'linked', discovered });
     await store.reload();
-    expect(store.getServer('linked')?.discovered).toEqual({ key: 'MCP Skills on nas', legacyCard: true });
+    expect(store.getServerByName('linked')?.discovered).toEqual({ key: 'MCP Skills on nas', legacyCard: true });
   });
 
   it('skips an invalid server row with an error instead of failing the whole load', async () => {
@@ -116,33 +118,50 @@ describe('ConfigStore', () => {
 
   it('stores workspace members by server, skipping one that names no server', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    await store.saveServer(TEST_SERVER);
+    const echo = await store.saveServer(TEST_SERVER);
+    const ghost = '00000000-0000-7000-8000-000000000000';
     const saved = await store.saveWorkspace({
       name: 'Team',
       slug: 'team',
       enabled: true,
-      members: { echo: { enabled: true, env: { API_KEY: 'team' } }, ghost: { enabled: true } },
+      members: { [echo.id]: { enabled: true, env: { API_KEY: 'team' } }, [ghost]: { enabled: true } },
     });
-    expect(saved.members).toEqual({ echo: { enabled: true, env: { API_KEY: 'team' } } });
-    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/^\[db\] workspace "team" names server "ghost"/));
+    expect(saved.members).toEqual({ [echo.id]: { enabled: true, env: { API_KEY: 'team' } } });
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringMatching(new RegExp(`^\\[db\\] workspace "team" names server ${ghost}`)),
+    );
     expect(await database.db.select().from(workspaceMembers)).toHaveLength(1);
   });
 
   it('keeps memberships when a server is replaced, and drops them when it is deleted', async () => {
-    await store.saveServer(TEST_SERVER);
-    await store.saveWorkspace({ name: 'Team', slug: 'team', enabled: true, members: { echo: { enabled: true } } });
-    await store.saveServer({ ...TEST_SERVER, enabled: false });
-    expect(Object.keys(store.getWorkspace('team')?.members ?? {})).toEqual(['echo']);
-    await store.deleteServer('echo');
-    expect(store.getWorkspace('team')?.members).toEqual({});
+    const echo = await store.saveServer(TEST_SERVER);
+    const team = await store.saveWorkspace({
+      name: 'Team',
+      slug: 'team',
+      enabled: true,
+      members: { [echo.id]: { enabled: true } },
+    });
+    const replaced = await store.saveServer({ ...TEST_SERVER, enabled: false });
+    expect(replaced.id).toBe(echo.id);
+    expect(Object.keys(store.getWorkspace(team.id)?.members ?? {})).toEqual([echo.id]);
+    await store.deleteServer(echo.id);
+    expect(store.getWorkspace(team.id)?.members).toEqual({});
   });
 
   it('replaces a workspace by slug, and deletes it with its members', async () => {
-    await store.saveServer(TEST_SERVER);
-    await store.saveWorkspace({ name: 'Team', slug: 'team', enabled: true, members: { echo: { enabled: true } } });
+    const echo = await store.saveServer(TEST_SERVER);
+    const team = await store.saveWorkspace({
+      name: 'Team',
+      slug: 'team',
+      enabled: true,
+      members: { [echo.id]: { enabled: true } },
+    });
     await store.saveWorkspace({ name: 'Team two', slug: 'team', enabled: false, members: {} });
-    expect(store.getWorkspaces()).toEqual([{ name: 'Team two', slug: 'team', enabled: false, members: {} }]);
-    await store.deleteWorkspace('team');
+    expect(store.getWorkspaces()).toEqual([
+      { id: team.id, name: 'Team two', slug: 'team', enabled: false, members: {} },
+    ]);
+    expect(store.getWorkspaceBySlug('team')?.id).toBe(team.id);
+    await store.deleteWorkspace(team.id);
     expect(store.getWorkspaces()).toEqual([]);
   });
 

@@ -49,12 +49,15 @@ function ServerRow({ server, onEdit }: ServerRowProps) {
   const { config } = server;
 
   const handleTest = () =>
-    test.mutate(config.name, {
-      onSuccess: (result) => {
-        toasts.success(`${config.name} connected — ${formatCount(result.tools.length, 'tool')}`);
+    test.mutate(
+      { id: server.id, name: config.name },
+      {
+        onSuccess: (result) => {
+          toasts.success(`${config.name} connected — ${formatCount(result.tools.length, 'tool')}`);
+        },
+        onError: toasts.apiError,
       },
-      onError: toasts.apiError,
-    });
+    );
 
   // The whole row navigates, except clicks on the row's own controls. The menu and the
   // delete prompt render in a portal, so their clicks bubble here from outside the row.
@@ -80,7 +83,7 @@ function ServerRow({ server, onEdit }: ServerRowProps) {
         <span className="inline-flex flex-wrap items-center gap-2">
           <ServerStateBadge state={server.state} lastError={server.lastError} />
           {server.state === ServerRuntimeState.NeedsAuth && (
-            <OAuthSignInButton name={config.name} variant="info-outline" size="xs" />
+            <OAuthSignInButton id={server.id} name={config.name} variant="info-outline" size="xs" />
           )}
         </span>
       </TableCell>
@@ -127,7 +130,7 @@ function ServerRow({ server, onEdit }: ServerRowProps) {
           aria-label={`Enable ${config.name}`}
           onCheckedChange={(enabled) =>
             update.mutate(
-              { name: config.name, enabled },
+              { id: server.id, enabled },
               toasts.outcome(`${enabled ? 'Enabled' : 'Disabled'} ${config.name}`),
             )
           }
@@ -152,7 +155,7 @@ function ServerRow({ server, onEdit }: ServerRowProps) {
                 <MenuItem
                   iconSlot={<RotateCwIcon />}
                   label="Restart"
-                  onSelect={() => restart.mutate(config.name, toasts.outcome(`Restarted ${config.name}`))}
+                  onSelect={() => restart.mutate(server.id, toasts.outcome(`Restarted ${config.name}`))}
                 />
                 <MenuSeparator />
                 <MenuItem iconSlot={<Trash2 />} label="Delete" destructive onSelect={() => setConfirmingDelete(true)} />
@@ -166,7 +169,7 @@ function ServerRow({ server, onEdit }: ServerRowProps) {
           title={`Delete ${config.name}?`}
           description="This stops the server, deletes its config file, and removes its install directory."
           confirmLabel="Delete server"
-          onConfirm={() => remove.mutate(config.name, toasts.outcome(`Deleted ${config.name}`))}
+          onConfirm={() => remove.mutate(server.id, toasts.outcome(`Deleted ${config.name}`))}
         />
       </TableCell>
     </TableRow>

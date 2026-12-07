@@ -255,6 +255,11 @@ export type EnvVarMeta = z.infer<typeof envVarMetaSchema>;
 /** One installed server's stored config. */
 export type ServerConfig = z.infer<typeof serverConfigSchema>;
 
+/** An installed server as the router holds it: its config, and the id of its row, which the router keys it by. */
+export const storedServerSchema = serverConfigSchema.extend({ id: z.uuid() });
+/** An installed server with its id. */
+export type StoredServer = z.infer<typeof storedServerSchema>;
+
 /**
  * A server's place in a workspace, with optional overrides. Every member runs as an instance of its own under the
  * workspace, apart from the server's global one, overrides or not. `env` and `headers` merge over the server's
@@ -276,17 +281,37 @@ export const workspaceMemberSchema = z
   })
   .loose();
 
+/** The fields of a workspace, whichever way its members are keyed. */
+const workspaceShape = {
+  /** Human-facing display name. */
+  name: z.string().min(1).max(NAME_DEFAULTS.workspaceNameMaxChars),
+  /** URL slug — the route segment at /mcp/w/<slug>. */
+  slug: serverNameSchema,
+  /** Disable to 404 the workspace's endpoint without deleting it. */
+  enabled: z.boolean().default(true),
+  description: z.string().optional(),
+};
+
 /** A named custom aggregate exposing a chosen subset of servers at /mcp/w/<slug>. */
 export const workspaceConfigSchema = z
   .object({
-    /** Human-facing display name. */
-    name: z.string().min(1).max(NAME_DEFAULTS.workspaceNameMaxChars),
-    /** URL slug — the route segment at /mcp/w/<slug>. */
-    slug: serverNameSchema,
-    /** Disable to 404 the workspace's endpoint without deleting it. */
-    enabled: z.boolean().default(true),
-    description: z.string().optional(),
-    /** Members keyed by base server name. Only listed servers are in the workspace. */
+    ...workspaceShape,
+    /** Members keyed by their server's id. Only listed servers are in the workspace. */
+    members: z.record(z.uuid(), workspaceMemberSchema).default({}),
+  })
+  .loose();
+
+/** A workspace as the router holds it: its config, and the id of its row, which the router keys it by. */
+export const storedWorkspaceSchema = workspaceConfigSchema.extend({ id: z.uuid() });
+
+/**
+ * A workspace as an older router kept it, in `workspaces/<slug>.json`: its members keyed by server name. Read once, by
+ * the first-boot import, which looks each name up.
+ */
+export const workspaceFileSchema = z
+  .object({
+    ...workspaceShape,
+    /** Members keyed by base server name. */
     members: z.record(z.string(), workspaceMemberSchema).default({}),
   })
   .loose();
@@ -295,6 +320,10 @@ export const workspaceConfigSchema = z
 export type WorkspaceMember = z.infer<typeof workspaceMemberSchema>;
 /** One workspace's stored config. */
 export type WorkspaceConfig = z.infer<typeof workspaceConfigSchema>;
+/** A workspace with its id. */
+export type StoredWorkspace = z.infer<typeof storedWorkspaceSchema>;
+/** A workspace as an older router's file kept it. */
+export type WorkspaceFile = z.infer<typeof workspaceFileSchema>;
 
 /**
  * Cuts text down to the characters a server name may hold.

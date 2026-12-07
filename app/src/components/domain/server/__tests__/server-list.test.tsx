@@ -60,7 +60,7 @@ describe('ServerList row actions menu', () => {
     await user.click(await screen.findByRole('button', { name: 'Actions for my-server' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Test connection' }));
 
-    await waitFor(() => expect(toolsSpy).toHaveBeenCalledWith({ kind: 'server', name: 'my-server' }));
+    await waitFor(() => expect(toolsSpy).toHaveBeenCalledWith({ kind: 'server', id: server.id, name: 'my-server' }));
     expect(await screen.findByText('my-server connected — 2 tools')).toBeInTheDocument();
   });
 });

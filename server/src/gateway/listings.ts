@@ -9,10 +9,10 @@ import {
   listAllTools,
 } from '@cubicecho/agent-mcp-pool';
 import { errorMessage } from '@cubicecho/server-kit/graphql';
-import type { ActivityEntry, WorkspaceConfig } from '@mcp-router/shared';
+import type { ActivityEntry, StoredServer, StoredWorkspace } from '@mcp-router/shared';
 import { emptyOnMissing } from './capability.ts';
 import type { DownstreamClient } from './downstream.ts';
-import { type EndpointScope, scopedDeps, workspaceScope } from './endpoint-scope.ts';
+import { type EndpointScope, keyFor, scopedDeps, scopeNames } from './endpoint-scope.ts';
 import { collectFrom } from './fan-out.ts';
 import type { GatewayManager } from './manager.ts';
 import { McpMethod } from './mcp-method.ts';
@@ -34,16 +34,19 @@ export interface ResourceListing {
   resourceTemplates: WithOptionalName<ListedResourceTemplate>[];
 }
 
+/** Which server a listing asks: its id reaches its global instance, its name is for the log. */
+export type ListedServer = Pick<StoredServer, 'id' | 'name'>;
+
 /**
  * Lists every tool of one server, draining all pages, and records the count on its status.
  *
  * @param manager - Reaches the server.
- * @param name - The server's name.
+ * @param server - The server.
  * @returns The tools.
  */
-export async function listServerTools(manager: GatewayManager, name: string): Promise<ListedTool[]> {
-  const tools = await manager.withClient(name, listAllTools);
-  manager.recordToolCount(name, tools.length);
+export async function listServerTools(manager: GatewayManager, server: ListedServer): Promise<ListedTool[]> {
+  const tools = await manager.withClient(server.id, listAllTools);
+  manager.recordToolCount(server.id, tools.length);
   return tools;
 }
 
@@ -51,18 +54,18 @@ export async function listServerTools(manager: GatewayManager, name: string): Pr
  * Lists one server's resources and templates. A server without the capability lists none.
  *
  * @param manager - Reaches the server.
- * @param name - The server's name.
+ * @param server - The server.
  * @returns Both lists.
  *
  * @remarks
  * Templates are a supplementary sub-listing: a genuine failure there is logged and lists none, so it never discards a
  * successful resources list.
  */
-export async function listServerResources(manager: GatewayManager, name: string): Promise<ResourceListing> {
+export async function listServerResources(manager: GatewayManager, server: ListedServer): Promise<ResourceListing> {
   const [resources, templates] = await Promise.all([
-    emptyOnMissing(() => manager.withClient(name, listAllResources)),
-    emptyOnMissing(() => manager.withClient(name, listAllResourceTemplates)).catch((cause: unknown) => {
-      console.warn(`[gateway] listing resource templates for "${name}" failed: ${errorMessage(cause)}`);
+    emptyOnMissing(() => manager.withClient(server.id, listAllResources)),
+    emptyOnMissing(() => manager.withClient(server.id, listAllResourceTemplates)).catch((cause: unknown) => {
+      console.warn(`[gateway] listing resource templates for "${server.name}" failed: ${errorMessage(cause)}`);
       return null;
     }),
   ]);
@@ -73,11 +76,11 @@ export async function listServerResources(manager: GatewayManager, name: string)
  * Lists one server's prompts. A server without the capability lists none.
  *
  * @param manager - Reaches the server.
- * @param name - The server's name.
+ * @param server - The server.
  * @returns The prompts.
  */
-export async function listServerPrompts(manager: GatewayManager, name: string): Promise<ListedPrompt[]> {
-  const prompts = await emptyOnMissing(() => manager.withClient(name, listAllPrompts));
+export async function listServerPrompts(manager: GatewayManager, server: ListedServer): Promise<ListedPrompt[]> {
+  const prompts = await emptyOnMissing(() => manager.withClient(server.id, listAllPrompts));
   return prompts ?? [];
 }
 
@@ -88,8 +91,8 @@ export async function listServerPrompts(manager: GatewayManager, name: string): 
  * @param servers - Tells which members' servers still exist.
  * @returns Its enabled members, each reaching its own instance in the workspace.
  */
-export function workspaceEndpointScope(workspace: WorkspaceConfig, servers: ServerLookup): EndpointScope {
-  return workspaceScope(workspace.slug, () => enabledMembers(workspace, servers));
+export function workspaceEndpointScope(workspace: StoredWorkspace, servers: ServerLookup): EndpointScope {
+  return { servers: () => enabledMembers(workspace, servers) };
 }
 
 /**
@@ -111,7 +114,7 @@ function collectFromMembers<T>(
   list: (client: DownstreamClient, name: string) => Promise<T[]>,
 ): Promise<T[]> {
   return collectFrom(
-    scope.names(),
+    scopeNames(scope),
     method,
     scopedDeps(manager, scope),
     list,
@@ -130,13 +133,13 @@ function collectFromMembers<T>(
 export function listWorkspaceTools(
   manager: GatewayManager,
   servers: ServerLookup,
-  workspace: WorkspaceConfig,
+  workspace: StoredWorkspace,
 ): Promise<ListedTool[]> {
   const scope = workspaceEndpointScope(workspace, servers);
   return collectFromMembers(manager, scope, workspace.slug, McpMethod.ToolsList, async (client, name) => {
     // Unlike the aggregate's tools/list, a member without tools is skipped by collectFrom and keeps its earlier count.
     const all = await listAllTools(client);
-    manager.recordToolCount(scope.keyFor(name), all.length);
+    manager.recordToolCount(keyFor(scope, name), all.length);
     return all.map((tool) => namespaceTool(name, tool));
   });
 }
@@ -152,7 +155,7 @@ export function listWorkspaceTools(
 export async function listWorkspaceResources(
   manager: GatewayManager,
   servers: ServerLookup,
-  workspace: WorkspaceConfig,
+  workspace: StoredWorkspace,
 ): Promise<ResourceListing> {
   const scope = workspaceEndpointScope(workspace, servers);
   const [resources, resourceTemplates] = await Promise.all([
@@ -179,7 +182,7 @@ export async function listWorkspaceResources(
 export function listWorkspacePrompts(
   manager: GatewayManager,
   servers: ServerLookup,
-  workspace: WorkspaceConfig,
+  workspace: StoredWorkspace,
 ): Promise<ListedPrompt[]> {
   const scope = workspaceEndpointScope(workspace, servers);
   return collectFromMembers(manager, scope, workspace.slug, McpMethod.PromptsList, async (client, name) => {
@@ -199,11 +202,10 @@ export function listWorkspacePrompts(
 export function workspaceActivity(
   manager: GatewayManager,
   servers: ServerLookup,
-  workspace: WorkspaceConfig,
+  workspace: StoredWorkspace,
 ): ActivityEntry[] {
-  const scope = workspaceEndpointScope(workspace, servers);
   return existingMembers(workspace, servers)
-    .flatMap((name) => manager.getActivity(scope.keyFor(name)))
+    .flatMap(({ key }) => manager.getActivity(key))
     .sort((a, b) => b.id - a.id);
 }
 
@@ -217,10 +219,9 @@ export function workspaceActivity(
 export function clearWorkspaceActivity(
   manager: GatewayManager,
   servers: ServerLookup,
-  workspace: WorkspaceConfig,
+  workspace: StoredWorkspace,
 ): void {
-  const scope = workspaceEndpointScope(workspace, servers);
-  for (const name of existingMembers(workspace, servers)) {
-    manager.clearActivity(scope.keyFor(name));
+  for (const { key } of existingMembers(workspace, servers)) {
+    manager.clearActivity(key);
   }
 }

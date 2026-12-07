@@ -25,15 +25,15 @@ curl -s http://localhost:3000/graphql \
 | Read the router's status | `routerStatus` |
 | List, add, remove registries | `registries`, `createRegistry`, `deleteRegistry` |
 | Search a registry | `registryServers(registry, search, cursor, limit)`, `registryServer(registry, name)` |
-| List servers, and their live state | `servers`, `server(where)`, `serverRuntimes`, `serverRuntime(name)` |
-| Install, edit, remove a server | `installServer(input)`, `updateServer(name, input)`, `deleteServer(name)` |
-| Restart a server (after env edits) | `restartServer(name)` |
-| Sign a remote server in or out | `checkServerOAuth(name)`, `startServerOAuth(name, origin)`, `signOutServerOAuth(name)` |
-| List what a server offers | `serverTools(name)`, `serverResources(name)`, `serverPrompts(name)` |
-| Try a server's tool, resource or prompt | `callServerTool(name, tool, arguments)`, `readServerResource(name, uri)`, `getServerPrompt(name, prompt, arguments)` |
-| Read or clear a server's activity | `serverActivity(name)`, `clearServerActivity(name)` |
+| List servers, and their live state | `servers`, `server(where)`, `serverRuntimes`, `serverRuntime(id)` |
+| Install, edit, remove a server | `installServer(input)`, `updateServer(id, input)`, `deleteServer(id)` |
+| Restart a server (after env edits) | `restartServer(id)` |
+| Sign a remote server in or out | `checkServerOAuth(id)`, `startServerOAuth(id, origin)`, `signOutServerOAuth(id)` |
+| List what a server offers | `serverTools(id)`, `serverResources(id)`, `serverPrompts(id)` |
+| Try a server's tool, resource or prompt | `callServerTool(id, tool, arguments)`, `readServerResource(id, uri)`, `getServerPrompt(id, prompt, arguments)` |
+| Read or clear a server's activity | `serverActivity(id)`, `clearServerActivity(id)` |
 | List, save, delete workspaces | `workspaces`, `workspace(where)`, `saveWorkspace(input)`, `deleteWorkspace(where)` |
-| The same for a workspace | `workspaceTools(slug)`, `workspaceResources`, `workspacePrompts`, `workspaceActivity`, `clearWorkspaceActivity`, `callWorkspaceTool(slug, tool, arguments)`, `readWorkspaceResource(slug, uri)`, `getWorkspacePrompt(slug, prompt, arguments)` |
+| The same for a workspace | `workspaceTools(id)`, `workspaceResources`, `workspacePrompts`, `workspaceActivity`, `clearWorkspaceActivity`, `callWorkspaceTool(id, tool, arguments)`, `readWorkspaceResource(id, uri)`, `getWorkspacePrompt(id, prompt, arguments)` |
 | Change settings | `updateSetting(set, where: { id: { eq: 1 } })` |
 | Servers found on the network | `lanServers`, `setLanServerDismissed(key, dismissed)` |
 | Re-read config from the database (was `POST /api/reload`) | `reloadConfig` |

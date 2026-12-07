@@ -2,7 +2,7 @@ import { ErrorCode, HttpStatus } from '@mcp-router/shared';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import type { McpPrompt } from '@/lib/api';
-import { promptGetResult, promptsResponse } from '@/storybook/fixtures';
+import { FILESYSTEM_ID, promptGetResult, promptsResponse, RESEARCH_ID } from '@/storybook/fixtures';
 import { apiError, apiRequest, pending } from '@/storybook/mock-api';
 import { PromptsCard } from './prompts-card.tsx';
 
@@ -27,7 +27,7 @@ const GET = 'GetServerPrompt';
 
 const meta = {
   component: PromptsCard,
-  args: { scope: { kind: 'server', name: 'filesystem' } },
+  args: { scope: { kind: 'server', id: FILESYSTEM_ID, name: 'filesystem' } },
   parameters: { api: { [LIST]: { serverPrompts: promptsResponse() }, [GET]: { getServerPrompt: promptGetResult() } } },
   decorators: [
     (Story) => (
@@ -50,7 +50,7 @@ export const ListsThePromptsOfAServer: Story = {
 };
 
 export const ListsThePromptsOfAWorkspace: Story = {
-  args: { scope: { kind: 'workspace', slug: 'research' } },
+  args: { scope: { kind: 'workspace', id: RESEARCH_ID, slug: 'research' } },
   parameters: {
     api: { WorkspacePrompts: { workspacePrompts: promptsResponse([prompt('filesystem__summarise')]) } },
   },
@@ -72,7 +72,7 @@ export const GetsAPromptWithItsArguments: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Get' }));
     await waitFor(() =>
       expect(apiRequest).toHaveBeenCalledWith(GET, {
-        name: 'filesystem',
+        id: FILESYSTEM_ID,
         prompt: 'summarise',
         arguments: { path: '/tmp/notes.txt' },
       }),
@@ -113,7 +113,7 @@ export const LeavesOutArgumentsLeftBlank: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Get' }));
     await waitFor(() =>
       expect(apiRequest).toHaveBeenCalledWith(GET, {
-        name: 'filesystem',
+        id: FILESYSTEM_ID,
         prompt: 'greet',
         arguments: { tone: 'casual' },
       }),
@@ -134,7 +134,7 @@ export const GetsAPromptThatTakesNoArguments: Story = {
     await expect(canvas.getByText('This prompt takes no arguments.')).toBeVisible();
     await userEvent.click(canvas.getByRole('button', { name: 'Get' }));
     await waitFor(() =>
-      expect(apiRequest).toHaveBeenCalledWith(GET, { name: 'filesystem', prompt: 'standup', arguments: {} }),
+      expect(apiRequest).toHaveBeenCalledWith(GET, { id: FILESYSTEM_ID, prompt: 'standup', arguments: {} }),
     );
     await expect(await canvas.findByText('Result')).toBeVisible();
   },

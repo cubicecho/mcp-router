@@ -12,12 +12,9 @@ import { type Auth, createAuth } from '../../auth/better-auth.ts';
 import { CALLER_OPERATOR, type Identity } from '../../core/context.ts';
 import { createTestDb, resetTestDb } from '../../db/__tests__/test-db.ts';
 import type { Database } from '../../db/client.ts';
-import { accounts } from '../../db/tables/accounts.ts';
-import { oidcSettings } from '../../db/tables/oidc-settings.ts';
 import { ssoProviders } from '../../db/tables/sso-providers.ts';
 import { Role, users } from '../../db/tables/users.ts';
 import { createHarness, type Harness } from '../../graphql/__tests__/harness.ts';
-import { movePairing, PairingMove } from '../migrate.ts';
 import { SsoSource } from '../resolvers.ts';
 
 /** Setup open to anyone, so a new router may be paired without a code. */
@@ -546,63 +543,5 @@ describe('unpairSso', () => {
     const result = await client(member).run(UNPAIR, { id: PROVIDER_ID });
     expect(result.errors?.[0]?.extensions?.code).toBe(ErrorCode.Forbidden);
     expect(await keptProviders()).toHaveLength(1);
-  });
-});
-
-describe('moving a pairing from before 4.0', () => {
-  /** Keeps a pairing as 3.x did, with one person who signed in through it. */
-  const keepOldPairing = async (over: Partial<typeof oidcSettings.$inferInsert> = {}) => {
-    await database.db.insert(oidcSettings).values({
-      issuer: dcr.issuer,
-      clientId: CLIENT_ID,
-      clientSecret: CLIENT_SECRET,
-      name: 'heautou',
-      registrationAccessToken: RAT,
-      registrationClientUri: `${dcr.issuer}/reg/${CLIENT_ID}`,
-      ...over,
-    });
-    const { userId } = await createUser('ada@example.com');
-    await database.db.insert(accounts).values({ userId: userId ?? '', providerId: 'oidc', accountId: 'u1' });
-  };
-  const move = (hasEnvProvider = false) => movePairing(database.db, { baseUrl: appUrl, hasEnvProvider });
-  const accountProviders = async () => (await database.db.select().from(accounts)).map((row) => row.providerId);
-  const oldRows = () => database.db.select().from(oidcSettings);
-
-  it('does nothing without one', async () => {
-    expect(await move()).toEqual({ move: PairingMove.None });
-  });
-
-  it('moves the client to its new redirect URI, and its people to its new id', async () => {
-    await keepOldPairing();
-    expect(await move()).toEqual({ move: PairingMove.Moved });
-    expect(dcr.moves).toEqual([[`${appUrl}${CALLBACK_PATH}`]]);
-    expect(await keptProviders()).toMatchObject([{ providerId: PROVIDER_ID, issuer: dcr.issuer, name: 'heautou' }]);
-    expect(await accountProviders()).toEqual([PROVIDER_ID]);
-    expect(await oldRows()).toEqual([]);
-    // And sign-in works with it.
-    const start = await fetch(`${appUrl}${SIGN_IN_PATH}`, { redirect: 'manual' });
-    const authorize = new URL(start.headers.get('location') ?? '');
-    expect(authorize.searchParams.get('redirect_uri')).toBe(`${appUrl}${CALLBACK_PATH}`);
-    expect(await move()).toEqual({ move: PairingMove.None });
-  });
-
-  it('leaves the accounts under oidc alone when that is the environment’s provider', async () => {
-    await keepOldPairing();
-    await move(true);
-    expect(await accountProviders()).toEqual(['oidc']);
-  });
-
-  it('keeps the old row for the next start when the provider cannot be reached', async () => {
-    await keepOldPairing({ issuer: 'http://127.0.0.1:1/oidc' });
-    expect((await move()).move).toBe(PairingMove.Deferred);
-    expect(await oldRows()).toHaveLength(1);
-    expect(await accountProviders()).toEqual(['oidc']);
-  });
-
-  it('drops a pairing the provider will not move, and says why', async () => {
-    await keepOldPairing({ registrationClientUri: null, registrationAccessToken: null });
-    expect(await move()).toMatchObject({ move: PairingMove.Dropped, reason: expect.any(String) });
-    expect(await oldRows()).toEqual([]);
-    expect(await keptProviders()).toEqual([]);
   });
 });

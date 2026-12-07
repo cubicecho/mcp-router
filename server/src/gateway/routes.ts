@@ -10,7 +10,7 @@ import {
   relayNotifications,
   scopedDeps,
   scopedInstructions,
-  workspaceScope,
+  serverScope,
 } from './endpoint-scope.ts';
 import type { Handshake } from './handshake.ts';
 import type { GatewayManager } from './manager.ts';
@@ -46,7 +46,7 @@ export function createMcpRouter(deps: McpRouterDeps): Router {
   /**
    * Reads what a 1:1 session re-emits from the downstream's own handshake, connecting first to get it.
    *
-   * @param name - The server to connect.
+   * @param server - The server to connect: its id keys its instance, its name is for the log.
    * @returns The handshake; empty, never a rejection, when the server will not connect.
    *
    * @remarks
@@ -54,11 +54,11 @@ export function createMcpRouter(deps: McpRouterDeps): Router {
    * that will not connect still gets its session: the failure belongs on the first request that needs the server,
    * where it carries its own status and the child's stderr, not on initialize.
    */
-  const connectedHandshake = async (name: string): Promise<Handshake> => {
-    await manager.getClient(name).catch((err: unknown) => {
-      console.warn(`[gateway] connecting "${name}" for a new session failed: ${errorDetailMessage(err)}`);
+  const connectedHandshake = async (server: { id: string; name: string }): Promise<Handshake> => {
+    await manager.getClient(server.id).catch((err: unknown) => {
+      console.warn(`[gateway] connecting "${server.name}" for a new session failed: ${errorDetailMessage(err)}`);
     });
-    return manager.handshake(name);
+    return manager.handshake(server.id);
   };
 
   /**
@@ -89,7 +89,7 @@ export function createMcpRouter(deps: McpRouterDeps): Router {
       return;
     }
     const slug = req.params.slug;
-    const workspace = store.getWorkspace(slug);
+    const workspace = store.getWorkspaceBySlug(slug);
     const isUnavailable = !workspace || workspace.enabled === false;
     if (isUnavailable) {
       sendError(
@@ -98,14 +98,15 @@ export function createMcpRouter(deps: McpRouterDeps): Router {
       );
       return;
     }
-    // Read on every call: a session outlives config edits, and a workspace
-    // deleted or disabled mid-session exposes nothing.
-    const memberNames = (): string[] => {
-      const current = store.getWorkspace(slug);
+    // Read on every call, by id: a session outlives config edits, follows its workspace through a change of slug, and
+    // exposes nothing once the workspace is deleted or disabled.
+    const workspaceId = workspace.id;
+    const members = () => {
+      const current = store.getWorkspace(workspaceId);
       const isLive = current?.enabled === true;
       return isLive ? enabledMembers(current, store) : [];
     };
-    await startAggregate(req, res, workspaceScope(slug, memberNames));
+    await startAggregate(req, res, { servers: members });
   });
 
   router.all('/:name', async (req, res) => {
@@ -113,7 +114,7 @@ export function createMcpRouter(deps: McpRouterDeps): Router {
       return;
     }
     const name = req.params.name;
-    const config = store.getServer(name);
+    const config = store.getServerByName(name);
     const isUnavailable = !config || config.enabled === false;
     if (isUnavailable) {
       sendError(res, httpNotFound(`Unknown or disabled server "${name}": check the name, and enable it in MCP Router`));
@@ -122,11 +123,11 @@ export function createMcpRouter(deps: McpRouterDeps): Router {
     await sessions.start(
       req,
       res,
-      async () => createProxyServer(name, scopedDeps(manager, everyServer), await connectedHandshake(name)),
+      async () => createProxyServer(name, scopedDeps(manager, serverScope(config)), await connectedHandshake(config)),
       // 1:1 endpoint: no namespacing, forward the owning server's notifications as-is.
       (server) =>
         manager.onNotification((key, notification) => {
-          const isOwnServer = key === name;
+          const isOwnServer = key === config.id;
           if (isOwnServer) {
             pushNotification(server, notification);
           }

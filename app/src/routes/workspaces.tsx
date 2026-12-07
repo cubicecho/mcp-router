@@ -125,7 +125,7 @@ function WorkspacesPage() {
                               confirmLabel="Delete workspace"
                               description={`The workspace's endpoint (${workspace.path}) stops responding. The underlying servers and their global configuration are not affected.`}
                               onConfirm={() =>
-                                remove.mutate(workspace.slug, toasts.outcome(`Deleted workspace ${workspace.name}`))
+                                remove.mutate(workspace.id, toasts.outcome(`Deleted workspace ${workspace.name}`))
                               }
                               iconSlot={<Trash2 className="text-negative" />}
                             />

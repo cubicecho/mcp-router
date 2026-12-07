@@ -1,7 +1,15 @@
 import { ErrorCode, HttpStatus } from '@mcp-router/shared';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
-import { needsSignInServer, remoteServer, serverRow, serverRuntime, stdioServer } from '@/storybook/fixtures';
+import {
+  DOCS_ID,
+  FILESYSTEM_ID,
+  needsSignInServer,
+  remoteServer,
+  serverRow,
+  serverRuntime,
+  stdioServer,
+} from '@/storybook/fixtures';
 import { apiError, apiRequest, pending } from '@/storybook/mock-api';
 import { ServerDialog } from './server-dialog.tsx';
 
@@ -249,7 +257,7 @@ export const EditsACommandServer: Story = {
 
     await waitFor(() =>
       expect(apiRequest).toHaveBeenCalledWith(UPDATE_ROUTE, {
-        name: 'filesystem',
+        id: FILESYSTEM_ID,
         input: {
           transport: { type: 'stdio', command: 'bun', args: ['index.js', '/tmp'] },
           env: { ROOT_DIR: '/tmp' },
@@ -276,7 +284,7 @@ export const EditsAnHttpServer: Story = {
     // A proxied server has no child process, so no env is sent.
     await waitFor(() =>
       expect(apiRequest).toHaveBeenCalledWith(UPDATE_ROUTE, {
-        name: 'docs',
+        id: DOCS_ID,
         input: {
           transport: { type: 'streamable-http', url: 'https://docs.example.test/mcp/v2', headers: {} },
         },

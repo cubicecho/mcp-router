@@ -52,24 +52,26 @@ describe('first-boot import of the config files', () => {
     });
     expect(store.getRegistries().map((registry) => registry.name)).toEqual(['official', 'mine']);
     expect(store.getServers().map((server) => server.name)).toEqual(['context7', 'echo']);
-    expect(store.getServer('echo')).toMatchObject({
+    expect(store.getServerByName('echo')).toMatchObject({
       enabled: false,
       env: { API_KEY: 'echo-secret' },
       idleTimeoutMs: 300000,
     });
-    expect(store.getServer('context7')?.transport).toEqual({
+    expect(store.getServerByName('context7')?.transport).toEqual({
       type: 'streamable-http',
       url: 'https://mcp.context7.com/mcp',
       headers: { CONTEXT7_API_KEY: 'ctx7-secret' },
     });
-    expect(store.getWorkspace('team')).toEqual({
+    const serverId = (name: string) => store.getServerByName(name)?.id ?? name;
+    expect(store.getWorkspaceBySlug('team')).toEqual({
+      id: expect.any(String),
       name: 'Team',
       slug: 'team',
       enabled: true,
       description: "What the team's agents get.",
       members: {
-        context7: { enabled: true, headers: { CONTEXT7_API_KEY: 'team-key' } },
-        echo: { enabled: false, env: { API_KEY: 'team-echo' }, args: ['--team'] },
+        [serverId('context7')]: { enabled: true, headers: { CONTEXT7_API_KEY: 'team-key' } },
+        [serverId('echo')]: { enabled: false, env: { API_KEY: 'team-echo' }, args: ['--team'] },
       },
     });
   });
@@ -107,7 +109,7 @@ describe('first-boot import of the config files', () => {
 
     const second = await createTestStore(database, dataDir);
     expect(second.getSettings().port).toBe(3000);
-    expect(second.getServer('echo')).toBeUndefined();
+    expect(second.getServerByName('echo')).toBeUndefined();
     expect(await readdir(configDir)).toContain('settings.json');
   });
 

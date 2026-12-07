@@ -40,11 +40,13 @@ function WorkspaceDetailPage() {
   const remove = useDeleteWorkspace();
   const [editOpen, setEditOpen] = useState(false);
 
-  const scope = { kind: SCOPE_WORKSPACE, slug } as const;
-  const endpoint = endpointUrl(endpointPath(scope));
+  const endpoint = endpointUrl(endpointPath({ kind: SCOPE_WORKSPACE, slug }));
 
   const handleDelete = () => {
-    remove.mutate(slug, {
+    if (workspace === undefined || workspace === null) {
+      return;
+    }
+    remove.mutate(workspace.id, {
       onSuccess: () => {
         toasts.success(`Deleted workspace ${workspace?.name ?? slug}`);
         navigate({ to: '/workspaces' });
@@ -159,7 +161,7 @@ function WorkspaceDetailPage() {
               <MembersCard workspace={workspace} />
 
               <CapabilityTabs
-                scope={scope}
+                scope={{ kind: SCOPE_WORKSPACE, id: workspace.id, slug }}
                 view={view}
                 onViewChange={(next) => navigate({ to: '/workspaces/$slug', params: { slug }, search: next })}
               />

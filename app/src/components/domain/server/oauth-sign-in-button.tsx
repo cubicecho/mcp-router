@@ -11,7 +11,9 @@ const SIGN_IN_FEATURES = `popup,width=${OAUTH_POPUP_DEFAULTS.widthPx},height=${O
 
 /** What `OAuthSignInButton` is given. */
 interface OAuthSignInButtonProps {
-  /** The remote server to sign in to. */
+  /** The id of the remote server to sign in to. */
+  id: string;
+  /** Its name, which the sign-in window reports back under. */
   name: string;
   /** Called once the sign-in window reports success. */
   onSignedIn?: () => void;
@@ -38,7 +40,7 @@ interface OAuthSignInButtonProps {
  * popup the browser blocks. It is pointed at the login once the router answers. The login sends it back to the
  * router's callback page, which posts the result here and closes it.
  */
-export function OAuthSignInButton({ name, onSignedIn, variant = 'info', size = 'sm' }: OAuthSignInButtonProps) {
+export function OAuthSignInButton({ id, name, onSignedIn, variant = 'info', size = 'sm' }: OAuthSignInButtonProps) {
   const toasts = useToasts();
   const start = useStartServerOAuth();
   const invalidateServers = useInvalidateServers();
@@ -100,7 +102,7 @@ export function OAuthSignInButton({ name, onSignedIn, variant = 'info', size = '
     const opened = window.open('', OAUTH_SIGN_IN, SIGN_IN_FEATURES);
     popup.current = opened;
     start.mutate(
-      { name, origin: window.location.origin },
+      { id, origin: window.location.origin },
       {
         onSuccess: (result) => {
           const { signedIn, authorizationUrl } = result;

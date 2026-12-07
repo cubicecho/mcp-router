@@ -1,7 +1,7 @@
 import { ErrorCode, HttpStatus } from '@mcp-router/shared';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
-import { toolCallResult, toolsResponse } from '@/storybook/fixtures';
+import { FILESYSTEM_ID, RESEARCH_ID, toolCallResult, toolsResponse } from '@/storybook/fixtures';
 import { apiError, apiRequest, pending } from '@/storybook/mock-api';
 import { ToolsCard } from './tools-card.tsx';
 
@@ -15,7 +15,7 @@ const TOOLS = { serverTools: toolsResponse() };
 
 const meta = {
   component: ToolsCard,
-  args: { scope: { kind: 'server', name: 'filesystem' } },
+  args: { scope: { kind: 'server', id: FILESYSTEM_ID, name: 'filesystem' } },
   parameters: { api: { [LIST]: TOOLS, [CALL]: { callServerTool: toolCallResult() } } },
   decorators: [
     (Story) => (
@@ -52,7 +52,7 @@ export const ListsTheToolsOfAServer: Story = {
 };
 
 export const ListsTheToolsOfAWorkspace: Story = {
-  args: { scope: { kind: 'workspace', slug: 'research' } },
+  args: { scope: { kind: 'workspace', id: RESEARCH_ID, slug: 'research' } },
   parameters: {
     api: {
       WorkspaceTools: {
@@ -84,7 +84,7 @@ export const RunsAToolAndShowsItsResult: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Run' }));
     await waitFor(() =>
       expect(apiRequest).toHaveBeenCalledWith(CALL, {
-        name: 'filesystem',
+        id: FILESYSTEM_ID,
         tool: 'read_file',
         arguments: { path: '/tmp/notes.txt' },
       }),
