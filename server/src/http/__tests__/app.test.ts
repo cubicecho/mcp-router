@@ -65,6 +65,27 @@ const HOSTED = serverConfigSchema.parse({
   transport: { type: 'streamable-http', url: 'https://mcp.example.com/mcp', headers: {} },
 });
 
+/** An id no server or workspace has. */
+const GHOST_ID = '00000000-0000-7000-8000-000000000000';
+
+/**
+ * Finds the id a store holds a server under.
+ *
+ * @param store - The store.
+ * @param name - The server's name.
+ * @returns Its id, or one no server has.
+ */
+const serverIdOf = (store: ConfigStore, name: string) => store.getServerByName(name)?.id ?? GHOST_ID;
+
+/**
+ * Finds the id a store holds a workspace under.
+ *
+ * @param store - The store.
+ * @param slug - The workspace's slug.
+ * @returns Its id, or one no workspace has.
+ */
+const workspaceIdOf = (store: ConfigStore, slug: string) => store.getWorkspaceBySlug(slug)?.id ?? GHOST_ID;
+
 describe('the management API over /graphql', () => {
   let dataDir: string;
   let store: ConfigStore;
@@ -162,7 +183,9 @@ describe('the management API over /graphql', () => {
 
   it('stops serving a server on /mcp once it is disabled', async () => {
     await addHosted();
-    const { errors } = await gql('mutation { updateServer(name: "hosted", input: { enabled: false }) { enabled } }');
+    const { errors } = await gql(
+      `mutation { updateServer(id: "${serverIdOf(store, 'hosted')}", input: { enabled: false }) { enabled } }`,
+    );
     expect(errors).toBeUndefined();
     expect((await authed(request(app).post('/mcp/hosted')).send({})).status).toBe(HttpStatus.NotFound);
     expect((await authed(request(app).post('/mcp/nope')).send({})).status).toBe(HttpStatus.NotFound);
@@ -185,11 +208,11 @@ describe('the management API over /graphql', () => {
 
     // A tried-and-failed connect carries the child's own stderr; the next one, still inside the crash backoff, is
     // UNAVAILABLE. They must not collapse: "try again later" and "it is broken" are different answers.
-    const failed = await gql('{ serverTools(name: "boom") { name } }');
+    const failed = await gql(`{ serverTools(id: "${serverIdOf(store, 'boom')}") { name } }`);
     expect(failed.errors[0].extensions.code).toBe(ErrorCode.UpstreamFailed);
     expect(failed.errors[0].extensions.detail).toContain('ModuleNotFoundError: no module named x');
 
-    const backedOff = await gql('{ serverTools(name: "boom") { name } }');
+    const backedOff = await gql(`{ serverTools(id: "${serverIdOf(store, 'boom')}") { name } }`);
     expect(backedOff.errors[0].extensions.code).toBe(ErrorCode.Unavailable);
     expect(backedOff.errors[0].message).toMatch(/backed off/);
   });
@@ -202,8 +225,8 @@ describe('the management API over /graphql', () => {
       listPrompts: async () => ({ prompts: [{ name: 'greet', description: 'Say hi' }] }),
     });
     const listed = await gql(`{
-      serverResources(name: "hosted") { resources { uri name } resourceTemplates { uriTemplate name } }
-      serverPrompts(name: "hosted") { name description }
+      serverResources(id: "${serverIdOf(store, 'hosted')}") { resources { uri name } resourceTemplates { uriTemplate name } }
+      serverPrompts(id: "${serverIdOf(store, 'hosted')}") { name description }
     }`);
     expect(listed.data).toEqual({
       serverResources: {
@@ -226,8 +249,8 @@ describe('the management API over /graphql', () => {
       listPrompts: unsupported,
     });
     const empty = await gql(`{
-      serverResources(name: "hosted") { resources { uri } resourceTemplates { uriTemplate } }
-      serverPrompts(name: "hosted") { name }
+      serverResources(id: "${serverIdOf(store, 'hosted')}") { resources { uri } resourceTemplates { uriTemplate } }
+      serverPrompts(id: "${serverIdOf(store, 'hosted')}") { name }
     }`);
     expect(empty.data).toEqual({ serverResources: { resources: [], resourceTemplates: [] }, serverPrompts: [] });
   });
@@ -243,19 +266,21 @@ describe('the management API over /graphql', () => {
     );
     stubDownstream(manager, { readResource, getPrompt });
 
-    const read = await gql('mutation { readServerResource(name: "hosted", uri: "file:///a.txt") { contents } }');
+    const read = await gql(
+      `mutation { readServerResource(id: "${serverIdOf(store, 'hosted')}", uri: "file:///a.txt") { contents } }`,
+    );
     expect(read.data.readServerResource.contents[0]).toMatchObject({ uri: 'file:///a.txt', text: 'hello' });
     expect(readResource).toHaveBeenCalledWith({ uri: 'file:///a.txt' });
 
     const got = await gql(
-      'mutation($args: JSON) { getServerPrompt(name: "hosted", prompt: "greet", arguments: $args) { description messages } }',
+      `mutation($args: JSON) { getServerPrompt(id: "${serverIdOf(store, 'hosted')}", prompt: "greet", arguments: $args) { description messages } }`,
       { args: { topic: 'weather' } },
     );
     expect(got.data.getServerPrompt.description).toBe('prompt greet');
     expect(getPrompt).toHaveBeenCalledWith({ name: 'greet', arguments: { topic: 'weather' } });
 
     // Both UI invocations land in the activity log, newest first.
-    const entries = manager.getActivity('hosted');
+    const entries = manager.getActivity(serverIdOf(store, 'hosted'));
     expect(entries.map((entry) => entry.method)).toEqual([McpMethod.PromptsGet, McpMethod.ResourcesRead]);
     expect(entries.every((entry) => entry.via === 'ui' && entry.ok)).toBe(true);
   });
@@ -267,9 +292,11 @@ describe('the management API over /graphql', () => {
     vi.spyOn(manager, 'withClient').mockRejectedValueOnce(
       httpUpstreamFailed('Failed to connect to server "hosted"', 'stderr tail'),
     );
-    const refused = await gql('mutation { callServerTool(name: "hosted", tool: "echo") { isError } }');
+    const refused = await gql(
+      `mutation { callServerTool(id: "${serverIdOf(store, 'hosted')}", tool: "echo") { isError } }`,
+    );
     expect(refused.errors[0].extensions.code).toBe(ErrorCode.UpstreamFailed);
-    expect(manager.getActivity('hosted')).toMatchObject([
+    expect(manager.getActivity(serverIdOf(store, 'hosted'))).toMatchObject([
       {
         via: 'ui',
         method: McpMethod.ToolsCall,
@@ -285,9 +312,11 @@ describe('the management API over /graphql', () => {
       await new Promise((resolve) => setTimeout(resolve, 60));
       return run(fakeClient({ callTool }));
     });
-    const slow = await gql('mutation { callServerTool(name: "hosted", tool: "echo") { content isError } }');
+    const slow = await gql(
+      `mutation { callServerTool(id: "${serverIdOf(store, 'hosted')}", tool: "echo") { content isError } }`,
+    );
     expect(slow.data.callServerTool).toEqual({ content: [], isError: false });
-    expect(manager.getActivity('hosted')[0]?.durationMs).toBeGreaterThanOrEqual(50);
+    expect(manager.getActivity(serverIdOf(store, 'hosted'))[0]?.durationMs).toBeGreaterThanOrEqual(50);
   });
 
   it('gates a workspace endpoint on its being enabled, and moves it with its slug', async () => {
@@ -303,19 +332,24 @@ describe('the management API over /graphql', () => {
     expect((await authed(request(app).post('/mcp/w/acme-backend')).send({})).status).not.toBe(HttpStatus.NotFound);
 
     await save({ id: created.id, name: 'Renamed', slug: 'renamed', members });
-    expect(store.getWorkspace('acme-backend')).toBeUndefined();
+    expect(store.getWorkspaceBySlug('acme-backend')).toBeUndefined();
     expect((await authed(request(app).post('/mcp/w/acme-backend')).send({})).status).toBe(HttpStatus.NotFound);
 
     await save({ id: created.id, name: 'Renamed', slug: 'renamed', enabled: false, members });
     expect((await authed(request(app).post('/mcp/w/renamed')).send({})).status).toBe(HttpStatus.NotFound);
-    expect(store.getWorkspace('renamed')?.enabled).toBe(false);
+    expect(store.getWorkspaceBySlug('renamed')?.enabled).toBe(false);
   });
 
   it("runs a workspace's UI calls against the member's own instance, under its exposed name", async () => {
     await addHosted();
-    await store.saveWorkspace({ name: 'Team', slug: 'team', enabled: true, members: { hosted: { enabled: true } } });
+    await store.saveWorkspace({
+      name: 'Team',
+      slug: 'team',
+      enabled: true,
+      members: { [serverIdOf(store, 'hosted')]: { enabled: true } },
+    });
     await manager.reconcile(store.getServers(), store.getWorkspaces());
-    const memberKey = workspaceInstanceKey('team', 'hosted');
+    const memberKey = workspaceInstanceKey(workspaceIdOf(store, 'team'), serverIdOf(store, 'hosted'));
 
     const callTool = vi.fn(async () => ({ content: [{ type: 'text' as const, text: 'boom' }], isError: true }));
     const readResource = vi.fn(async () => {
@@ -325,36 +359,40 @@ describe('the management API over /graphql', () => {
     stubDownstream(manager, { callTool, readResource, listTools });
 
     // The listing is namespaced, and its count belongs to the member's instance, not the base server.
-    const tools = await gql('{ workspaceTools(slug: "team") { name } }');
+    const tools = await gql(`{ workspaceTools(id: "${workspaceIdOf(store, 'team')}") { name } }`);
     expect(tools.data.workspaceTools).toEqual([{ name: 'hosted__echo' }]);
     expect(manager.status(memberKey)?.toolCount).toBe(1);
-    expect(manager.status('hosted')?.toolCount).toBeUndefined();
+    expect(manager.status(serverIdOf(store, 'hosted'))?.toolCount).toBeUndefined();
 
     // A tool that resolves with isError is still an answer, and is logged as a failure with its text.
     const called = await gql(
-      'mutation { callWorkspaceTool(slug: "team", tool: "hosted__echo", arguments: { a: 1 }) { content isError } }',
+      `mutation { callWorkspaceTool(id: "${workspaceIdOf(store, 'team')}", tool: "hosted__echo", arguments: { a: 1 }) { content isError } }`,
     );
     expect(called.data.callWorkspaceTool).toEqual({ content: [{ type: 'text', text: 'boom' }], isError: true });
     expect(callTool).toHaveBeenCalledWith({ name: 'echo', arguments: { a: 1 } });
 
     // A downstream that throws is UPSTREAM_FAILED, logged with the thrown message.
     const read = await gql(
-      'mutation { readWorkspaceResource(slug: "team", uri: "hosted__file:///a.txt") { contents } }',
+      `mutation { readWorkspaceResource(id: "${workspaceIdOf(store, 'team')}", uri: "hosted__file:///a.txt") { contents } }`,
     );
     expect(read.errors[0].extensions.code).toBe(ErrorCode.UpstreamFailed);
     expect(readResource).toHaveBeenCalledWith({ uri: 'file:///a.txt' });
 
     // A name that resolves to no member is the caller's error, and is not logged anywhere.
-    const unknown = await gql('mutation { callWorkspaceTool(slug: "team", tool: "ghost__echo") { isError } }');
+    const unknown = await gql(
+      `mutation { callWorkspaceTool(id: "${workspaceIdOf(store, 'team')}", tool: "ghost__echo") { isError } }`,
+    );
     expect(unknown.errors[0].extensions.code).toBe(ErrorCode.BadUserInput);
 
-    const activity = await gql('{ workspaceActivity(slug: "team") { via method target ok error } }');
+    const activity = await gql(
+      `{ workspaceActivity(id: "${workspaceIdOf(store, 'team')}") { via method target ok error } }`,
+    );
     expect(activity.data.workspaceActivity).toMatchObject([
       { via: 'UI', method: McpMethod.ResourcesRead, target: 'file:///a.txt', ok: false, error: 'down' },
       { via: 'UI', method: McpMethod.ToolsCall, target: 'echo', ok: false, error: 'boom' },
     ]);
     expect(manager.getActivity(memberKey)).toHaveLength(2);
-    expect(manager.getActivity('hosted')).toEqual([]);
+    expect(manager.getActivity(serverIdOf(store, 'hosted'))).toEqual([]);
   });
 });
 
@@ -811,21 +849,23 @@ describe('MCP session lifecycle', () => {
     try {
       await client.connect(transport);
       expect((await client.listTools()).tools).toEqual([]);
-      expect(manager.getActivity(workspaceInstanceKey('later', 'unreachable'))).toEqual([]);
+      expect(
+        manager.getActivity(workspaceInstanceKey(workspaceIdOf(store, 'later'), serverIdOf(store, 'unreachable'))),
+      ).toEqual([]);
 
       // Add the member mid-session, as an edit through the UI or the config file would.
       await store.saveWorkspace({
         name: 'Later',
         slug: 'later',
         enabled: true,
-        members: { unreachable: { enabled: true } },
+        members: { [serverIdOf(store, 'unreachable')]: { enabled: true } },
       });
       await manager.reconcile(store.getServers(), store.getWorkspaces());
 
       expect((await client.listTools()).tools).toEqual([]);
-      expect(manager.getActivity(workspaceInstanceKey('later', 'unreachable'))).toMatchObject([
-        { method: McpMethod.ToolsList, via: CallVia.Aggregate, ok: false },
-      ]);
+      expect(
+        manager.getActivity(workspaceInstanceKey(workspaceIdOf(store, 'later'), serverIdOf(store, 'unreachable'))),
+      ).toMatchObject([{ method: McpMethod.ToolsList, via: CallVia.Aggregate, ok: false }]);
     } finally {
       await client.close();
       await new Promise<void>((resolve) => httpServer.close(() => resolve()));
@@ -900,7 +940,12 @@ describe('MCP session lifecycle', () => {
       env: {},
       envMeta: {},
     });
-    await store.saveWorkspace({ name: 'Team', slug: 'team', enabled: true, members: { alpha: { enabled: true } } });
+    await store.saveWorkspace({
+      name: 'Team',
+      slug: 'team',
+      enabled: true,
+      members: { [serverIdOf(store, 'alpha')]: { enabled: true } },
+    });
     await manager.reconcile(store.getServers(), store.getWorkspaces());
 
     // Stand in for the pool: every session subscribes, and every session hears every instance.
@@ -940,8 +985,8 @@ describe('MCP session lifecycle', () => {
 
       // Re-emitted until each stream is open: a notification sent before a client's GET lands is dropped.
       await vi.waitFor(() => {
-        emit('alpha', 'file:///base');
-        emit(workspaceInstanceKey('team', 'alpha'), 'file:///member');
+        emit(serverIdOf(store, 'alpha'), 'file:///base');
+        emit(workspaceInstanceKey(workspaceIdOf(store, 'team'), serverIdOf(store, 'alpha')), 'file:///member');
         expect(aggregate.size).toBeGreaterThan(0);
         expect(workspace.size).toBeGreaterThan(0);
         expect(direct.size).toBeGreaterThan(0);

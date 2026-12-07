@@ -3,11 +3,12 @@ import {
   CallVia,
   type PromptGetRequest,
   type ResourceReadRequest,
+  type StoredWorkspace,
   type ToolCallRequest,
-  type WorkspaceConfig,
 } from '@mcp-router/shared';
 import { HttpError, httpBadInput, httpUpstreamFailed } from '../core/errors.ts';
 import type { DownstreamClient } from './downstream.ts';
+import { keyFor, scopeNames } from './endpoint-scope.ts';
 import type { InstanceKey } from './instance-key.ts';
 import { workspaceEndpointScope } from './listings.ts';
 import type { GatewayManager } from './manager.ts';
@@ -40,11 +41,11 @@ export type LocateUiCall = (kind: NameKind, requested: string) => UiCallTarget;
 /**
  * Places test calls on one server, under the names it gives them itself.
  *
- * @param name - The server's name; the caller has checked that it exists.
+ * @param serverId - The server's id, which its global instance is keyed by; the caller has checked that it exists.
  * @returns The locator.
  */
-export function locateOnServer(name: string): LocateUiCall {
-  return (_kind, requested) => ({ key: name, target: requested });
+export function locateOnServer(serverId: string): LocateUiCall {
+  return (_kind, requested) => ({ key: serverId, target: requested });
 }
 
 /**
@@ -54,15 +55,15 @@ export function locateOnServer(name: string): LocateUiCall {
  * @param servers - Tells which members' servers still exist.
  * @returns The locator. It refuses a name whose prefix names no enabled member.
  */
-export function locateInWorkspace(workspace: WorkspaceConfig, servers: ServerLookup): LocateUiCall {
+export function locateInWorkspace(workspace: StoredWorkspace, servers: ServerLookup): LocateUiCall {
   const scope = workspaceEndpointScope(workspace, servers);
   return (kind, requested) => {
-    const names = scope.names();
+    const names = scopeNames(scope);
     const split = splitNamespacedName(requested, names);
     if (split === undefined) {
       throw httpBadInput(unknownNamespacedNameMessage(kind, requested, names));
     }
-    return { key: scope.keyFor(split.serverName), target: split.name };
+    return { key: keyFor(scope, split.serverName), target: split.name };
   };
 }
 

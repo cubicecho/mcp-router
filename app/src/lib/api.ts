@@ -268,6 +268,7 @@ graphql(`
   }
 
   fragment ServerRuntimeFields on ServerRuntime {
+    serverId
     name
     state
     pid
@@ -429,7 +430,7 @@ export interface ServerRecord {
 }
 
 /** An installed server: its stored config and its live state. */
-export type InstalledServer = ServerRecord & Omit<ServerRuntime, 'name'>;
+export type InstalledServer = ServerRecord & Omit<ServerRuntime, 'name' | 'serverId'>;
 
 /**
  * Reads a server row's config.
@@ -443,7 +444,7 @@ function serverRecordOf(row: ServerRowFieldsFragment): ServerRecord {
 }
 
 /** A server the gateway has not reported on yet: what its runtime reads as until it does. */
-const UNREPORTED_RUNTIME: Omit<ServerRuntime, 'name'> = {
+const UNREPORTED_RUNTIME: Omit<ServerRuntime, 'name' | 'serverId'> = {
   state: ServerRuntimeState.Stopped,
   pid: null,
   startedAt: null,
@@ -462,8 +463,13 @@ const UNREPORTED_RUNTIME: Omit<ServerRuntime, 'name'> = {
  * @returns The installed server; stopped when the gateway has not reported on it.
  */
 function installedServerOf(row: ServerRowFieldsFragment, runtimes: ServerRuntime[]): InstalledServer {
-  const { name: _name, ...runtime } = runtimes.find((candidate) => candidate.name === row.name) ?? {
+  const {
+    name: _name,
+    serverId: _serverId,
+    ...runtime
+  } = runtimes.find((candidate) => candidate.serverId === row.id) ?? {
     name: row.name,
+    serverId: row.id,
     ...UNREPORTED_RUNTIME,
   };
   return { ...serverRecordOf(row), ...runtime };
@@ -575,7 +581,7 @@ const ServerQueryDocument = graphql(`
 /**
  * Reads one server.
  *
- * @param name - The server's local name.
+ * @param id - The server's id.
  * @returns Its config and live state, or null when there is no such server.
  */
 export async function getServer(name: string): Promise<InstalledServer | null> {
@@ -615,8 +621,8 @@ export type EditServerChanges = EditServerInput & {
 };
 
 const UpdateServerMutationDocument = graphql(`
-  mutation UpdateServer($name: String!, $input: EditServerInput!) {
-    updateServer(name: $name, input: $input) {
+  mutation UpdateServer($id: UUID!, $input: EditServerInput!) {
+    updateServer(id: $id, input: $input) {
       ...ServerRowFields
     }
   }
@@ -625,17 +631,17 @@ const UpdateServerMutationDocument = graphql(`
 /**
  * Changes a server's config.
  *
- * @param name - The server's local name.
+ * @param id - The server's id.
  * @param input - Only the fields to change.
  * @returns The server's config after the change.
  */
-export async function updateServer(name: string, input: EditServerChanges): Promise<ServerRecord> {
-  return serverRecordOf((await request(UpdateServerMutationDocument, { name, input })).updateServer);
+export async function updateServer(id: string, input: EditServerChanges): Promise<ServerRecord> {
+  return serverRecordOf((await request(UpdateServerMutationDocument, { id, input })).updateServer);
 }
 
 const DeleteServerMutationDocument = graphql(`
-  mutation DeleteServer($name: String!) {
-    deleteServer(name: $name) {
+  mutation DeleteServer($id: UUID!) {
+    deleteServer(id: $id) {
       id
     }
   }
@@ -644,15 +650,15 @@ const DeleteServerMutationDocument = graphql(`
 /**
  * Uninstalls a server.
  *
- * @param name - The server's local name.
+ * @param id - The server's id.
  */
-export async function deleteServer(name: string): Promise<void> {
-  await request(DeleteServerMutationDocument, { name });
+export async function deleteServer(id: string): Promise<void> {
+  await request(DeleteServerMutationDocument, { id });
 }
 
 const RestartServerMutationDocument = graphql(`
-  mutation RestartServer($name: String!) {
-    restartServer(name: $name) {
+  mutation RestartServer($id: UUID!) {
+    restartServer(id: $id) {
       ...ServerRuntimeFields
     }
   }
@@ -661,16 +667,16 @@ const RestartServerMutationDocument = graphql(`
 /**
  * Restarts a server.
  *
- * @param name - The server's local name.
+ * @param id - The server's id.
  * @returns The server's live state after the restart.
  */
-export async function restartServer(name: string): Promise<ServerRuntime> {
-  return (await request(RestartServerMutationDocument, { name })).restartServer;
+export async function restartServer(id: string): Promise<ServerRuntime> {
+  return (await request(RestartServerMutationDocument, { id })).restartServer;
 }
 
 const CheckServerOAuthMutationDocument = graphql(`
-  mutation CheckServerOAuth($name: String!) {
-    checkServerOAuth(name: $name) {
+  mutation CheckServerOAuth($id: UUID!) {
+    checkServerOAuth(id: $id) {
       ...ServerRuntimeFields
     }
   }
@@ -679,16 +685,16 @@ const CheckServerOAuthMutationDocument = graphql(`
 /**
  * Asks a remote server whether it wants a sign-in.
  *
- * @param name - The server's local name.
+ * @param id - The server's id.
  * @returns Its live state; `NEEDS_AUTH` when it asked for a login.
  */
-export async function checkServerOAuth(name: string): Promise<ServerRuntime> {
-  return (await request(CheckServerOAuthMutationDocument, { name })).checkServerOAuth;
+export async function checkServerOAuth(id: string): Promise<ServerRuntime> {
+  return (await request(CheckServerOAuthMutationDocument, { id })).checkServerOAuth;
 }
 
 const StartServerOAuthMutationDocument = graphql(`
-  mutation StartServerOAuth($name: String!, $origin: String!) {
-    startServerOAuth(name: $name, origin: $origin) {
+  mutation StartServerOAuth($id: UUID!, $origin: String!) {
+    startServerOAuth(id: $id, origin: $origin) {
       authorizationUrl
       signedIn
     }
@@ -698,17 +704,17 @@ const StartServerOAuthMutationDocument = graphql(`
 /**
  * Starts a remote server's sign-in.
  *
- * @param name - The server's local name.
+ * @param id - The server's id.
  * @param origin - This window's origin, which the sign-in window reports back to.
  * @returns The login page to open, or `signedIn` when none is needed.
  */
-export async function startServerOAuth(name: string, origin: string): Promise<OAuthStartResult> {
-  return (await request(StartServerOAuthMutationDocument, { name, origin })).startServerOAuth;
+export async function startServerOAuth(id: string, origin: string): Promise<OAuthStartResult> {
+  return (await request(StartServerOAuthMutationDocument, { id, origin })).startServerOAuth;
 }
 
 const SignOutServerOAuthMutationDocument = graphql(`
-  mutation SignOutServerOAuth($name: String!) {
-    signOutServerOAuth(name: $name) {
+  mutation SignOutServerOAuth($id: UUID!) {
+    signOutServerOAuth(id: $id) {
       ...ServerRuntimeFields
     }
   }
@@ -717,11 +723,11 @@ const SignOutServerOAuthMutationDocument = graphql(`
 /**
  * Signs a remote server out.
  *
- * @param name - The server's local name.
+ * @param id - The server's id.
  * @returns Its live state after the sign-out.
  */
-export async function signOutServerOAuth(name: string): Promise<ServerRuntime> {
-  return (await request(SignOutServerOAuthMutationDocument, { name })).signOutServerOAuth;
+export async function signOutServerOAuth(id: string): Promise<ServerRuntime> {
+  return (await request(SignOutServerOAuthMutationDocument, { id })).signOutServerOAuth;
 }
 
 /** The `kind` of a capability scope that is one server. */
@@ -736,20 +742,20 @@ export const SCOPE_WORKSPACE = 'workspace' as const;
  * A single server and a workspace answer the same shapes, so one set of functions, hooks and components serves both.
  */
 export type CapabilityScope =
-  | { kind: typeof SCOPE_SERVER; name: string }
-  | { kind: typeof SCOPE_WORKSPACE; slug: string };
+  | { kind: typeof SCOPE_SERVER; id: string; name: string }
+  | { kind: typeof SCOPE_WORKSPACE; id: string; slug: string };
 
 const ServerToolsQueryDocument = graphql(`
-  query ServerTools($name: String!, $limit: Int) {
-    serverTools(name: $name, limit: $limit) {
+  query ServerTools($id: UUID!, $limit: Int) {
+    serverTools(id: $id, limit: $limit) {
       ...McpToolFields
     }
   }
 `);
 
 const WorkspaceToolsQueryDocument = graphql(`
-  query WorkspaceTools($slug: String!, $limit: Int) {
-    workspaceTools(slug: $slug, limit: $limit) {
+  query WorkspaceTools($id: UUID!, $limit: Int) {
+    workspaceTools(id: $id, limit: $limit) {
       ...McpToolFields
     }
   }
@@ -765,22 +771,22 @@ export async function getTools(scope: CapabilityScope): Promise<{ tools: McpTool
   const limit = PAGE_DEFAULTS.capabilitiesPerPage;
   const tools =
     scope.kind === SCOPE_SERVER
-      ? (await request(ServerToolsQueryDocument, { name: scope.name, limit })).serverTools
-      : (await request(WorkspaceToolsQueryDocument, { slug: scope.slug, limit })).workspaceTools;
+      ? (await request(ServerToolsQueryDocument, { id: scope.id, limit })).serverTools
+      : (await request(WorkspaceToolsQueryDocument, { id: scope.id, limit })).workspaceTools;
   return { tools };
 }
 
 const ServerResourcesQueryDocument = graphql(`
-  query ServerResources($name: String!, $limit: Int) {
-    serverResources(name: $name, limit: $limit) {
+  query ServerResources($id: UUID!, $limit: Int) {
+    serverResources(id: $id, limit: $limit) {
       ...McpResourceListingFields
     }
   }
 `);
 
 const WorkspaceResourcesQueryDocument = graphql(`
-  query WorkspaceResources($slug: String!, $limit: Int) {
-    workspaceResources(slug: $slug, limit: $limit) {
+  query WorkspaceResources($id: UUID!, $limit: Int) {
+    workspaceResources(id: $id, limit: $limit) {
       ...McpResourceListingFields
     }
   }
@@ -795,21 +801,21 @@ const WorkspaceResourcesQueryDocument = graphql(`
 export async function getResources(scope: CapabilityScope): Promise<McpResourceListing> {
   const limit = PAGE_DEFAULTS.capabilitiesPerPage;
   return scope.kind === SCOPE_SERVER
-    ? (await request(ServerResourcesQueryDocument, { name: scope.name, limit })).serverResources
-    : (await request(WorkspaceResourcesQueryDocument, { slug: scope.slug, limit })).workspaceResources;
+    ? (await request(ServerResourcesQueryDocument, { id: scope.id, limit })).serverResources
+    : (await request(WorkspaceResourcesQueryDocument, { id: scope.id, limit })).workspaceResources;
 }
 
 const ServerPromptsQueryDocument = graphql(`
-  query ServerPrompts($name: String!, $limit: Int) {
-    serverPrompts(name: $name, limit: $limit) {
+  query ServerPrompts($id: UUID!, $limit: Int) {
+    serverPrompts(id: $id, limit: $limit) {
       ...McpPromptFields
     }
   }
 `);
 
 const WorkspacePromptsQueryDocument = graphql(`
-  query WorkspacePrompts($slug: String!, $limit: Int) {
-    workspacePrompts(slug: $slug, limit: $limit) {
+  query WorkspacePrompts($id: UUID!, $limit: Int) {
+    workspacePrompts(id: $id, limit: $limit) {
       ...McpPromptFields
     }
   }
@@ -825,22 +831,22 @@ export async function getPrompts(scope: CapabilityScope): Promise<{ prompts: Mcp
   const limit = PAGE_DEFAULTS.capabilitiesPerPage;
   const prompts =
     scope.kind === SCOPE_SERVER
-      ? (await request(ServerPromptsQueryDocument, { name: scope.name, limit })).serverPrompts
-      : (await request(WorkspacePromptsQueryDocument, { slug: scope.slug, limit })).workspacePrompts;
+      ? (await request(ServerPromptsQueryDocument, { id: scope.id, limit })).serverPrompts
+      : (await request(WorkspacePromptsQueryDocument, { id: scope.id, limit })).workspacePrompts;
   return { prompts };
 }
 
 const CallServerToolMutationDocument = graphql(`
-  mutation CallServerTool($name: String!, $tool: String!, $arguments: JSON) {
-    callServerTool(name: $name, tool: $tool, arguments: $arguments) {
+  mutation CallServerTool($id: UUID!, $tool: String!, $arguments: JSON) {
+    callServerTool(id: $id, tool: $tool, arguments: $arguments) {
       ...McpToolResultFields
     }
   }
 `);
 
 const CallWorkspaceToolMutationDocument = graphql(`
-  mutation CallWorkspaceTool($slug: String!, $tool: String!, $arguments: JSON) {
-    callWorkspaceTool(slug: $slug, tool: $tool, arguments: $arguments) {
+  mutation CallWorkspaceTool($id: UUID!, $tool: String!, $arguments: JSON) {
+    callWorkspaceTool(id: $id, tool: $tool, arguments: $arguments) {
       ...McpToolResultFields
     }
   }
@@ -856,21 +862,21 @@ const CallWorkspaceToolMutationDocument = graphql(`
 export async function callTool(scope: CapabilityScope, call: ToolCallRequest): Promise<ToolCallResult> {
   const variables = { tool: call.name, arguments: call.arguments };
   return scope.kind === SCOPE_SERVER
-    ? (await request(CallServerToolMutationDocument, { name: scope.name, ...variables })).callServerTool
-    : (await request(CallWorkspaceToolMutationDocument, { slug: scope.slug, ...variables })).callWorkspaceTool;
+    ? (await request(CallServerToolMutationDocument, { id: scope.id, ...variables })).callServerTool
+    : (await request(CallWorkspaceToolMutationDocument, { id: scope.id, ...variables })).callWorkspaceTool;
 }
 
 const ReadServerResourceMutationDocument = graphql(`
-  mutation ReadServerResource($name: String!, $uri: String!) {
-    readServerResource(name: $name, uri: $uri) {
+  mutation ReadServerResource($id: UUID!, $uri: String!) {
+    readServerResource(id: $id, uri: $uri) {
       ...McpResourceContentsFields
     }
   }
 `);
 
 const ReadWorkspaceResourceMutationDocument = graphql(`
-  mutation ReadWorkspaceResource($slug: String!, $uri: String!) {
-    readWorkspaceResource(slug: $slug, uri: $uri) {
+  mutation ReadWorkspaceResource($id: UUID!, $uri: String!) {
+    readWorkspaceResource(id: $id, uri: $uri) {
       ...McpResourceContentsFields
     }
   }
@@ -885,21 +891,21 @@ const ReadWorkspaceResourceMutationDocument = graphql(`
  */
 export async function readResource(scope: CapabilityScope, read: ResourceReadRequest): Promise<ResourceReadResult> {
   return scope.kind === SCOPE_SERVER
-    ? (await request(ReadServerResourceMutationDocument, { name: scope.name, uri: read.uri })).readServerResource
-    : (await request(ReadWorkspaceResourceMutationDocument, { slug: scope.slug, uri: read.uri })).readWorkspaceResource;
+    ? (await request(ReadServerResourceMutationDocument, { id: scope.id, uri: read.uri })).readServerResource
+    : (await request(ReadWorkspaceResourceMutationDocument, { id: scope.id, uri: read.uri })).readWorkspaceResource;
 }
 
 const GetServerPromptMutationDocument = graphql(`
-  mutation GetServerPrompt($name: String!, $prompt: String!, $arguments: JSON) {
-    getServerPrompt(name: $name, prompt: $prompt, arguments: $arguments) {
+  mutation GetServerPrompt($id: UUID!, $prompt: String!, $arguments: JSON) {
+    getServerPrompt(id: $id, prompt: $prompt, arguments: $arguments) {
       ...McpPromptMessagesFields
     }
   }
 `);
 
 const GetWorkspacePromptMutationDocument = graphql(`
-  mutation GetWorkspacePrompt($slug: String!, $prompt: String!, $arguments: JSON) {
-    getWorkspacePrompt(slug: $slug, prompt: $prompt, arguments: $arguments) {
+  mutation GetWorkspacePrompt($id: UUID!, $prompt: String!, $arguments: JSON) {
+    getWorkspacePrompt(id: $id, prompt: $prompt, arguments: $arguments) {
       ...McpPromptMessagesFields
     }
   }
@@ -915,21 +921,21 @@ const GetWorkspacePromptMutationDocument = graphql(`
 export async function getPrompt(scope: CapabilityScope, get: PromptGetRequest): Promise<PromptGetResult> {
   const variables = { prompt: get.name, arguments: get.arguments };
   return scope.kind === SCOPE_SERVER
-    ? (await request(GetServerPromptMutationDocument, { name: scope.name, ...variables })).getServerPrompt
-    : (await request(GetWorkspacePromptMutationDocument, { slug: scope.slug, ...variables })).getWorkspacePrompt;
+    ? (await request(GetServerPromptMutationDocument, { id: scope.id, ...variables })).getServerPrompt
+    : (await request(GetWorkspacePromptMutationDocument, { id: scope.id, ...variables })).getWorkspacePrompt;
 }
 
 const ServerActivityQueryDocument = graphql(`
-  query ServerActivity($name: String!, $limit: Int) {
-    serverActivity(name: $name, limit: $limit) {
+  query ServerActivity($id: UUID!, $limit: Int) {
+    serverActivity(id: $id, limit: $limit) {
       ...ActivityEntryFields
     }
   }
 `);
 
 const WorkspaceActivityQueryDocument = graphql(`
-  query WorkspaceActivity($slug: String!, $limit: Int) {
-    workspaceActivity(slug: $slug, limit: $limit) {
+  query WorkspaceActivity($id: UUID!, $limit: Int) {
+    workspaceActivity(id: $id, limit: $limit) {
       ...ActivityEntryFields
     }
   }
@@ -945,20 +951,20 @@ export async function getActivity(scope: CapabilityScope): Promise<{ entries: Ac
   const limit = PAGE_DEFAULTS.activityPerPage;
   const entries =
     scope.kind === SCOPE_SERVER
-      ? (await request(ServerActivityQueryDocument, { name: scope.name, limit })).serverActivity
-      : (await request(WorkspaceActivityQueryDocument, { slug: scope.slug, limit })).workspaceActivity;
+      ? (await request(ServerActivityQueryDocument, { id: scope.id, limit })).serverActivity
+      : (await request(WorkspaceActivityQueryDocument, { id: scope.id, limit })).workspaceActivity;
   return { entries };
 }
 
 const ClearServerActivityMutationDocument = graphql(`
-  mutation ClearServerActivity($name: String!) {
-    clearServerActivity(name: $name)
+  mutation ClearServerActivity($id: UUID!) {
+    clearServerActivity(id: $id)
   }
 `);
 
 const ClearWorkspaceActivityMutationDocument = graphql(`
-  mutation ClearWorkspaceActivity($slug: String!) {
-    clearWorkspaceActivity(slug: $slug)
+  mutation ClearWorkspaceActivity($id: UUID!) {
+    clearWorkspaceActivity(id: $id)
   }
 `);
 
@@ -969,10 +975,10 @@ const ClearWorkspaceActivityMutationDocument = graphql(`
  */
 export async function clearActivity(scope: CapabilityScope): Promise<void> {
   if (scope.kind === SCOPE_SERVER) {
-    await request(ClearServerActivityMutationDocument, { name: scope.name });
+    await request(ClearServerActivityMutationDocument, { id: scope.id });
     return;
   }
-  await request(ClearWorkspaceActivityMutationDocument, { slug: scope.slug });
+  await request(ClearWorkspaceActivityMutationDocument, { id: scope.id });
 }
 
 const RegistriesQueryDocument = graphql(`
@@ -1022,8 +1028,8 @@ export async function createRegistry(registry: { name: string; url: string }): P
 }
 
 const DeleteRegistryMutationDocument = graphql(`
-  mutation DeleteRegistry($name: String!) {
-    deleteRegistry(where: { name: { eq: $name } }) {
+  mutation DeleteRegistry($id: UUID!) {
+    deleteRegistry(where: { id: { eq: $id } }) {
       id
     }
   }
@@ -1032,10 +1038,10 @@ const DeleteRegistryMutationDocument = graphql(`
 /**
  * Removes a registry.
  *
- * @param name - The registry's name.
+ * @param id - The registry's id.
  */
-export async function deleteRegistry(name: string): Promise<void> {
-  await request(DeleteRegistryMutationDocument, { name });
+export async function deleteRegistry(id: string): Promise<void> {
+  await request(DeleteRegistryMutationDocument, { id });
 }
 
 const RegistryServersQueryDocument = graphql(`
@@ -1174,8 +1180,8 @@ export async function saveWorkspace(input: WorkspaceSave): Promise<WorkspaceView
 }
 
 const DeleteWorkspaceMutationDocument = graphql(`
-  mutation DeleteWorkspace($slug: String!) {
-    deleteWorkspace(where: { slug: { eq: $slug } }) {
+  mutation DeleteWorkspace($id: UUID!) {
+    deleteWorkspace(where: { id: { eq: $id } }) {
       id
     }
   }
@@ -1184,10 +1190,10 @@ const DeleteWorkspaceMutationDocument = graphql(`
 /**
  * Deletes a workspace.
  *
- * @param slug - The workspace's slug.
+ * @param id - The workspace's id.
  */
-export async function deleteWorkspace(slug: string): Promise<void> {
-  await request(DeleteWorkspaceMutationDocument, { slug });
+export async function deleteWorkspace(id: string): Promise<void> {
+  await request(DeleteWorkspaceMutationDocument, { id });
 }
 
 /** The settings the UI edits. */

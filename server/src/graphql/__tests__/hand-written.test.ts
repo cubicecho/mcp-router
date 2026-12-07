@@ -18,6 +18,9 @@ const ECHO_SERVER = path.join(import.meta.dirname, '../../gateway/__tests__/fixt
 /** A page of the official registry, as the registry tests record it. */
 const REGISTRY_PAGE = path.join(import.meta.dirname, '../../registry/__tests__/fixtures/registry-list.json');
 
+/** An id no server or workspace has. */
+const GHOST_ID = '00000000-0000-7000-8000-000000000000';
+
 const INSTALL_REMOTE = `mutation($name: String!) {
   installServer(input: {
     name: $name
@@ -82,15 +85,15 @@ describe('hand-written server fields', () => {
   });
 
   it('edits a server and leaves what the edit did not name', async () => {
-    await harness.expectOk(INSTALL_REMOTE, { name: 'remote' });
-    const edit = `mutation { updateServer(name: "remote", input: { displayName: "Remote" }) { displayName transport } }`;
+    const { installServer } = await harness.expectOk(INSTALL_REMOTE, { name: 'remote' });
+    const edit = `mutation { updateServer(id: "${installServer.id}", input: { displayName: "Remote" }) { displayName transport } }`;
     const { updateServer } = await harness.expectOk(edit);
     expect(updateServer.displayName).toBe('Remote');
     expect(updateServer.transport).toMatchObject({ url: 'https://remote.example.com/mcp' });
   });
 
   it('refuses an edit of a server that does not exist as NOT_FOUND', async () => {
-    const edit = `mutation { updateServer(name: "ghost", input: { enabled: false }) { id } }`;
+    const edit = `mutation { updateServer(id: "${GHOST_ID}", input: { enabled: false }) { id } }`;
     expect((await harness.expectError(edit)).code).toBe(ErrorCode.NotFound);
   });
 
@@ -100,14 +103,14 @@ describe('hand-written server fields', () => {
       saveWorkspace(input: { name: "Work", members: [{ serverId: $serverId }] }) { id }
     }`;
     await harness.expectOk(save, { serverId: installServer.id });
-    const { deleteServer } = await harness.expectOk(`mutation { deleteServer(name: "remote") { name } }`);
+    const { deleteServer } = await harness.expectOk(`mutation { deleteServer(id: "${installServer.id}") { name } }`);
     expect(deleteServer).toEqual({ name: 'remote' });
     expect(await db.select().from(servers)).toEqual([]);
     expect(await db.select().from(workspaceMembers)).toEqual([]);
   });
 
   it("refuses the runtime of a server the gateway doesn't run as NOT_FOUND", async () => {
-    const { code } = await harness.expectError(`{ serverRuntime(name: "ghost") { state } }`);
+    const { code } = await harness.expectError(`{ serverRuntime(id: "${GHOST_ID}") { state } }`);
     expect(code).toBe(ErrorCode.NotFound);
   });
 });
@@ -115,24 +118,30 @@ describe('hand-written server fields', () => {
 describe('hand-written gateway fields', () => {
   let database: Database;
   let harness: Harness;
+  /** The echo server's id. */
+  let echoId: string;
+  /** The workspace's id. */
+  let workId: string;
 
   beforeAll(async () => {
     database = await createTestDb();
     harness = await createHarness(database);
     // The gateway runs what the store holds, so the echo server is saved the way the gateway reads it.
-    await harness.store.saveServer(
+    const echo = await harness.store.saveServer(
       serverConfigSchema.parse({
         name: 'echo',
         source: { type: 'npm', package: 'none' },
         transport: { type: 'stdio', command: process.execPath, args: [ECHO_SERVER] },
       }),
     );
-    await harness.store.saveWorkspace({
+    echoId = echo.id;
+    const work = await harness.store.saveWorkspace({
       name: 'Work',
       slug: 'work',
       enabled: true,
-      members: { echo: { enabled: true } },
+      members: { [echo.id]: { enabled: true } },
     });
+    workId = work.id;
     await harness.manager.reconcile(harness.store.getServers(), harness.store.getWorkspaces());
   });
 
@@ -142,91 +151,91 @@ describe('hand-written gateway fields', () => {
   });
 
   it("lists a server's tools, a page at a time", async () => {
-    const { serverTools } = await harness.expectOk(`{ serverTools(name: "echo") { name } }`);
+    const { serverTools } = await harness.expectOk(`{ serverTools(id: "${echoId}") { name } }`);
     expect(serverTools.map((tool: { name: string }) => tool.name).sort()).toEqual(['caller', 'pid']);
-    const { serverTools: firstPage } = await harness.expectOk(`{ serverTools(name: "echo", limit: 1) { name } }`);
+    const { serverTools: firstPage } = await harness.expectOk(`{ serverTools(id: "${echoId}", limit: 1) { name } }`);
     expect(firstPage).toHaveLength(1);
   });
 
   it("reports a server's live state, and restarts it", async () => {
-    await harness.expectOk(`{ serverTools(name: "echo") { name } }`);
-    const { serverRuntime } = await harness.expectOk(`{ serverRuntime(name: "echo") { name state toolCount } }`);
+    await harness.expectOk(`{ serverTools(id: "${echoId}") { name } }`);
+    const { serverRuntime } = await harness.expectOk(`{ serverRuntime(id: "${echoId}") { name state toolCount } }`);
     expect(serverRuntime).toEqual({ name: 'echo', state: 'RUNNING', toolCount: 2 });
-    const { restartServer } = await harness.expectOk(`mutation { restartServer(name: "echo") { state } }`);
+    const { restartServer } = await harness.expectOk(`mutation { restartServer(id: "${echoId}") { state } }`);
     expect(restartServer.state).toBe('RUNNING');
   });
 
   it('lists none for a capability a server lacks', async () => {
-    const { serverPrompts } = await harness.expectOk(`{ serverPrompts(name: "echo") { name } }`);
+    const { serverPrompts } = await harness.expectOk(`{ serverPrompts(id: "${echoId}") { name } }`);
     expect(serverPrompts).toEqual([]);
   });
 
   it("lists a workspace's tools namespaced as its aggregate serves them", async () => {
-    const { workspaceTools } = await harness.expectOk(`{ workspaceTools(slug: "work") { name } }`);
+    const { workspaceTools } = await harness.expectOk(`{ workspaceTools(id: "${workId}") { name } }`);
     expect(workspaceTools.map((tool: { name: string }) => tool.name).sort()).toEqual(['echo__caller', 'echo__pid']);
   });
 
   it("refuses an unknown workspace's tools as NOT_FOUND", async () => {
-    const { code } = await harness.expectError(`{ workspaceTools(slug: "ghost") { name } }`);
+    const { code } = await harness.expectError(`{ workspaceTools(id: "${GHOST_ID}") { name } }`);
     expect(code).toBe(ErrorCode.NotFound);
   });
 
   it('clears a server activity log', async () => {
-    const cleared = await harness.expectOk(`mutation { clearServerActivity(name: "echo") }`);
+    const cleared = await harness.expectOk(`mutation { clearServerActivity(id: "${echoId}") }`);
     expect(cleared).toEqual({ clearServerActivity: true });
-    const { serverActivity } = await harness.expectOk(`{ serverActivity(name: "echo") { id } }`);
+    const { serverActivity } = await harness.expectOk(`{ serverActivity(id: "${echoId}") { id } }`);
     expect(serverActivity).toEqual([]);
   });
 
   it("calls a server's tool and records the call under via UI", async () => {
-    await harness.expectOk(`mutation { clearServerActivity(name: "echo") }`);
+    await harness.expectOk(`mutation { clearServerActivity(id: "${echoId}") }`);
     const { callServerTool } = await harness.expectOk(
-      `mutation { callServerTool(name: "echo", tool: "caller", arguments: {}) { content structuredContent isError } }`,
+      `mutation { callServerTool(id: "${echoId}", tool: "caller", arguments: {}) { content structuredContent isError } }`,
     );
     expect(callServerTool).toMatchObject({ structuredContent: null, isError: false });
     expect(callServerTool.content).toEqual([{ type: 'text', text: expect.stringContaining('mcp-router') }]);
-    const { serverActivity } = await harness.expectOk(`{ serverActivity(name: "echo") { via method target ok } }`);
+    const { serverActivity } = await harness.expectOk(`{ serverActivity(id: "${echoId}") { via method target ok } }`);
     expect(serverActivity).toEqual([{ via: 'UI', method: McpMethod.ToolsCall, target: 'caller', ok: true }]);
   });
 
   it("calls a workspace's tool on the member its prefix names", async () => {
     const { callWorkspaceTool } = await harness.expectOk(
-      `mutation { callWorkspaceTool(slug: "work", tool: "echo__pid") { content isError } }`,
+      `mutation { callWorkspaceTool(id: "${workId}", tool: "echo__pid") { content isError } }`,
     );
     expect(callWorkspaceTool.isError).toBe(false);
-    const { workspaceActivity } = await harness.expectOk(`{ workspaceActivity(slug: "work") { method target } }`);
+    const { workspaceActivity } = await harness.expectOk(`{ workspaceActivity(id: "${workId}") { method target } }`);
     expect(workspaceActivity[0]).toEqual({ method: McpMethod.ToolsCall, target: 'pid' });
   });
 
   it('refuses a call to an unknown server or workspace as NOT_FOUND', async () => {
-    const server = await harness.expectError(`mutation { callServerTool(name: "ghost", tool: "pid") { isError } }`);
+    const server = await harness.expectError(`mutation { callServerTool(id: "${GHOST_ID}", tool: "pid") { isError } }`);
     expect(server.code).toBe(ErrorCode.NotFound);
     const workspace = await harness.expectError(
-      `mutation { getWorkspacePrompt(slug: "ghost", prompt: "x") { messages } }`,
+      `mutation { getWorkspacePrompt(id: "${GHOST_ID}", prompt: "x") { messages } }`,
     );
     expect(workspace.code).toBe(ErrorCode.NotFound);
   });
 
   it('refuses a call the shared rules reject, or one whose prefix names no member, as BAD_USER_INPUT', async () => {
-    const empty = await harness.expectError(`mutation { callServerTool(name: "echo", tool: "") { isError } }`);
+    const empty = await harness.expectError(`mutation { callServerTool(id: "${echoId}", tool: "") { isError } }`);
     expect(empty.code).toBe(ErrorCode.BadUserInput);
     const notStrings = await harness.expectError(
-      `mutation { getServerPrompt(name: "echo", prompt: "p", arguments: { n: 1 }) { messages } }`,
+      `mutation { getServerPrompt(id: "${echoId}", prompt: "p", arguments: { n: 1 }) { messages } }`,
     );
     expect(notStrings.code).toBe(ErrorCode.BadUserInput);
     const unprefixed = await harness.expectError(
-      `mutation { callWorkspaceTool(slug: "work", tool: "pid") { isError } }`,
+      `mutation { callWorkspaceTool(id: "${workId}", tool: "pid") { isError } }`,
     );
     expect(unprefixed.code).toBe(ErrorCode.BadUserInput);
   });
 
   it('answers UPSTREAM_FAILED when the server cannot do what was asked, and records the failure', async () => {
-    await harness.expectOk(`mutation { clearServerActivity(name: "echo") }`);
+    await harness.expectOk(`mutation { clearServerActivity(id: "${echoId}") }`);
     const { code } = await harness.expectError(
-      `mutation { readServerResource(name: "echo", uri: "file:///a.txt") { contents } }`,
+      `mutation { readServerResource(id: "${echoId}", uri: "file:///a.txt") { contents } }`,
     );
     expect(code).toBe(ErrorCode.UpstreamFailed);
-    const { serverActivity } = await harness.expectOk(`{ serverActivity(name: "echo") { method ok } }`);
+    const { serverActivity } = await harness.expectOk(`{ serverActivity(id: "${echoId}") { method ok } }`);
     expect(serverActivity).toEqual([{ method: McpMethod.ResourcesRead, ok: false }]);
   });
 });

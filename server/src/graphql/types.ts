@@ -102,6 +102,7 @@ export const ServerRuntimeType = new GraphQLObjectType({
   name: 'ServerRuntime',
   description: "A server's live state in the gateway: its connection, its last error and its call counts.",
   fields: {
+    serverId: { type: required(GraphQLUUID), description: "The server's id, as `Server.id`." },
     name: { type: required(GraphQLString), description: "The server's name, as `Server.name`." },
     state: { type: required(ServerRuntimeStateType) },
     pid: { type: GraphQLInt },

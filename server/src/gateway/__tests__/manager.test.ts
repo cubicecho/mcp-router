@@ -5,9 +5,11 @@ import {
   type ActivityEntry,
   CallVia,
   HttpStatus,
+  type StoredServer,
+  type StoredWorkspace,
   serverConfigSchema,
   settingsFileSchema,
-  workspaceConfigSchema,
+  workspaceFileSchema,
 } from '@mcp-router/shared';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
@@ -18,8 +20,34 @@ import { workspaceInstanceKey } from '../instance-key.ts';
 import { GatewayManager } from '../manager.ts';
 import { McpMethod } from '../mcp-method.ts';
 import { ECHO_INSTRUCTIONS } from './fixtures/echo-instructions.ts';
+import { storedServer, storedWorkspace, testId } from './fixtures/ids.ts';
 
 const settings = settingsFileSchema.parse({});
+
+/**
+ * Parses a server config and gives it the id the store would.
+ *
+ * @param input - The config.
+ * @returns The stored server.
+ */
+const parseServer = (input: Record<string, unknown>): StoredServer => storedServer(serverConfigSchema.parse(input));
+
+/**
+ * Parses a workspace, members keyed by server name, and gives it the ids the store would.
+ *
+ * @param input - The workspace.
+ * @returns The stored workspace.
+ */
+const parseWorkspace = (input: Record<string, unknown>): StoredWorkspace =>
+  storedWorkspace(workspaceFileSchema.parse(input));
+
+/**
+ * Names the instance a member of the Acme workspace runs as.
+ *
+ * @param name - The member's server name.
+ * @returns Its workspace instance's key.
+ */
+const inAcme = (name: string): string => workspaceInstanceKey(testId('workspace:acme'), testId(name));
 const { maxEntries, valueMaxChars } = ACTIVITY_DEFAULTS;
 /**
  * Builds a remote server's config, at a URL nothing in these tests dials.
@@ -28,7 +56,7 @@ const { maxEntries, valueMaxChars } = ACTIVITY_DEFAULTS;
  * @returns The parsed config.
  */
 const remoteConfig = (name: string) =>
-  serverConfigSchema.parse({
+  parseServer({
     name,
     source: { type: 'remote' },
     transport: { type: 'streamable-http', url: 'https://example.com/mcp' },
@@ -58,45 +86,45 @@ describe('GatewayManager activity log', () => {
   it('stores a detached clone of result, immune to later mutation of the caller value', async () => {
     const manager = await newManager(['a']);
     const result = { text: 'hi', nested: { count: 1 } };
-    manager.recordActivity('a', { ...baseEntry, result });
+    manager.recordActivity(testId('a'), { ...baseEntry, result });
     result.text = 'MUTATED';
     result.nested.count = 99;
-    expect(manager.getActivity('a')[0]?.result).toEqual({ text: 'hi', nested: { count: 1 } });
+    expect(manager.getActivity(testId('a'))[0]?.result).toEqual({ text: 'hi', nested: { count: 1 } });
   });
 
   it('drops activity for a server that is not currently managed', async () => {
     const manager = await newManager(['a']);
     manager.recordActivity('ghost', { ...baseEntry });
     expect(manager.getActivity('ghost')).toEqual([]);
-    expect(manager.getActivity('a')).toEqual([]);
+    expect(manager.getActivity(testId('a'))).toEqual([]);
   });
 
   it('counts recorded calls and stamps the last-called time on the status', async () => {
     const manager = await newManager(['a']);
-    expect(manager.status('a')?.callCount).toBe(0);
-    expect(manager.status('a')?.lastCalledAt).toBeUndefined();
+    expect(manager.status(testId('a'))?.callCount).toBe(0);
+    expect(manager.status(testId('a'))?.lastCalledAt).toBeUndefined();
 
-    manager.recordActivity('a', { ...baseEntry, at: '2026-01-01T00:00:00.000Z' });
-    manager.recordActivity('a', { ...baseEntry, at: '2026-01-01T00:05:00.000Z' });
+    manager.recordActivity(testId('a'), { ...baseEntry, at: '2026-01-01T00:00:00.000Z' });
+    manager.recordActivity(testId('a'), { ...baseEntry, at: '2026-01-01T00:05:00.000Z' });
 
-    expect(manager.status('a')?.callCount).toBe(2);
-    expect(manager.status('a')?.lastCalledAt).toBe('2026-01-01T00:05:00.000Z');
+    expect(manager.status(testId('a'))?.callCount).toBe(2);
+    expect(manager.status(testId('a'))?.lastCalledAt).toBe('2026-01-01T00:05:00.000Z');
   });
 
   it('does not count activity for an unmanaged server', async () => {
     const manager = await newManager(['a']);
     manager.recordActivity('ghost', { ...baseEntry });
     expect(manager.status('ghost')).toBeUndefined();
-    expect(manager.status('a')?.callCount).toBe(0);
+    expect(manager.status(testId('a'))?.callCount).toBe(0);
   });
 
   it('bounds the log to the newest entries, newest first', async () => {
     const manager = await newManager(['a']);
     const recorded = maxEntries + 50;
     for (let i = 0; i < recorded; i += 1) {
-      manager.recordActivity('a', { ...baseEntry, target: `t${i}` });
+      manager.recordActivity(testId('a'), { ...baseEntry, target: `t${i}` });
     }
-    const log = manager.getActivity('a');
+    const log = manager.getActivity(testId('a'));
     expect(log).toHaveLength(maxEntries);
     expect(log[0]?.target).toBe(`t${recorded - 1}`);
     expect(log.at(-1)?.target).toBe(`t${recorded - maxEntries}`);
@@ -104,8 +132,8 @@ describe('GatewayManager activity log', () => {
 
   it('truncates an over-large payload to a marker string', async () => {
     const manager = await newManager(['a']);
-    manager.recordActivity('a', { ...baseEntry, result: { big: 'x'.repeat(valueMaxChars * 2) } });
-    const stored = manager.getActivity('a')[0]?.result;
+    manager.recordActivity(testId('a'), { ...baseEntry, result: { big: 'x'.repeat(valueMaxChars * 2) } });
+    const stored = manager.getActivity(testId('a'))[0]?.result;
     expect(typeof stored).toBe('string');
     expect(stored).toContain('[truncated');
   });
@@ -114,8 +142,8 @@ describe('GatewayManager activity log', () => {
     const manager = await newManager(['a']);
     const target = `data:application/octet-stream;base64,${'A'.repeat(valueMaxChars * 2)}`;
     const error = `downstream failed: ${'x'.repeat(valueMaxChars * 2)}`;
-    manager.recordActivity('a', { ...baseEntry, ok: false, target, error });
-    const entry = manager.getActivity('a')[0];
+    manager.recordActivity(testId('a'), { ...baseEntry, ok: false, target, error });
+    const entry = manager.getActivity(testId('a'))[0];
     expect(entry?.error?.slice(0, valueMaxChars)).toBe(error.slice(0, valueMaxChars));
     expect(entry?.error?.length).toBeLessThan(error.length);
     expect(entry?.error).toContain('[truncated');
@@ -128,8 +156,8 @@ describe('GatewayManager activity log', () => {
     const manager = await newManager(['a']);
     // Serialized as `{"big":"…"}`: the padding puts the emoji's high surrogate exactly at the truncation index.
     const padding = 'x'.repeat(valueMaxChars - '{"big":"'.length - 1);
-    manager.recordActivity('a', { ...baseEntry, result: { big: `${padding}😀${'y'.repeat(100)}` } });
-    const stored = manager.getActivity('a')[0]?.result;
+    manager.recordActivity(testId('a'), { ...baseEntry, result: { big: `${padding}😀${'y'.repeat(100)}` } });
+    const stored = manager.getActivity(testId('a'))[0]?.result;
     expect(typeof stored).toBe('string');
     // No high surrogate left without its low half.
     expect(stored).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
@@ -141,13 +169,13 @@ describe('GatewayManager call timeout', () => {
     const current = settingsFileSchema.parse({ callTimeoutMs: 120_000 });
     const manager = new GatewayManager(() => current);
     await manager.reconcile(
-      [remoteConfig('plain'), serverConfigSchema.parse({ ...remoteConfig('slow'), callTimeoutMs: 900_000 })],
-      [workspaceConfigSchema.parse({ name: 'Acme', slug: 'acme', members: { slow: {} } })],
+      [remoteConfig('plain'), parseServer({ ...remoteConfig('slow'), callTimeoutMs: 900_000 })],
+      [parseWorkspace({ name: 'Acme', slug: 'acme', members: { slow: {} } })],
     );
 
-    expect(manager.callTimeoutMs('plain')).toBe(120_000);
-    expect(manager.callTimeoutMs('slow')).toBe(900_000);
-    expect(manager.callTimeoutMs(workspaceInstanceKey('acme', 'slow'))).toBe(900_000);
+    expect(manager.callTimeoutMs(testId('plain'))).toBe(120_000);
+    expect(manager.callTimeoutMs(testId('slow'))).toBe(900_000);
+    expect(manager.callTimeoutMs(inAcme('slow'))).toBe(900_000);
     await manager.stopAll();
   });
 
@@ -158,7 +186,7 @@ describe('GatewayManager call timeout', () => {
 
 describe('GatewayManager workspaces', () => {
   const stdioConfig = (name: string) =>
-    serverConfigSchema.parse({
+    parseServer({
       name,
       source: { type: 'npm', package: `pkg-${name}` },
       transport: { type: 'stdio', command: 'node', args: ['base.js'] },
@@ -166,7 +194,7 @@ describe('GatewayManager workspaces', () => {
     });
 
   const workspace = (members: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
-    workspaceConfigSchema.parse({ name: 'Acme', slug: 'acme', members, ...extra });
+    parseWorkspace({ name: 'Acme', slug: 'acme', members, ...extra });
 
   it('creates a workspace-scoped instance with per-member overrides applied', async () => {
     const manager = new GatewayManager(() => settings);
@@ -175,7 +203,7 @@ describe('GatewayManager workspaces', () => {
       [workspace({ gh: { env: { SHARED: 'override', EXTRA: 'x' }, args: ['custom.js'] } })],
     );
 
-    const status = manager.status(workspaceInstanceKey('acme', 'gh'));
+    const status = manager.status(inAcme('gh'));
     expect(status).toBeDefined();
     // Keeps the base name (for tool namespacing) but with overrides merged in.
     expect(status?.config.name).toBe('gh');
@@ -185,7 +213,7 @@ describe('GatewayManager workspaces', () => {
 
   it('overrides a remote member URL while merging headers over the base', async () => {
     const manager = new GatewayManager(() => settings);
-    const remote = serverConfigSchema.parse({
+    const remote = parseServer({
       name: 'api',
       source: { type: 'remote' },
       transport: {
@@ -203,7 +231,7 @@ describe('GatewayManager workspaces', () => {
       ],
     );
 
-    const transport = manager.status(workspaceInstanceKey('acme', 'api'))?.config.transport;
+    const transport = manager.status(inAcme('api'))?.config.transport;
     expect(transport).toMatchObject({
       type: 'streamable-http',
       url: 'http://localhost:1001/mcp/w/something',
@@ -213,49 +241,49 @@ describe('GatewayManager workspaces', () => {
 
   it('leaves a remote member URL untouched when no url override is set', async () => {
     const manager = new GatewayManager(() => settings);
-    const remote = serverConfigSchema.parse({
+    const remote = parseServer({
       name: 'api',
       source: { type: 'remote' },
       transport: { type: 'streamable-http', url: 'http://localhost:1001/mcp' },
     });
     await manager.reconcile([remote], [workspace({ api: {} })]);
 
-    expect(manager.status(workspaceInstanceKey('acme', 'api'))?.config.transport).toMatchObject({
+    expect(manager.status(inAcme('api'))?.config.transport).toMatchObject({
       url: 'http://localhost:1001/mcp',
     });
   });
 
-  it('keeps workspace instances out of the base server views (statusAll / enabledNames)', async () => {
+  it('keeps workspace instances out of the base server views (statusAll / enabledServers)', async () => {
     const manager = new GatewayManager(() => settings);
     await manager.reconcile([stdioConfig('gh')], [workspace({ gh: {} })]);
 
-    expect(manager.enabledNames()).toEqual(['gh']);
+    expect(manager.enabledServers().map((server) => server.name)).toEqual(['gh']);
     expect(manager.statusAll().map((s) => s.config.name)).toEqual(['gh']);
   });
 
   it('runs a workspace member even when its base server is globally disabled (independent scope)', async () => {
     const manager = new GatewayManager(() => settings);
-    const disabledBase = serverConfigSchema.parse({ ...stdioConfig('gh'), enabled: false });
+    const disabledBase = parseServer({ ...stdioConfig('gh'), enabled: false });
     await manager.reconcile([disabledBase], [workspace({ gh: {} })]);
 
     // The base server is off globally...
-    expect(manager.enabledNames()).toEqual([]);
+    expect(manager.enabledServers().map((server) => server.name)).toEqual([]);
     // ...but its workspace-scoped instance is enabled and connectable.
-    expect(manager.status(workspaceInstanceKey('acme', 'gh'))?.config.enabled).toBe(true);
+    expect(manager.status(inAcme('gh'))?.config.enabled).toBe(true);
   });
 
   it('disables a workspace instance when the workspace itself is disabled', async () => {
     const manager = new GatewayManager(() => settings);
     await manager.reconcile([stdioConfig('gh')], [workspace({ gh: {} }, { enabled: false })]);
 
-    expect(manager.status(workspaceInstanceKey('acme', 'gh'))?.config.enabled).toBe(false);
+    expect(manager.status(inAcme('gh'))?.config.enabled).toBe(false);
   });
 
   it('refuses a client for a disabled workspace instance', async () => {
     const manager = new GatewayManager(() => settings);
     await manager.reconcile([stdioConfig('gh')], [workspace({ gh: {} }, { enabled: false })]);
 
-    await expect(manager.getClient(workspaceInstanceKey('acme', 'gh'))).rejects.toMatchObject({
+    await expect(manager.getClient(inAcme('gh'))).rejects.toMatchObject({
       status: HttpStatus.NotFound,
       message: expect.stringContaining('Server "gh" is disabled'),
     });
@@ -265,25 +293,25 @@ describe('GatewayManager workspaces', () => {
     const manager = new GatewayManager(() => settings);
     await manager.reconcile([stdioConfig('gh')], [workspace({ gh: {}, ghost: {} })]);
 
-    expect(manager.status(workspaceInstanceKey('acme', 'gh'))).toBeDefined();
-    expect(manager.status(workspaceInstanceKey('acme', 'ghost'))).toBeUndefined();
+    expect(manager.status(inAcme('gh'))).toBeDefined();
+    expect(manager.status(inAcme('ghost'))).toBeUndefined();
   });
 
   it('removes a workspace instance when the workspace is removed on a later reconcile', async () => {
     const manager = new GatewayManager(() => settings);
     await manager.reconcile([stdioConfig('gh')], [workspace({ gh: {} })]);
-    expect(manager.status(workspaceInstanceKey('acme', 'gh'))).toBeDefined();
+    expect(manager.status(inAcme('gh'))).toBeDefined();
 
     await manager.reconcile([stdioConfig('gh')], []);
-    expect(manager.status(workspaceInstanceKey('acme', 'gh'))).toBeUndefined();
+    expect(manager.status(inAcme('gh'))).toBeUndefined();
     // The base server survives.
-    expect(manager.status('gh')).toBeDefined();
+    expect(manager.status(testId('gh'))).toBeDefined();
   });
 });
 
 describe('GatewayManager stdio failures', () => {
   const crashingConfig = (name: string, script: string) =>
-    serverConfigSchema.parse({
+    parseServer({
       name,
       source: { type: 'npm', package: 'none' },
       transport: { type: 'stdio', command: process.execPath, args: ['-e', script] },
@@ -295,8 +323,8 @@ describe('GatewayManager stdio failures', () => {
       crashingConfig('boom', "console.error('ModuleNotFoundError: no module named x'); process.exit(1)"),
     ]);
 
-    await expect(manager.getClient('boom')).rejects.toThrow(/Failed to connect to server "boom"/);
-    const status = manager.status('boom');
+    await expect(manager.getClient(testId('boom'))).rejects.toThrow(/Failed to connect to server "boom"/);
+    const status = manager.status(testId('boom'));
     expect(status?.state).toBe('error');
     // The point of piping stderr: "MCP error -32000: Connection closed" explains nothing.
     expect(status?.lastError).toContain('ModuleNotFoundError: no module named x');
@@ -308,12 +336,18 @@ describe('GatewayManager stdio failures', () => {
     await manager.reconcile([crashingConfig('boom', "console.error('nope'); process.exit(1)")]);
 
     // First use dials and fails: 502, carrying what the child said.
-    await expect(manager.getClient('boom')).rejects.toMatchObject({ status: HttpStatus.BadGateway, detail: /nope/ });
+    await expect(manager.getClient(testId('boom'))).rejects.toMatchObject({
+      status: HttpStatus.BadGateway,
+      detail: /nope/,
+    });
     // Inside the backoff window an ordinary use is refused without dialling at all.
-    await expect(manager.getClient('boom')).rejects.toMatchObject({ status: HttpStatus.ServiceUnavailable });
+    await expect(manager.getClient(testId('boom'))).rejects.toMatchObject({ status: HttpStatus.ServiceUnavailable });
     // Restart is an explicit "try it again now", so it dials through the backoff
     // and answers with the failure rather than with the backoff it just cleared.
-    await expect(manager.restart('boom')).rejects.toMatchObject({ status: HttpStatus.BadGateway, detail: /nope/ });
+    await expect(manager.restart(testId('boom'))).rejects.toMatchObject({
+      status: HttpStatus.BadGateway,
+      detail: /nope/,
+    });
     await manager.stopAll();
   });
 
@@ -326,11 +360,11 @@ describe('GatewayManager stdio failures', () => {
     await manager.reconcile([crashingConfig('wedged', 'setInterval(() => {}, 1_000)')]);
 
     // A timeout, within the test's own timeout: the default 60s would have failed the test instead.
-    await expect(manager.getClient('wedged')).rejects.toMatchObject({
+    await expect(manager.getClient(testId('wedged'))).rejects.toMatchObject({
       message: expect.stringContaining('Failed to connect to server "wedged"'),
       detail: expect.stringMatching(/timed out/i),
     });
-    expect(manager.status('wedged')?.state).toBe('error');
+    expect(manager.status(testId('wedged'))?.state).toBe('error');
     await manager.stopAll();
   });
 
@@ -346,7 +380,7 @@ describe('GatewayManager stdio failures', () => {
     current = settingsFileSchema.parse({ connectTimeoutMs: 300 });
     await manager.reconcile([crashingConfig('wedged', 'setInterval(() => {}, 1_000)')]);
 
-    await expect(manager.getClient('wedged')).rejects.toMatchObject({
+    await expect(manager.getClient(testId('wedged'))).rejects.toMatchObject({
       message: expect.stringContaining('Failed to connect to server "wedged"'),
       detail: expect.stringMatching(/timed out/i),
     });
@@ -357,8 +391,8 @@ describe('GatewayManager stdio failures', () => {
     const manager = new GatewayManager(() => settings);
     await manager.reconcile([crashingConfig('flaky', 'process.exit(1)')]);
 
-    await expect(manager.getClient('flaky')).rejects.toThrow();
-    await expect(manager.getClient('flaky')).rejects.toThrow(/crashed recently; retrying is backed off/);
+    await expect(manager.getClient(testId('flaky'))).rejects.toThrow();
+    await expect(manager.getClient(testId('flaky'))).rejects.toThrow(/crashed recently; retrying is backed off/);
     await manager.stopAll();
   });
 });
@@ -366,7 +400,7 @@ describe('GatewayManager stdio failures', () => {
 describe('GatewayManager lifecycle over the pool', () => {
   const echoServer = path.join(import.meta.dirname, 'fixtures/echo-server.ts');
   const echoConfig = (name: string, overrides: Record<string, unknown> = {}) =>
-    serverConfigSchema.parse({
+    parseServer({
       name,
       source: { type: 'npm', package: 'none' },
       transport: { type: 'stdio', command: process.execPath, args: [echoServer] },
@@ -378,13 +412,13 @@ describe('GatewayManager lifecycle over the pool', () => {
     await manager.reconcile([echoConfig('echo')]);
     try {
       // Registered, but lazily: no child yet, and nothing is wrong with that.
-      expect(manager.status('echo')).toMatchObject({ state: 'stopped', pid: undefined });
+      expect(manager.status(testId('echo'))).toMatchObject({ state: 'stopped', pid: undefined });
       expect(manager.runningCount()).toBe(0);
 
-      const client = await manager.getClient('echo');
+      const client = await manager.getClient(testId('echo'));
       expect((await client.listTools()).tools.map((t) => t.name)).toEqual(['pid', 'caller']);
 
-      const status = manager.status('echo');
+      const status = manager.status(testId('echo'));
       expect(status?.state).toBe('running');
       expect(status?.pid).toBeGreaterThan(0);
       expect(status?.startedAt).toBeTruthy();
@@ -398,16 +432,16 @@ describe('GatewayManager lifecycle over the pool', () => {
     const manager = new GatewayManager(() => settings);
     await manager.reconcile([echoConfig('echo')]);
     try {
-      await manager.getClient('echo');
-      const before = manager.status('echo')?.pid;
+      await manager.getClient(testId('echo'));
+      const before = manager.status(testId('echo'))?.pid;
 
-      await manager.restart('echo');
-      const after = manager.status('echo')?.pid;
+      await manager.restart(testId('echo'));
+      const after = manager.status(testId('echo'))?.pid;
 
       expect(before).toBeGreaterThan(0);
       expect(after).toBeGreaterThan(0);
       expect(after).not.toBe(before);
-      expect(manager.status('echo')?.state).toBe('running');
+      expect(manager.status(testId('echo'))?.state).toBe('running');
     } finally {
       await manager.stopAll();
     }
@@ -417,7 +451,7 @@ describe('GatewayManager lifecycle over the pool', () => {
     const manager = new GatewayManager(() => settings);
     await manager.reconcile([echoConfig('echo')]);
     try {
-      const client = await manager.getClient('echo');
+      const client = await manager.getClient(testId('echo'));
       const result = await client.callTool({ name: 'caller', arguments: {} });
 
       // `clientInfo` is the whole of what a dialled server learns about its caller, and it
@@ -437,22 +471,22 @@ describe('GatewayManager lifecycle over the pool', () => {
     try {
       // Nothing has handshaken yet, and both arrive nowhere but in the initialize
       // result — so there is nothing to know and it does not go and find out.
-      expect(manager.handshake('echo').instructions).toBeUndefined();
-      expect(manager.handshake('echo').capabilities).toBeUndefined();
-      expect(manager.status('echo')?.state).toBe('stopped');
+      expect(manager.handshake(testId('echo')).instructions).toBeUndefined();
+      expect(manager.handshake(testId('echo')).capabilities).toBeUndefined();
+      expect(manager.status(testId('echo'))?.state).toBe('stopped');
 
-      await manager.getClient('echo');
-      expect(manager.handshake('echo').instructions).toBe(ECHO_INSTRUCTIONS);
+      await manager.getClient(testId('echo'));
+      expect(manager.handshake(testId('echo')).instructions).toBe(ECHO_INSTRUCTIONS);
       // The fixture registers tools and nothing else, so that is what the 1:1
       // endpoint in front of it has to declare.
-      expect(manager.handshake('echo').capabilities).toMatchObject({ tools: expect.anything() });
-      expect(manager.handshake('echo').capabilities?.resources).toBeUndefined();
+      expect(manager.handshake(testId('echo')).capabilities).toMatchObject({ tools: expect.anything() });
+      expect(manager.handshake(testId('echo')).capabilities?.resources).toBeUndefined();
 
       // A changed command is a different server; its old guidance and its old
       // method list are not evidence about the new one.
       await manager.reconcile([echoConfig('echo', { env: { CHANGED: '1' } })]);
-      expect(manager.handshake('echo').instructions).toBeUndefined();
-      expect(manager.handshake('echo').capabilities).toBeUndefined();
+      expect(manager.handshake(testId('echo')).instructions).toBeUndefined();
+      expect(manager.handshake(testId('echo')).capabilities).toBeUndefined();
     } finally {
       await manager.stopAll();
     }
@@ -481,7 +515,7 @@ describe('GatewayManager lifecycle over the pool', () => {
     await new Promise<void>((resolve) => httpServer.listen(0, '127.0.0.1', resolve));
     const { port } = httpServer.address() as AddressInfo;
     const remote = (env?: Record<string, string>) =>
-      serverConfigSchema.parse({
+      parseServer({
         name: 'remote',
         source: { type: 'remote' },
         transport: { type: 'streamable-http', url: `http://127.0.0.1:${port}/mcp` },
@@ -491,16 +525,16 @@ describe('GatewayManager lifecycle over the pool', () => {
     const manager = new GatewayManager(() => settings);
     await manager.reconcile([remote()]);
     try {
-      await manager.getClient('remote');
-      manager.recordToolCount('remote', 1);
+      await manager.getClient(testId('remote'));
+      manager.recordToolCount(testId('remote'), 1);
       expect(initializes).toBe(1);
 
       await manager.reconcile([remote({ UNUSED: '1' })]);
 
-      expect(manager.status('remote')?.toolCount).toBe(1);
-      expect(manager.handshake('remote').instructions).toBe(ECHO_INSTRUCTIONS);
-      expect(manager.handshake('remote').capabilities).toMatchObject({ tools: expect.anything() });
-      await manager.getClient('remote');
+      expect(manager.status(testId('remote'))?.toolCount).toBe(1);
+      expect(manager.handshake(testId('remote')).instructions).toBe(ECHO_INSTRUCTIONS);
+      expect(manager.handshake(testId('remote')).capabilities).toMatchObject({ tools: expect.anything() });
+      await manager.getClient(testId('remote'));
       expect(initializes).toBe(1);
     } finally {
       await manager.stopAll();
@@ -565,7 +599,7 @@ describe('GatewayManager lifecycle over the pool', () => {
       const { port } = httpServer.address() as AddressInfo;
       const manager = new GatewayManager(() => settings);
       await manager.reconcile([
-        serverConfigSchema.parse({
+        parseServer({
           name: 'remote',
           source: { type: 'remote' },
           transport: { type: 'streamable-http', url: `http://127.0.0.1:${port}/mcp` },
@@ -585,7 +619,7 @@ describe('GatewayManager lifecycle over the pool', () => {
     }
 
     const toolNames = (manager: GatewayManager) =>
-      manager.withClient('remote', async (client) => (await client.listTools()).tools.map((tool) => tool.name));
+      manager.withClient(testId('remote'), async (client) => (await client.listTools()).tools.map((tool) => tool.name));
 
     it('reconnects and answers the request that found the session gone', async () => {
       const remote = await sessionServer({ stateful: true });
@@ -594,12 +628,12 @@ describe('GatewayManager lifecycle over the pool', () => {
         remote.forgetSessions();
 
         // The bare client is what every request used to get: it keeps the dead id.
-        const stale = await remote.manager.getClient('remote');
+        const stale = await remote.manager.getClient(testId('remote'));
         await expect(stale.listTools()).rejects.toThrow(/Unknown MCP session/);
 
         expect(await toolNames(remote.manager)).toEqual(['noop']);
         expect(remote.initializes()).toBe(2);
-        expect(await remote.manager.getClient('remote')).not.toBe(stale);
+        expect(await remote.manager.getClient(testId('remote'))).not.toBe(stale);
       } finally {
         await remote.close();
       }
@@ -640,18 +674,18 @@ describe('GatewayManager lifecycle over the pool', () => {
     it('leaves any other failure to the caller, on the connection it had', async () => {
       const remote = await sessionServer({ stateful: true });
       try {
-        const before = await remote.manager.getClient('remote');
+        const before = await remote.manager.getClient(testId('remote'));
         let runs = 0;
 
         await expect(
-          remote.manager.withClient('remote', async () => {
+          remote.manager.withClient(testId('remote'), async () => {
             runs += 1;
             throw new Error('tool blew up');
           }),
         ).rejects.toThrow('tool blew up');
 
         expect(runs).toBe(1);
-        expect(await remote.manager.getClient('remote')).toBe(before);
+        expect(await remote.manager.getClient(testId('remote'))).toBe(before);
         expect(remote.initializes()).toBe(1);
       } finally {
         await remote.close();
@@ -663,14 +697,14 @@ describe('GatewayManager lifecycle over the pool', () => {
     const manager = new GatewayManager(() => settings);
     await manager.reconcile([echoConfig('echo')]);
     try {
-      await manager.getClient('echo');
-      expect(manager.enabledNames()).toEqual(['echo']);
+      await manager.getClient(testId('echo'));
+      expect(manager.enabledServers().map((server) => server.name)).toEqual(['echo']);
 
       await manager.reconcile([echoConfig('echo', { enabled: false })]);
 
-      expect(manager.status('echo')).toMatchObject({ state: 'stopped', pid: undefined });
-      expect(manager.enabledNames()).toEqual([]);
-      await expect(manager.getClient('echo')).rejects.toMatchObject({
+      expect(manager.status(testId('echo'))).toMatchObject({ state: 'stopped', pid: undefined });
+      expect(manager.enabledServers().map((server) => server.name)).toEqual([]);
+      await expect(manager.getClient(testId('echo'))).rejects.toMatchObject({
         status: HttpStatus.NotFound,
         message: expect.stringContaining('Server "echo" is disabled'),
       });
@@ -691,18 +725,18 @@ describe('GatewayManager lifecycle over the pool', () => {
 
   it('gives a workspace member its own child, independent of the base server', async () => {
     const manager = new GatewayManager(() => settings);
-    const workspace = workspaceConfigSchema.parse({
+    const workspace = parseWorkspace({
       name: 'Acme',
       slug: 'acme',
       members: { echo: {} },
     });
     await manager.reconcile([echoConfig('echo')], [workspace]);
     try {
-      await manager.getClient('echo');
-      await manager.getClient(workspaceInstanceKey('acme', 'echo'));
+      await manager.getClient(testId('echo'));
+      await manager.getClient(inAcme('echo'));
 
-      const base = manager.status('echo')?.pid;
-      const scoped = manager.status(workspaceInstanceKey('acme', 'echo'))?.pid;
+      const base = manager.status(testId('echo'))?.pid;
+      const scoped = manager.status(inAcme('echo'))?.pid;
       expect(base).toBeGreaterThan(0);
       expect(scoped).toBeGreaterThan(0);
       expect(scoped).not.toBe(base);

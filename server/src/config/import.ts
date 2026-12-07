@@ -12,15 +12,15 @@ import {
   type SettingsFile,
   serverConfigSchema,
   settingsFileSchema,
-  type WorkspaceConfig,
-  workspaceConfigSchema,
+  type WorkspaceFile,
+  workspaceFileSchema,
   workspaceMemberSchema,
 } from '@mcp-router/shared';
 import type { DB } from '../db/client.ts';
 import { registries } from '../db/tables/registries.ts';
 import { settings } from '../db/tables/settings.ts';
 import { registryToRow, settingsToRow } from './rows.ts';
-import { upsertServer, upsertWorkspace } from './writes.ts';
+import { importWorkspace, upsertServer } from './writes.ts';
 
 /** What an imported file is renamed to, so it is kept but never read again. */
 export const IMPORTED_SUFFIX = '.imported';
@@ -38,7 +38,7 @@ interface ConfigFiles {
   settings: FoundFile<SettingsFile> | undefined;
   registries: FoundFile<Registry[]> | undefined;
   servers: FoundFile<ServerConfig>[];
-  workspaces: FoundFile<WorkspaceConfig>[];
+  workspaces: FoundFile<WorkspaceFile>[];
 }
 
 /** What the import moved into the database. */
@@ -135,7 +135,7 @@ const SETTINGS_KEYS = Object.keys(settingsFileSchema.shape);
 const REGISTRIES_FILE_KEYS = Object.keys(registriesFileSchema.shape);
 const REGISTRY_KEYS = Object.keys(registrySchema.shape);
 const SERVER_KEYS = Object.keys(serverConfigSchema.shape);
-const WORKSPACE_KEYS = Object.keys(workspaceConfigSchema.shape);
+const WORKSPACE_KEYS = Object.keys(workspaceFileSchema.shape);
 const MEMBER_KEYS = Object.keys(workspaceMemberSchema.shape);
 
 /**
@@ -173,7 +173,7 @@ async function readConfigDir(configDir: string): Promise<ConfigFiles> {
     workspaces: await readConfigFolder(path.join(configDir, 'workspaces'), (json) => {
       const members = typeof json === 'object' && json !== null && 'members' in json ? json.members : {};
       return {
-        value: workspaceConfigSchema.parse(json),
+        value: workspaceFileSchema.parse(json),
         hasUnknownKeys:
           hasKeysBeyond(json, WORKSPACE_KEYS) ||
           recordValues(members).some((member) => hasKeysBeyond(member, MEMBER_KEYS)),
@@ -214,7 +214,7 @@ export async function seedDatabase(db: DB, configDir: string): Promise<ImportSum
     }
     // After the servers, which the memberships point at.
     for (const workspace of found.workspaces) {
-      await upsertWorkspace(tx, workspace.value);
+      await importWorkspace(tx, workspace.value);
     }
   });
 

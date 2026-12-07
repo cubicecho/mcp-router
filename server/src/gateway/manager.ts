@@ -20,9 +20,10 @@ import {
   ServerRuntimeState,
   type ServerStatus,
   type SettingsFile,
+  type StoredServer,
+  type StoredWorkspace,
   TRANSPORT_STDIO,
   TRANSPORT_STREAMABLE_HTTP,
-  type WorkspaceConfig,
   type WorkspaceMember,
 } from '@mcp-router/shared';
 import type { Client } from '@modelcontextprotocol/client';
@@ -36,7 +37,7 @@ import type { RemoteAuth } from '../oauth/service.ts';
 import { ActivityLog, type ActivityRecord } from './activity-log.ts';
 import type { Handshake } from './handshake.ts';
 import { forwardElicitation, InFlightLedger } from './in-flight.ts';
-import { type InstanceKey, isBaseServerKey, workspaceInstanceKey } from './instance-key.ts';
+import { type InstanceKey, isBaseServerKey, type ScopedServer, workspaceInstanceKey } from './instance-key.ts';
 import { McpNotification } from './mcp-method.ts';
 import { SubscriptionLedger } from './subscriptions.ts';
 
@@ -56,7 +57,8 @@ const POOL_STATUS_READY = 'ready' satisfies McpStatus;
  * counted from proxied traffic the pool never sees.
  */
 interface ServerMeta {
-  config: ServerConfig;
+  /** The instance's effective config: its server's, with a workspace member's overrides applied. */
+  config: StoredServer;
   /** Tool count from the last proxied `tools/list`; cleared when the connection is restarted. */
   toolCount?: number;
   /**
@@ -80,13 +82,13 @@ interface ServerMeta {
  * @param base - The server's own config; not mutated.
  * @param member - The overrides: `env` and `headers` merge over the base, `args` and `url` replace it.
  * @param workspace - The owning workspace; when it is disabled, so is the result.
- * @returns A config under the base server's `name`, enabled only when both the workspace and the member are.
+ * @returns A config under the base server's `id` and `name`, enabled only when both the workspace and the member are.
  *
  * @remarks
  * Keeping the base `name` leaves aggregate tool namespacing unaffected. `args` applies to a stdio server only, and
  * `url` and `headers` to a streamable-http one.
  */
-function resolveMemberConfig(base: ServerConfig, member: WorkspaceMember, workspace: WorkspaceConfig): ServerConfig {
+function resolveMemberConfig(base: StoredServer, member: WorkspaceMember, workspace: StoredWorkspace): StoredServer {
   return {
     ...base,
     enabled: workspace.enabled && (member.enabled ?? true),
@@ -130,7 +132,7 @@ function memberTransport(transport: ServerConfig['transport'], member: Workspace
  * workspace instance signs in as its base server, but only while its URL is on the same origin: a token sent to a
  * workspace's other URL would be handed to a server it was not issued for.
  */
-function toConnection(config: ServerConfig, base?: ServerConfig, remoteAuth?: RemoteAuth): McpConnection {
+function toConnection(config: StoredServer, base?: StoredServer, remoteAuth?: RemoteAuth): McpConnection {
   const { transport } = config;
   if (transport.type === TRANSPORT_STDIO) {
     return {
@@ -150,14 +152,14 @@ function toConnection(config: ServerConfig, base?: ServerConfig, remoteAuth?: Re
     transport: POOL_TRANSPORT_HTTP,
     url: transport.url,
     headers: transport.headers,
-    ...(signsIn ? { authProvider: remoteAuth.providerFor(config.name) } : {}),
+    ...(signsIn ? { authProvider: remoteAuth.providerFor(config.id) } : {}),
   };
 }
 
 /**
  * Builds the pool row for one managed instance.
  *
- * @param key - Becomes the row's id: a base server's name, or `w:<slug>:<server>`.
+ * @param key - Becomes the row's id: a base server's id, or a workspace member's {@link workspaceInstanceKey}.
  * @param config - The instance's effective config.
  * @param settings - Supplies the connect timeout, and the idle timeout a stdio server without its own falls back to.
  * @returns The row. A remote server's idle timeout is 0, the pool's "never".
@@ -169,9 +171,9 @@ function toConnection(config: ServerConfig, base?: ServerConfig, remoteAuth?: Re
  */
 function toPoolConfig(
   key: InstanceKey,
-  config: ServerConfig,
+  config: StoredServer,
   settings: SettingsFile,
-  base: ServerConfig | undefined,
+  base: StoredServer | undefined,
   remoteAuth: RemoteAuth | undefined,
 ): McpServerConfig {
   const stdio = config.transport.type === TRANSPORT_STDIO;
@@ -210,7 +212,7 @@ function callTimeoutFor(config: ServerConfig, settings: SettingsFile): number {
  * @remarks
  * Asked so the state read from the old child (tool count, handshake) is dropped when the pool replaces it.
  */
-function needsRestart(a: ServerConfig, b: ServerConfig): boolean {
+function needsRestart(a: StoredServer, b: StoredServer): boolean {
   return !sameConnection(connectionRow(a), connectionRow(b));
 }
 
@@ -220,7 +222,7 @@ function needsRestart(a: ServerConfig, b: ServerConfig): boolean {
  * @param config - The server config.
  * @returns A pool row with an empty id and label.
  */
-function connectionRow(config: ServerConfig): McpServerConfig {
+function connectionRow(config: StoredServer): McpServerConfig {
   return { id: '', label: '', enabled: config.enabled, ...toConnection(config) };
 }
 
@@ -299,7 +301,7 @@ function toStatus(meta: ServerMeta, state: McpServerState | undefined, remoteAut
   const blocked =
     (runtime === ServerRuntimeState.Error || runtime === ServerRuntimeState.Stopped) &&
     meta.config.enabled &&
-    remoteAuth?.requiresSignIn(meta.config.name) === true;
+    remoteAuth?.requiresSignIn(meta.config.id) === true;
   const oauth = remoteAuth?.status(meta.config);
   return {
     config,
@@ -365,24 +367,24 @@ export class GatewayManager {
   /**
    * Sync managed instances with the given server + workspace configs: drop removed, restart changed, add new.
    *
-   * @param configs - Every base server; each is keyed by its name.
+   * @param configs - Every base server; each is keyed by its id.
    * @param [workspaces] - Every workspace; a member whose server is not in `configs` is skipped.
    *
    * @remarks
-   * Each workspace member gets its own instance keyed `w:<slug>:<server>` with the workspace's overrides applied, so a
+   * Each workspace member gets its own instance keyed `w:<workspace id>:<server id>` with the workspace's overrides applied, so a
    * workspace can run a server independently of its global state. Awaiting it is what makes a write visible to the
    * read that follows: the pool serializes reconciles behind whatever it is already doing.
    */
-  async reconcile(configs: ServerConfig[], workspaces: WorkspaceConfig[] = []): Promise<void> {
-    const byName = new Map(configs.map((c) => [c.name, c]));
-    const desired = new Map<string, ServerConfig>(byName);
+  async reconcile(configs: StoredServer[], workspaces: StoredWorkspace[] = []): Promise<void> {
+    const byId = new Map(configs.map((c) => [c.id, c]));
+    const desired = new Map<InstanceKey, StoredServer>(byId);
     for (const workspace of workspaces) {
-      for (const [serverName, member] of Object.entries(workspace.members)) {
-        const base = byName.get(serverName);
+      for (const [serverId, member] of Object.entries(workspace.members)) {
+        const base = byId.get(serverId);
         if (!base) {
           continue; // member references a server that no longer exists
         }
-        desired.set(workspaceInstanceKey(workspace.slug, serverName), resolveMemberConfig(base, member, workspace));
+        desired.set(workspaceInstanceKey(workspace.id, serverId), resolveMemberConfig(base, member, workspace));
       }
     }
     for (const [key, meta] of this.meta) {
@@ -409,16 +411,14 @@ export class GatewayManager {
     }
     const settings = this.getSettings();
     await this.pool.sync(
-      [...desired].map(([key, config]) =>
-        toPoolConfig(key, config, settings, byName.get(config.name), this.remoteAuth),
-      ),
+      [...desired].map(([key, config]) => toPoolConfig(key, config, settings, byId.get(config.id), this.remoteAuth)),
     );
   }
 
   /**
    * Connect (spawning if needed) and return the downstream client for the given instance key.
    *
-   * @param key - A base server's name, or a workspace instance's {@link workspaceInstanceKey}.
+   * @param key - A base server's id, or a workspace instance's {@link workspaceInstanceKey}.
    * @returns The connected client.
    * @throws 404 for an unknown or disabled instance, 503 while backed off after a crash, 502 when it won't connect.
    */
@@ -598,14 +598,14 @@ export class GatewayManager {
   /**
    * Drops every connection of a server — its own and its workspace instances' — so the next use dials again.
    *
-   * @param serverName - The base server.
+   * @param serverId - The base server's id.
    *
    * @remarks
    * After a sign-in or sign-out. `stop` rather than a dial: it clears the backoff the failed, unauthorized connect left,
    * and an instance nobody is using has no reason to connect now.
    */
-  async resetServer(serverName: string): Promise<void> {
-    const keys = [...this.meta].filter(([, meta]) => meta.config.name === serverName).map(([key]) => key);
+  async resetServer(serverId: string): Promise<void> {
+    const keys = [...this.meta].filter(([, meta]) => meta.config.id === serverId).map(([key]) => key);
     await Promise.all(keys.map((key) => this.pool.stop(key)));
   }
 
@@ -626,9 +626,11 @@ export class GatewayManager {
     if (isOtherFailure) {
       throw cause;
     }
-    const name = this.meta.get(key)?.config.name ?? key;
+    const config = this.meta.get(key)?.config;
+    const name = config?.name ?? key;
     const refusal = REFUSAL_BY_CODE[cause.code];
-    const needsSignIn = refusal.mayNeedSignIn && this.remoteAuth?.requiresSignIn(name) === true;
+    const needsSignIn =
+      refusal.mayNeedSignIn && config !== undefined && this.remoteAuth?.requiresSignIn(config.id) === true;
     if (needsSignIn) {
       throw httpUpstreamFailed(
         `Server "${name}" needs you to sign in`,
@@ -763,13 +765,13 @@ export class GatewayManager {
   /**
    * Lists the enabled base servers, for the global aggregate endpoint.
    *
-   * @returns Their names, sorted.
+   * @returns Each one's name and the key of its instance (its id), sorted by name.
    */
-  enabledNames(): string[] {
+  enabledServers(): ScopedServer[] {
     return [...this.meta]
       .filter(([key, meta]) => isBaseServerKey(key) && meta.config.enabled)
-      .map(([, meta]) => meta.config.name)
-      .sort();
+      .map(([key, meta]) => ({ name: meta.config.name, key }))
+      .sort((a, b) => a.name.localeCompare(b.name));
   }
 
   /** Close every downstream client / kill every child process. The manager stays usable. */

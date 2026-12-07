@@ -122,10 +122,10 @@ export const DeletesOnlyAfterConfirming: Story = {
     const body = within(canvasElement.ownerDocument.body);
     await userEvent.click(await canvas.findByRole('button', { name: 'Delete official' }));
     const dialog = within(await body.findByRole('alertdialog', { name: 'Delete registry official?' }));
-    await expect(apiRequest).not.toHaveBeenCalledWith('DeleteRegistry', { name: 'official' });
+    await expect(apiRequest).not.toHaveBeenCalledWith('DeleteRegistry', { id: registry().id });
 
     await userEvent.click(dialog.getByRole('button', { name: 'Delete registry' }));
-    await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('DeleteRegistry', { name: 'official' }));
+    await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('DeleteRegistry', { id: registry().id }));
     await waitFor(() => expect(body.getByText('Deleted registry official')).toBeVisible());
     await waitFor(() => expect(body.queryByRole('alertdialog')).not.toBeInTheDocument());
   },
@@ -140,7 +140,7 @@ export const KeepsTheRegistryWhenCancelled: Story = {
     await userEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
 
     await waitFor(() => expect(body.queryByRole('alertdialog')).not.toBeInTheDocument());
-    await expect(apiRequest).not.toHaveBeenCalledWith('DeleteRegistry', { name: 'official' });
+    await expect(apiRequest).not.toHaveBeenCalledWith('DeleteRegistry', { id: registry().id });
     await expect(canvas.getByRole('cell', { name: 'official' })).toBeVisible();
   },
 };

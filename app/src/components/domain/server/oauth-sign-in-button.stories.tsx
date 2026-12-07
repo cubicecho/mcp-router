@@ -1,7 +1,7 @@
 import { ErrorCode, HttpStatus } from '@mcp-router/shared';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
-import { oauthStart, serversAnswer, signedInServer } from '@/storybook/fixtures';
+import { oauthStart, serverId, serversAnswer, signedInServer } from '@/storybook/fixtures';
 import { apiError, apiRequest } from '@/storybook/mock-api';
 import { OAuthSignInButton } from './oauth-sign-in-button.tsx';
 
@@ -45,7 +45,7 @@ function reportFromSignInWindow(ok: boolean) {
 
 const meta = {
   component: OAuthSignInButton,
-  args: { name: 'home-assistant' },
+  args: { id: serverId('home-assistant'), name: 'home-assistant' },
   beforeEach: () => stubWindowOpen(),
   decorators: [
     (Story) => (

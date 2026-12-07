@@ -9,6 +9,7 @@ import {
   FILESYSTEM_ID,
   needsSignInServer,
   serverAnswer,
+  serverId,
   serverRow,
   serverRuntime,
   signedInServer,
@@ -115,7 +116,7 @@ export const DisablesTheServer: Story = {
     await userEvent.click(await canvas.findByRole('switch', { name: 'Enabled' }));
 
     await waitFor(() =>
-      expect(apiRequest).toHaveBeenCalledWith('UpdateServer', { name: 'filesystem', input: { enabled: false } }),
+      expect(apiRequest).toHaveBeenCalledWith('UpdateServer', { id: FILESYSTEM_ID, input: { enabled: false } }),
     );
     await waitFor(() =>
       expect(within(canvasElement.ownerDocument.body).getByText('Disabled filesystem')).toBeVisible(),
@@ -140,7 +141,7 @@ export const EnablesADisabledServer: Story = {
     await userEvent.click(toggle);
 
     await waitFor(() =>
-      expect(apiRequest).toHaveBeenCalledWith('UpdateServer', { name: 'filesystem', input: { enabled: true } }),
+      expect(apiRequest).toHaveBeenCalledWith('UpdateServer', { id: FILESYSTEM_ID, input: { enabled: true } }),
     );
     await waitFor(() => expect(within(canvasElement.ownerDocument.body).getByText('Enabled filesystem')).toBeVisible());
   },
@@ -152,7 +153,7 @@ export const RestartsTheServer: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(await canvas.findByRole('button', { name: 'Restart' }));
 
-    await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('RestartServer', { name: 'filesystem' }));
+    await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('RestartServer', { id: FILESYSTEM_ID }));
     await waitFor(() =>
       expect(within(canvasElement.ownerDocument.body).getByText('Restarted filesystem')).toBeVisible(),
     );
@@ -233,10 +234,10 @@ export const DeletesOnlyAfterConfirming: Story = {
     const body = within(canvasElement.ownerDocument.body);
     await userEvent.click(await canvas.findByRole('button', { name: 'Delete filesystem' }));
     const dialog = within(await body.findByRole('alertdialog', { name: 'Delete filesystem?' }));
-    await expect(apiRequest).not.toHaveBeenCalledWith('DeleteServer', { name: 'filesystem' });
+    await expect(apiRequest).not.toHaveBeenCalledWith('DeleteServer', { id: FILESYSTEM_ID });
 
     await userEvent.click(dialog.getByRole('button', { name: 'Delete server' }));
-    await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('DeleteServer', { name: 'filesystem' }));
+    await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('DeleteServer', { id: FILESYSTEM_ID }));
     await waitFor(() => expect(body.getByText('Deleted filesystem')).toBeVisible());
     // A deleted server has no page: the app goes back to the list.
     await expect(await canvas.findByRole('heading', { name: 'Servers' })).toBeVisible();
@@ -296,10 +297,12 @@ export const SignsOutOnlyAfterConfirming: Story = {
     await expect(canvas.queryByText('Sign in required')).not.toBeInTheDocument();
 
     await userEvent.click(canvas.getByRole('button', { name: 'Sign out of home-assistant' }));
-    await expect(apiRequest).not.toHaveBeenCalledWith('SignOutServerOAuth', { name: 'home-assistant' });
+    await expect(apiRequest).not.toHaveBeenCalledWith('SignOutServerOAuth', { id: serverId('home-assistant') });
     const dialog = within(await within(canvasElement.ownerDocument.body).findByRole('alertdialog'));
     await userEvent.click(dialog.getByRole('button', { name: /sign out/i }));
-    await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('SignOutServerOAuth', { name: 'home-assistant' }));
+    await waitFor(() =>
+      expect(apiRequest).toHaveBeenCalledWith('SignOutServerOAuth', { id: serverId('home-assistant') }),
+    );
   },
 };
 

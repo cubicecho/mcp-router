@@ -32,8 +32,13 @@ const routerStatus = {
   lanDiscovery: true,
 };
 
+/** The id of the server `a`. */
+const SERVER_A_ID = '00000000-0000-4000-8000-000000000001';
+/** The id of the workspace `w`. */
+const WORKSPACE_W_ID = '00000000-0000-4000-8000-0000000000a1';
+
 const serverRow = {
-  id: '00000000-0000-4000-8000-000000000001',
+  id: SERVER_A_ID,
   name: 'a',
   displayName: null,
   description: null,
@@ -48,6 +53,7 @@ const serverRow = {
 };
 
 const runtime = {
+  serverId: SERVER_A_ID,
   name: 'a',
   state: 'RUNNING',
   pid: null,
@@ -188,7 +194,7 @@ describe('api client', () => {
       }),
     );
 
-    const promise = updateServer('bad name', { enabled: true });
+    const promise = updateServer(SERVER_A_ID, { enabled: true });
     await expect(promise).rejects.toBeInstanceOf(ApiRequestError);
     await promise.catch((error: ApiRequestError) => {
       expect(error.status).toBe(200);
@@ -211,14 +217,14 @@ describe('api client', () => {
     await expect(getStatus()).rejects.toMatchObject({ status: 500, message: 'Internal Server Error' });
   });
 
-  it('sends the name and the changes as variables', async () => {
+  it('sends the id and the changes as variables', async () => {
     fetchMock.mockResolvedValue(jsonResponse(200, { data: { updateServer: serverRow } }));
 
-    await updateServer('a', { env: { FOO: 'bar' } });
+    await updateServer(SERVER_A_ID, { env: { FOO: 'bar' } });
 
     const body = sentBody(fetchMock);
     expect(body.operationName).toBe('UpdateServer');
-    expect(body.variables).toEqual({ name: 'a', input: { env: { FOO: 'bar' } } });
+    expect(body.variables).toEqual({ id: SERVER_A_ID, input: { env: { FOO: 'bar' } } });
   });
 
   it('rejects a server row whose config does not have the shape the shared schema promises', async () => {
@@ -226,13 +232,13 @@ describe('api client', () => {
       jsonResponse(200, { data: { updateServer: { ...serverRow, transport: { type: 'carrier-pigeon' } } } }),
     );
 
-    await expect(updateServer('a', { enabled: true })).rejects.toThrow();
+    await expect(updateServer(SERVER_A_ID, { enabled: true })).rejects.toThrow();
   });
 
   it('resolves with nothing once a server is deleted', async () => {
     fetchMock.mockResolvedValue(jsonResponse(200, { data: { deleteServer: { id: serverRow.id } } }));
 
-    await expect(deleteServer('a')).resolves.toBeUndefined();
+    await expect(deleteServer(SERVER_A_ID)).resolves.toBeUndefined();
   });
 
   it("calls a server's tool through callServerTool, and a workspace's through callWorkspaceTool", async () => {
@@ -240,20 +246,20 @@ describe('api client', () => {
     fetchMock.mockResolvedValueOnce(jsonResponse(200, { data: { callServerTool: result } }));
     fetchMock.mockResolvedValueOnce(jsonResponse(200, { data: { callWorkspaceTool: result } }));
 
-    await expect(callTool({ kind: 'server', name: 'a' }, { name: 'echo', arguments: { x: 1 } })).resolves.toEqual(
-      result,
-    );
-    await expect(callTool({ kind: 'workspace', slug: 'w' }, { name: 'a__echo', arguments: {} })).resolves.toEqual(
-      result,
-    );
+    await expect(
+      callTool({ kind: 'server', id: SERVER_A_ID, name: 'a' }, { name: 'echo', arguments: { x: 1 } }),
+    ).resolves.toEqual(result);
+    await expect(
+      callTool({ kind: 'workspace', id: WORKSPACE_W_ID, slug: 'w' }, { name: 'a__echo', arguments: {} }),
+    ).resolves.toEqual(result);
     expect(fetchMock.mock.calls[0]?.[0]).toBe('/graphql');
     expect(sentBody(fetchMock)).toMatchObject({
       operationName: 'CallServerTool',
-      variables: { name: 'a', tool: 'echo', arguments: { x: 1 } },
+      variables: { id: SERVER_A_ID, tool: 'echo', arguments: { x: 1 } },
     });
     expect(sentBody(fetchMock, 1)).toMatchObject({
       operationName: 'CallWorkspaceTool',
-      variables: { slug: 'w', tool: 'a__echo', arguments: {} },
+      variables: { id: WORKSPACE_W_ID, tool: 'a__echo', arguments: {} },
     });
   });
 });

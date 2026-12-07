@@ -6,11 +6,13 @@ import {
   registrySchema,
   type ServerConfig,
   type SettingsFile,
-  serverConfigSchema,
+  type StoredServer,
+  type StoredWorkspace,
   settingsFileSchema,
+  storedServerSchema,
+  storedWorkspaceSchema,
   type WorkspaceConfig,
   type WorkspaceMember,
-  workspaceConfigSchema,
 } from '@mcp-router/shared';
 import type { RegistryRow, registries } from '../db/tables/registries.ts';
 import type { ServerRow, servers } from '../db/tables/servers.ts';
@@ -31,12 +33,6 @@ export type MemberValues = Omit<
   typeof workspaceMembers.$inferInsert,
   'id' | 'workspaceId' | 'serverId' | 'createdAt' | 'updatedAt'
 >;
-
-/** A membership as read, with the name of the server it points at. */
-export interface NamedMemberRow {
-  serverName: string;
-  member: WorkspaceMemberRow;
-}
 
 /**
  * Drops the null columns, which the schemas spell as an absent key.
@@ -130,12 +126,12 @@ export function currentDiscoveredFrom(discovered: DiscoveredFrom): DiscoveredFro
  * Reads a server row.
  *
  * @param row - The server row.
- * @returns The server's config.
- * @throws When the row fails `serverConfigSchema`.
+ * @returns The server's config, with its id.
+ * @throws When the row fails `storedServerSchema`.
  */
-export function serverFromRow(row: ServerRow): ServerConfig {
-  const { id: _id, createdAt: _createdAt, updatedAt: _updatedAt, ...columns } = row;
-  const server = serverConfigSchema.parse(withoutNulls(columns));
+export function serverFromRow(row: ServerRow): StoredServer {
+  const { createdAt: _createdAt, updatedAt: _updatedAt, ...columns } = row;
+  const server = storedServerSchema.parse(withoutNulls(columns));
   return server.discovered ? { ...server, discovered: currentDiscoveredFrom(server.discovered) } : server;
 }
 
@@ -166,16 +162,17 @@ export function serverToRow(value: ServerConfig): ServerValues {
  * Reads a workspace row and its memberships.
  *
  * @param row - The workspace row.
- * @param members - Its memberships, each with its server's name.
- * @returns The workspace's config, members keyed by server name.
- * @throws When it fails `workspaceConfigSchema`.
+ * @param members - Its memberships.
+ * @returns The workspace's config with its id, members keyed by server id.
+ * @throws When it fails `storedWorkspaceSchema`.
  */
-export function workspaceFromRows(row: WorkspaceRow, members: NamedMemberRow[]): WorkspaceConfig {
-  const entries = members.map(({ serverName, member }) => {
-    const { id: _id, workspaceId: _w, serverId: _s, createdAt: _c, updatedAt: _u, ...columns } = member;
-    return [serverName, withoutNulls(columns)] as const;
+export function workspaceFromRows(row: WorkspaceRow, members: WorkspaceMemberRow[]): StoredWorkspace {
+  const entries = members.map((member) => {
+    const { id: _id, workspaceId: _w, serverId, createdAt: _c, updatedAt: _u, ...columns } = member;
+    return [serverId, withoutNulls(columns)] as const;
   });
-  return workspaceConfigSchema.parse({
+  return storedWorkspaceSchema.parse({
+    id: row.id,
     name: row.name,
     slug: row.slug,
     enabled: row.enabled,

@@ -1,5 +1,5 @@
 import { promptGetRequestSchema, resourceReadRequestSchema, toolCallRequestSchema } from '@mcp-router/shared';
-import { GraphQLJSON } from '@vantreeseba/drizzle-graphql';
+import { GraphQLJSON, GraphQLUUID } from '@vantreeseba/drizzle-graphql';
 import { type GraphQLFieldConfigArgumentMap, type GraphQLFieldConfigMap, GraphQLNonNull, GraphQLString } from 'graphql';
 import type { Context } from '../../core/context.ts';
 import { parseOrThrow } from '../../core/validation.ts';
@@ -12,7 +12,7 @@ import {
   readUiResource,
 } from '../../gateway/ui-calls.ts';
 import { handField } from '../hand-field.ts';
-import { requireServerName, requireWorkspace } from '../lookups.ts';
+import { requireServer, requireWorkspace } from '../lookups.ts';
 import { McpPromptMessagesType, McpResourceContentsType, McpToolResultType } from '../types.ts';
 
 // The try-it calls: run one tool, read one resource or render one prompt, against a server or a workspace, as the UI's
@@ -35,21 +35,16 @@ interface PromptArgs {
   arguments?: unknown;
 }
 
-/** A field that names one server. */
-interface ServerArgs {
-  name: string;
+/** A call made on one server, or through one workspace: the id of either. */
+interface TargetArgs {
+  id: string;
 }
 
-/** A field that names one workspace. */
-interface WorkspaceArgs {
-  slug: string;
-}
+/** The `id` argument of a call made on one server. */
+const SERVER_ID_ARG = { id: { type: new GraphQLNonNull(GraphQLUUID), description: "The server's id." } };
 
-/** The `name` argument of a call made on one server. */
-const NAME_ARG = { name: { type: new GraphQLNonNull(GraphQLString), description: "The server's name." } };
-
-/** The `slug` argument of a call made through a workspace. */
-const SLUG_ARG = { slug: { type: new GraphQLNonNull(GraphQLString), description: "The workspace's slug." } };
+/** The `id` argument of a call made through a workspace. */
+const WORKSPACE_ID_ARG = { id: { type: new GraphQLNonNull(GraphQLUUID), description: "The workspace's id." } };
 
 /**
  * The arguments of a tool call.
@@ -145,22 +140,21 @@ async function promptResult(ctx: Context, locate: LocateUiCall, args: PromptArgs
  * Places a call on one server, once the gateway knows it.
  *
  * @param ctx - The request.
- * @param name - The server's name.
+ * @param id - The server's id.
  * @returns The locator.
  * @throws NOT_FOUND for an unknown server.
  */
-const onServer = (ctx: Context, name: string): LocateUiCall => locateOnServer(requireServerName(ctx, name));
+const onServer = (ctx: Context, id: string): LocateUiCall => locateOnServer(requireServer(ctx, id).id);
 
 /**
  * Places a call in a workspace.
  *
  * @param ctx - The request.
- * @param slug - The workspace's slug.
+ * @param id - The workspace's id.
  * @returns The locator.
  * @throws NOT_FOUND for an unknown workspace.
  */
-const inWorkspace = (ctx: Context, slug: string): LocateUiCall =>
-  locateInWorkspace(requireWorkspace(ctx, slug), ctx.store);
+const inWorkspace = (ctx: Context, id: string): LocateUiCall => locateInWorkspace(requireWorkspace(ctx, id), ctx.store);
 
 /**
  * The try-it mutations, for one server and for a workspace's aggregate.
@@ -169,43 +163,43 @@ const inWorkspace = (ctx: Context, slug: string): LocateUiCall =>
  */
 export function uiCallMutations(): GraphQLFieldConfigMap<unknown, Context> {
   return {
-    callServerTool: handField<ServerArgs & ToolArgs>({
+    callServerTool: handField<TargetArgs & ToolArgs>({
       type: new GraphQLNonNull(McpToolResultType),
       description:
         "Calls one of a server's tools, starting it if it is stopped, and records the call in its activity. A tool that reports its own failure answers with isError; a server that fails answers UPSTREAM_FAILED.",
-      args: { ...NAME_ARG, ...toolArgs(SERVER_NAMING) },
-      resolve: (args, ctx) => toolResult(ctx, onServer(ctx, args.name), args),
+      args: { ...SERVER_ID_ARG, ...toolArgs(SERVER_NAMING) },
+      resolve: (args, ctx) => toolResult(ctx, onServer(ctx, args.id), args),
     }),
-    readServerResource: handField<ServerArgs & ResourceArgs>({
+    readServerResource: handField<TargetArgs & ResourceArgs>({
       type: new GraphQLNonNull(McpResourceContentsType),
       description: "Reads one of a server's resources, starting it if it is stopped, and records the read.",
-      args: { ...NAME_ARG, ...resourceArgs(SERVER_NAMING) },
-      resolve: (args, ctx) => resourceResult(ctx, onServer(ctx, args.name), args),
+      args: { ...SERVER_ID_ARG, ...resourceArgs(SERVER_NAMING) },
+      resolve: (args, ctx) => resourceResult(ctx, onServer(ctx, args.id), args),
     }),
-    getServerPrompt: handField<ServerArgs & PromptArgs>({
+    getServerPrompt: handField<TargetArgs & PromptArgs>({
       type: new GraphQLNonNull(McpPromptMessagesType),
       description: "Renders one of a server's prompts with its arguments, starting it if it is stopped.",
-      args: { ...NAME_ARG, ...promptArgs(SERVER_NAMING) },
-      resolve: (args, ctx) => promptResult(ctx, onServer(ctx, args.name), args),
+      args: { ...SERVER_ID_ARG, ...promptArgs(SERVER_NAMING) },
+      resolve: (args, ctx) => promptResult(ctx, onServer(ctx, args.id), args),
     }),
-    callWorkspaceTool: handField<WorkspaceArgs & ToolArgs>({
+    callWorkspaceTool: handField<TargetArgs & ToolArgs>({
       type: new GraphQLNonNull(McpToolResultType),
       description:
         "Calls a tool through a workspace: the `<server>__` prefix picks the member, whose workspace instance (with the workspace's overrides) runs it and records it. A prefix naming no member is BAD_USER_INPUT.",
-      args: { ...SLUG_ARG, ...toolArgs(WORKSPACE_NAMING) },
-      resolve: (args, ctx) => toolResult(ctx, inWorkspace(ctx, args.slug), args),
+      args: { ...WORKSPACE_ID_ARG, ...toolArgs(WORKSPACE_NAMING) },
+      resolve: (args, ctx) => toolResult(ctx, inWorkspace(ctx, args.id), args),
     }),
-    readWorkspaceResource: handField<WorkspaceArgs & ResourceArgs>({
+    readWorkspaceResource: handField<TargetArgs & ResourceArgs>({
       type: new GraphQLNonNull(McpResourceContentsType),
       description: 'Reads a resource through a workspace, on the member its `<server>__` prefix names.',
-      args: { ...SLUG_ARG, ...resourceArgs(WORKSPACE_NAMING) },
-      resolve: (args, ctx) => resourceResult(ctx, inWorkspace(ctx, args.slug), args),
+      args: { ...WORKSPACE_ID_ARG, ...resourceArgs(WORKSPACE_NAMING) },
+      resolve: (args, ctx) => resourceResult(ctx, inWorkspace(ctx, args.id), args),
     }),
-    getWorkspacePrompt: handField<WorkspaceArgs & PromptArgs>({
+    getWorkspacePrompt: handField<TargetArgs & PromptArgs>({
       type: new GraphQLNonNull(McpPromptMessagesType),
       description: 'Renders a prompt through a workspace, on the member its `<server>__` prefix names.',
-      args: { ...SLUG_ARG, ...promptArgs(WORKSPACE_NAMING) },
-      resolve: (args, ctx) => promptResult(ctx, inWorkspace(ctx, args.slug), args),
+      args: { ...WORKSPACE_ID_ARG, ...promptArgs(WORKSPACE_NAMING) },
+      resolve: (args, ctx) => promptResult(ctx, inWorkspace(ctx, args.id), args),
     }),
   };
 }

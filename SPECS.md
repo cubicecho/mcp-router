@@ -11,7 +11,7 @@ in Postgres (`DATABASE_URL`, required).
 | Question | Decision |
 | --- | --- |
 | Exposure | Per-server routes `/mcp/<name>` **and** aggregate `/mcp` with namespaced tools (`<server>__<tool>`) **and** per-workspace custom aggregates `/mcp/w/<slug>` |
-| Workspaces | Custom aggregates: a named subset of servers at `/mcp/w/<slug>` (slug auto-derived from name); per-member `env`/`args`/`headers`/`url` overrides; each member runs as an isolated downstream instance (key `w:<slug>:<server>`), so a workspace scope is fully independent of a server's global enabled state; effective enabled = `workspace.enabled && member.enabled` |
+| Workspaces | Custom aggregates: a named subset of servers at `/mcp/w/<slug>` (slug auto-derived from name); per-member `env`/`args`/`headers`/`url` overrides; each member runs as an isolated downstream instance (key `w:<workspace id>:<server id>`), so a workspace scope is fully independent of a server's global enabled state; effective enabled = `workspace.enabled && member.enabled` |
 | Auth | better-auth ^1.7 over the same Postgres (`server/src/auth/`), as ai-router does it. **People** sign in to the UI through an OIDC provider (server-kit's `authPreset` and `signInPlugins`: `@better-auth/sso` with `@cubicecho/better-auth-oidc-pairing`; the environment's `OIDC_*` provider and several paired from setup URLs by Dynamic Client Registration, side by side, as rows of `sso_providers`); the callback hands the UI a one-time token it swaps for a bearer session over GraphQL (`verifyOidcSignIn`); sessions live in Postgres. A router with no account is set up from its sign-in page (`setUp(email, code)`): whoever gives the setup code gets the first account, the admin. The code is `SETUP_CODE` (16+ characters), or one the router makes up at each start and logs on a `[setup]` line; `OPEN_SETUP=true` drops the code for 15 minutes after start, and boot refuses it at a public `PUBLIC_URL`. Both do nothing once an account exists. Pairing a provider before setup takes the code too (`pairSso(setupUrl, setupCode)`), and a provider sign-in on a router with no account also makes the first account. `authConfig.setup` (`{ needsCode, codeIsInLog, endsAt }`, null once set up) never holds the code. A person signs in another device with a one-time link (`createSignInLink`, from a session only; `spendSignInLink`, throttled; `<router>/auth/link#token=…`, 15 minutes), and changes an unverified address with `changeEmail`. `server/src/recover.ts` prints such a link for the oldest admin and makes no account. **Machines** (agents, MCP clients) send an `@better-auth/api-key` key as `Authorization: Bearer` or `x-api-key`. The caller role comes from the credential, read once in `createContextFactory`: a session is `operator`, a key `agent`, neither nobody. The proxied `/mcp*` take a key only, unless an admin turns on the `openMcp` setting, which opens them without one while the router's address (`PUBLIC_URL`, or localhost) is private: turning it on at a public address is refused, a router moved to one closes it by itself, and `routerStatus.mcpOpen` says whether it is in effect. `canManage` (`core/context.ts`) is an admin's session, a key with the `manage-servers` scope whose owner is an admin now, or the key `MCP_ROUTER_API_KEY` sets; it gates every write to servers, workspaces and registries, which run commands on the host. Anyone else reads servers with their credentials masked and may not filter or sort by them (`graphql/secrets.ts`). Settings, providers and people are an admin's session only. A key belongs to a person. Who may pair a provider: the admin (the first account), or anyone while there are no accounts. Spending a one-time token and pairing are throttled per address (server-kit's `throttle`, which counts every attempt). `createAuth` builds the instance once, at `PUBLIC_URL` (an env var; it is not stored), and it travels on the context as `ctx.auth`; pairing is a row, read at each sign-in. better-auth's REST routes are not mounted: its endpoints are GraphQL fields (`@cubicecho/graphql-better-auth`), and only the OIDC start and callback are Express routes. The old router token (`settings.authToken`, `MCP_ROUTER_TOKEN`) is imported on boot as an API key with the same value; `authEnabled` is ignored. **Headless:** `MCP_ROUTER_API_KEY` (32+ characters, not `MCP_ROUTER_TOKEN`'s value) is made on every boot into a key owned by the router itself (`referenceId: 'router'`, metadata `imported: 'admin-env'` with the `manage-servers` scope) that is `canManage` with no admin behind it, so a service such as ai-router manages servers, workspaces and registries with no account set up. The variable is its only source: a new value replaces it, unset removes it, `revokeApiKey` refuses it (`CONFLICT`), and `ApiKey.fromEnvironment` marks it. It stays an `agent`: settings, people and keys are still a person's |
 | stdio lifecycle | Lazy spawn on first request, kept warm, killed after idle timeout (default 5 min, per-server override) |
 | Secrets | Plaintext values in the database (the servers' `env`, headers and `oauth` columns, the OIDC pairing's client secret). API keys are stored as hashes; sessions as better-auth's random tokens |
@@ -100,12 +100,12 @@ other method is a 404. Each route's replacement:
 | `GET /api/status` | `routerStatus` |
 | `GET` / `POST /api/registries`, `DELETE /api/registries/:name` | `registries`, `createRegistry`, `deleteRegistry` |
 | `GET /api/registries/:name/servers`, `…/servers/:serverName` | `registryServers(registry, search, cursor)`, `registryServer(registry, name)` |
-| `GET /api/servers`, `GET /api/servers/:name` | `servers`, `server(where)`, with `serverRuntimes` / `serverRuntime(name)` for the live state |
-| `POST /api/servers`, `PATCH` / `DELETE /api/servers/:name` | `installServer`, `updateServer(name)`, `deleteServer(name)` |
+| `GET /api/servers`, `GET /api/servers/:name` | `servers`, `server(where)`, with `serverRuntimes` / `serverRuntime(id)` for the live state |
+| `POST /api/servers`, `PATCH` / `DELETE /api/servers/:name` | `installServer`, `updateServer(id)`, `deleteServer(id)` |
 | `POST /api/servers/:name/restart` | `restartServer(name)` |
-| `POST …/oauth/check`, `POST …/oauth/start`, `DELETE …/oauth` | `checkServerOAuth`, `startServerOAuth(name, origin)`, `signOutServerOAuth` |
+| `POST …/oauth/check`, `POST …/oauth/start`, `DELETE …/oauth` | `checkServerOAuth`, `startServerOAuth(id, origin)`, `signOutServerOAuth` |
 | `GET /api/servers/:name/{tools,resources,prompts}` | `serverTools`, `serverResources`, `serverPrompts` |
-| `POST /api/servers/:name/tools/call` | `callServerTool(name, tool, arguments)` |
+| `POST /api/servers/:name/tools/call` | `callServerTool(id, tool, arguments)` |
 | `POST /api/servers/:name/resources/read` | `readServerResource(name, uri)` |
 | `POST /api/servers/:name/prompts/get` | `getServerPrompt(name, prompt, arguments)` |
 | `GET` / `DELETE /api/servers/:name/activity` | `serverActivity`, `clearServerActivity` |
@@ -147,18 +147,18 @@ then as a key (an imported token has no prefix). Two different keys in one reque
   (BAD_USER_INPUT) and, once the write commits, call `store.reload()`, whose `change` reconciles the
   gateway (`reconcileOnChange` in `gateway/reconcile.ts`, wired at boot). Hand-written writes that answer with
   gateway state also await `applyConfig`, which queues behind that reconcile.
-- **Hand-written queries:** `routerStatus`, `serverRuntimes`, `serverRuntime(name)`,
-  `serverTools`/`serverResources`/`serverPrompts`/`serverActivity(name)`,
-  `workspaceTools`/`workspaceResources`/`workspacePrompts`/`workspaceActivity(slug)`,
+- **Hand-written queries:** `routerStatus`, `serverRuntimes`, `serverRuntime(id)`,
+  `serverTools`/`serverResources`/`serverPrompts`/`serverActivity(id)`,
+  `workspaceTools`/`workspaceResources`/`workspacePrompts`/`workspaceActivity(id)`,
   `registryServers(registry, search, cursor)`, `registryServer(registry, name)`, `lanServers`.
   Every list takes `limit` (default `defaultPageSize`, capped at `maxPageSize`) and is priced as a page.
-- **Hand-written mutations:** `installServer`, `updateServer(name)`, `deleteServer(name)`,
-  `restartServer`, `clearServerActivity`, `startServerOAuth(name, origin)`, `checkServerOAuth`,
+- **Hand-written mutations:** `installServer`, `updateServer(id)`, `deleteServer(id)`,
+  `restartServer`, `clearServerActivity`, `startServerOAuth(id, origin)`, `checkServerOAuth`,
   `signOutServerOAuth`, `saveWorkspace` (a workspace and its whole member list, one transaction),
   `clearWorkspaceActivity`, `reloadConfig`, `setLanServerDismissed(key, dismissed)`.
-- **Try-it calls:** `callServerTool(name, tool, arguments)`, `readServerResource(name, uri)`,
-  `getServerPrompt(name, prompt, arguments)`, and `callWorkspaceTool` / `readWorkspaceResource` /
-  `getWorkspacePrompt(slug, …)`, which take the `<server>__`-prefixed name and run on that member's
+- **Try-it calls:** `callServerTool(id, tool, arguments)`, `readServerResource(id, uri)`,
+  `getServerPrompt(id, prompt, arguments)`, and `callWorkspaceTool` / `readWorkspaceResource` /
+  `getWorkspacePrompt(id, …)`, which take the `<server>__`-prefixed name and run on that member's
   workspace instance (a prefix naming no member is BAD_USER_INPUT). They answer `McpToolResult
   { content, structuredContent, isError }`, `McpResourceContents { contents }` and `McpPromptMessages
   { description, messages }`, the open-ended parts as JSON; a tool that reports its own failure answers
@@ -274,7 +274,7 @@ browser. The router is the OAuth client; the browser only carries the redirect.
    `initialize` and reads only the status: a `401` marks the server `needs-auth`
    and the dialog stays open on a "Sign in" step.
 2. **Start.** The UI opens a blank window on the click (so it is not a blocked
-   popup), then `startServerOAuth(name, origin)`. The router reads the 401's
+   popup), then `startServerOAuth(id, origin)`. The router reads the 401's
    `WWW-Authenticate` hints, runs the SDK's `auth()` with a provider bound to an
    in-memory flow (random `state`, PKCE verifier, 10-minute TTL), and returns the
    authorization URL; the UI points the window at it.
@@ -345,10 +345,14 @@ user-facing request and held a second copy of every tool.
 `gateway/manager.ts` is now a thin adapter, and owns only what the pool does not
 model:
 
-- **Instance keys.** The pool is keyed by a flat `id`, so a workspace member is
-  registered under `w:<slug>:<server>` with its overrides already resolved. That
-  is what makes a member an instance independent of the global server, and it is
-  what `isWorkspaceKey` filters back out of the base-server views.
+- **Instance keys.** The pool is keyed by a flat `id`: a server's global instance
+  by the server's id, a workspace member by `w:<workspace id>:<server id>` with its
+  overrides already resolved. That is what makes a member an instance independent
+  of the global server, and it is what `isBaseServerKey` filters back out of the
+  base-server views. Since 7.0 no key holds a name or slug, so renaming a
+  workspace's slug moves its endpoint without restarting its members or losing
+  their activity. The endpoints still expose servers by name (`/mcp/<name>`,
+  `<name>__` prefixes); `EndpointScope` maps each exposed name to its instance.
 - **Config translation.** `toPoolConfig` flattens this repo's discriminated-union
   `ServerConfig` into the pool's row and resolves `idleTimeoutMs` per row —
   `config.idleTimeoutMs ?? settings.idleTimeoutMs` for a stdio child, and `0`
@@ -749,3 +753,17 @@ Design notes and the mDNS convention are in `@cubicecho/mcp-discovery`'s SPECS.m
   keys on `/mcp*`, `/graphql` and `/admin/mcp`; the caller role (`operator`/`agent`) comes from the credential; key
   management, sessions, sign-in setup and settings are a person's. The old router token is imported as a key. See
   the Auth decision above.
+
+### Phase 9 — Everything keyed by id (7.0)
+
+- [x] E1 **Database:** every table but the `settings` singleton has a UUIDv7 `id()` primary key, natural keys beside
+  it as unique indexes. `oidc_settings`, a 3.x pairing moved to `sso_providers` on boot through 6.x, is dropped with
+  its move: a 3.x router upgrades through 6.x first. `settings` keeps its integer id (`legacyIds`) for now.
+- [x] E2 **Contract and store:** `StoredServer` and `StoredWorkspace` are the configs with their ids;
+  `WorkspaceConfig.members` is keyed by server id (an older router's `workspaces/<slug>.json`, keyed by server name,
+  is read as `WorkspaceFile` and looked up by the import). `ConfigStore` holds both by id, with `getServerByName`
+  and `getWorkspaceBySlug` for the endpoints that are reached by name.
+- [x] E3 **Gateway:** instances and the OAuth sign-in state are keyed by server id and `w:<workspace id>:<server
+  id>`; the endpoints' `<name>__` namespacing reads names through `EndpointScope`.
+- [x] E4 **API (breaking):** every hand-written field about one server or workspace takes `id: UUID!` in place of
+  `name` or `slug`; `ServerRuntime` has `serverId`. The UI's routes stay `/servers/<name>` and `/workspaces/<slug>`.

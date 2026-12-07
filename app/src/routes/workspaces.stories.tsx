@@ -164,10 +164,10 @@ export const DeletesOnlyAfterConfirming: Story = {
     const body = within(canvasElement.ownerDocument.body);
     await userEvent.click(await canvas.findByRole('button', { name: 'Delete Research' }));
     const dialog = within(await body.findByRole('alertdialog', { name: 'Delete workspace Research?' }));
-    await expect(apiRequest).not.toHaveBeenCalledWith('DeleteWorkspace', { slug: 'research' });
+    await expect(apiRequest).not.toHaveBeenCalledWith('DeleteWorkspace', { id: RESEARCH_ID });
 
     await userEvent.click(dialog.getByRole('button', { name: 'Delete workspace' }));
-    await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('DeleteWorkspace', { slug: 'research' }));
+    await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('DeleteWorkspace', { id: RESEARCH_ID }));
     await waitFor(() => expect(body.getByText('Deleted workspace Research')).toBeVisible());
     await waitFor(() => expect(body.queryByRole('alertdialog')).not.toBeInTheDocument());
   },

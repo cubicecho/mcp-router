@@ -121,7 +121,7 @@ describe('LAN discovery over /graphql', () => {
         discovered: { key: found.key, name: found.name },
       },
     });
-    expect(store.getServer('skills')?.discovered).toEqual({ key: 'MCP Skills on nas', name: 'skills' });
+    expect(store.getServerByName('skills')?.discovered).toEqual({ key: 'MCP Skills on nas', name: 'skills' });
     const after = await gql(LAN_SERVERS);
     expect(after.lanServers.servers[0]).toMatchObject({ state: 'ADDED', serverName: 'skills' });
   });

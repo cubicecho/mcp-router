@@ -14,14 +14,18 @@ describe('server mutations', () => {
   it('marks a workspace capability listing stale after a server is deleted', async () => {
     vi.spyOn(api, 'deleteServer').mockResolvedValue(undefined);
     const queryClient = new QueryClient();
-    const toolsKey = queryKeys.capabilityTools({ kind: 'workspace', slug: 'acme' });
+    const toolsKey = queryKeys.capabilityTools({
+      kind: 'workspace',
+      id: '00000000-0000-4000-8000-0000000000a2',
+      slug: 'acme',
+    });
     queryClient.setQueryData(toolsKey, { tools: [] });
     const wrapper = ({ children }: { children: ReactNode }) => (
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
     );
 
     const { result } = renderHook(() => useDeleteServer(), { wrapper });
-    result.current.mutate('io.github.echo');
+    result.current.mutate('00000000-0000-4000-8000-000000000001');
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(queryClient.getQueryState(toolsKey)?.isInvalidated).toBe(true);

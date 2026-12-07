@@ -1,10 +1,10 @@
 import { z } from 'zod';
 import {
   discoveredFromSchema,
-  serverConfigSchema,
   serverNameSchema,
   serverSourceSchema,
   serverTransportSchema,
+  storedServerSchema,
   stringMapSchema,
 } from './config.ts';
 import { API_KEY_DEFAULTS } from './defaults.ts';
@@ -45,7 +45,7 @@ export type ServerOAuthStatus = z.infer<typeof serverOAuthStatusSchema>;
 /** A server as the gateway reports it: its stored config plus its runtime state. */
 const serverStatusSchema = z.object({
   /** The stored config, without `oauth`: tokens never leave the router. See `oauth` below. */
-  config: serverConfigSchema.omit({ oauth: true }),
+  config: storedServerSchema.omit({ oauth: true }),
   /** A remote server's sign-in; absent for a stdio server. */
   oauth: serverOAuthStatusSchema.optional(),
   state: z.enum(ServerRuntimeState),

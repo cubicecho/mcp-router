@@ -2,14 +2,14 @@ import { ErrorCode, HttpStatus } from '@mcp-router/shared';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { CallVia } from '@/__generated__/graphql';
-import { activityEntry } from '@/storybook/fixtures';
+import { activityEntry, FILESYSTEM_ID, RESEARCH_ID } from '@/storybook/fixtures';
 import { apiError, apiRequest, pending } from '@/storybook/mock-api';
 import { ActivityCard } from './activity-card.tsx';
 
 const ACTIVITY = 'ServerActivity';
 const CLEAR = 'ClearServerActivity';
 /** What clearing the fixture server's log sends. */
-const CLEAR_VARIABLES = { name: 'filesystem' };
+const CLEAR_VARIABLES = { id: FILESYSTEM_ID };
 /** The first load and the one the Refresh button asks for. */
 const LOADS_AFTER_REFRESH = 2;
 
@@ -36,7 +36,7 @@ const entries = [listing, failedRead, read];
 
 const meta = {
   component: ActivityCard,
-  args: { scope: { kind: 'server', name: 'filesystem' } },
+  args: { scope: { kind: 'server', id: FILESYSTEM_ID, name: 'filesystem' } },
   parameters: { api: { [ACTIVITY]: { serverActivity: entries } } },
   decorators: [
     (Story) => (
@@ -217,7 +217,7 @@ export const WithNoCallsYet: Story = {
 };
 
 export const WithNoCallsYetInAWorkspace: Story = {
-  args: { scope: { kind: 'workspace', slug: 'research' } },
+  args: { scope: { kind: 'workspace', id: RESEARCH_ID, slug: 'research' } },
   parameters: { api: { WorkspaceActivity: { workspaceActivity: [] } } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);

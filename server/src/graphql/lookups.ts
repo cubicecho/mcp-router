@@ -1,5 +1,5 @@
 import { notFound } from '@cubicecho/server-kit/graphql';
-import type { ServerStatus, WorkspaceConfig } from '@mcp-router/shared';
+import type { ServerStatus, StoredServer, StoredWorkspace } from '@mcp-router/shared';
 import { resolveSelection, singularizeMapper } from '@vantreeseba/drizzle-graphql';
 import { eq } from 'drizzle-orm';
 import type { GraphQLResolveInfo } from 'graphql';
@@ -8,21 +8,21 @@ import { type ServerRow, servers } from '../db/tables/servers.ts';
 
 // What the hand-written fields look up before they act, refused as NOT_FOUND.
 
-/** A server's live state, with the name it is reached by. */
-export type ServerRuntime = Omit<ServerStatus, 'config'> & { name: string };
+/** A server's live state, with the id and name of the server it is. */
+export type ServerRuntime = Omit<ServerStatus, 'config'> & { serverId: string; name: string };
 
 /**
  * Reads a server's live state from the gateway.
  *
  * @param ctx - The request.
- * @param name - The server's name.
+ * @param id - The server's id.
  * @returns Its state.
  * @throws NOT_FOUND when the gateway has no such server.
  */
-export function runtimeOf(ctx: Pick<Context, 'manager'>, name: string): ServerRuntime {
-  const status = ctx.manager.status(name);
+export function runtimeOf(ctx: Pick<Context, 'manager'>, id: string): ServerRuntime {
+  const status = ctx.manager.status(id);
   if (status === undefined) {
-    throw notFound(`Unknown server "${name}".`);
+    throw notFound(`Unknown server ${id}.`);
   }
   return runtimeFrom(status);
 }
@@ -31,56 +31,57 @@ export function runtimeOf(ctx: Pick<Context, 'manager'>, name: string): ServerRu
  * Drops the config from a server's status: `Server` already serves it, without the sign-in's tokens.
  *
  * @param status - The status the gateway reports.
- * @returns The live part, with the server's name.
+ * @returns The live part, with the server's id and name.
  */
 export function runtimeFrom({ config, ...live }: ServerStatus): ServerRuntime {
-  return { ...live, name: config.name };
+  return { ...live, serverId: config.id, name: config.name };
 }
 
 /**
- * Finds a server the gateway runs, by name.
+ * Finds a server the gateway runs.
  *
  * @param ctx - The request.
- * @param name - The server's name.
- * @returns Its name, once the gateway knows it.
+ * @param id - The server's id.
+ * @returns Its config, once the gateway knows it too.
  * @throws NOT_FOUND when the store or the gateway has no such server.
  */
-export function requireServerName(ctx: Pick<Context, 'store' | 'manager'>, name: string): string {
-  const isKnown = ctx.store.getServer(name) !== undefined && ctx.manager.status(name) !== undefined;
+export function requireServer(ctx: Pick<Context, 'store' | 'manager'>, id: string): StoredServer {
+  const server = ctx.store.getServer(id);
+  const isKnown = server !== undefined && ctx.manager.status(id) !== undefined;
   if (isKnown) {
-    return name;
+    return server;
   }
-  throw notFound(`Unknown server "${name}".`);
+  throw notFound(`Unknown server ${id}.`);
 }
 
 /**
- * Finds a workspace as the gateway serves it, by slug.
+ * Finds a workspace as the gateway serves it.
  *
  * @param ctx - The request.
- * @param slug - The workspace's slug.
+ * @param id - The workspace's id.
  * @returns Its config.
  * @throws NOT_FOUND when there is none.
  */
-export function requireWorkspace(ctx: Pick<Context, 'store'>, slug: string): WorkspaceConfig {
-  const workspace = ctx.store.getWorkspace(slug);
+export function requireWorkspace(ctx: Pick<Context, 'store'>, id: string): StoredWorkspace {
+  const workspace = ctx.store.getWorkspace(id);
   if (workspace === undefined) {
-    throw notFound(`Unknown workspace "${slug}".`);
+    throw notFound(`Unknown workspace ${id}.`);
   }
   return workspace;
 }
 
 /**
- * Reads a server's row by name.
+ * Reads a server's row.
  *
  * @param ctx - The request.
- * @param name - The server's name.
+ * @param id - The server's id.
  * @returns The row.
  * @throws NOT_FOUND when there is none.
  */
-export async function requireServerRow(ctx: Pick<Context, 'db'>, name: string): Promise<ServerRow> {
-  const [row] = await ctx.db.select().from(servers).where(eq(servers.name, name)).limit(1);
+export async function requireServerRow(ctx: Pick<Context, 'db'>, id: string): Promise<ServerRow> {
+  const [row] = await ctx.db.select().from(servers).where(eq(servers.id, id)).limit(1);
   if (row === undefined) {
-    throw notFound(`Unknown server "${name}".`);
+    throw notFound(`Unknown server ${id}.`);
   }
   return row;
 }

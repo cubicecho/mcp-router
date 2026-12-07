@@ -1,37 +1,57 @@
 import type { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import type { AggregateDeps } from './aggregate-proxy.ts';
-import { type InstanceKey, workspaceInstanceKey } from './instance-key.ts';
+import type { InstanceKey, ScopedServer } from './instance-key.ts';
 import { mergeInstructions } from './instructions.ts';
 import type { GatewayManager } from './manager.ts';
 import { namespaceNotification, pushNotification } from './notifications.ts';
 
-/** For one endpoint: which server names it exposes, and which instance each one reaches. */
+/** For one endpoint: which servers it exposes, by name, and which instance each one reaches. */
 export interface EndpointScope {
-  /** The names exposed right now. Re-read on every call, because a session outlives config edits. */
-  names(): string[];
-  /** The instance a name reaches; it does not check that the name is exposed. */
-  keyFor(name: string): InstanceKey;
+  /** The servers exposed right now. Re-read on every call, because a session outlives config edits. */
+  servers(): ScopedServer[];
+}
+
+/**
+ * Lists the names a scope exposes.
+ *
+ * @param scope - The endpoint's scope.
+ * @returns The names, in the scope's order.
+ */
+export function scopeNames(scope: EndpointScope): string[] {
+  return scope.servers().map((server) => server.name);
+}
+
+/**
+ * Finds the instance a name reaches through a scope.
+ *
+ * @param scope - The endpoint's scope.
+ * @param name - A server's name, as the endpoint namespaces it.
+ * @returns The instance's key; for a name the scope does not expose, the name itself, which no instance is keyed by
+ * (instances are keyed by id), so the gateway answers it as an unknown server named in its own words.
+ */
+export function keyFor(scope: EndpointScope, name: string): InstanceKey {
+  return scope.servers().find((server) => server.name === name)?.key ?? name;
 }
 
 /**
  * Scopes an endpoint to every enabled server, each reaching its global instance.
  *
- * @param manager - Asked for the enabled names on every call.
+ * @param manager - Asked for the enabled servers on every call.
  * @returns The scope of the global aggregate.
  */
 export function globalScope(manager: GatewayManager): EndpointScope {
-  return { names: () => manager.enabledNames(), keyFor: (name) => name };
+  return { servers: () => manager.enabledServers() };
 }
 
 /**
- * Scopes an endpoint to a workspace's members, each reaching its own instance in that workspace.
+ * Scopes an endpoint to one server's global instance, enabled or not: the gateway says why a disabled one refuses.
  *
- * @param slug - The workspace's slug, which the instance keys carry.
- * @param members - Which members are exposed right now; the caller decides whether a disabled workspace exposes any.
- * @returns The scope of that workspace's aggregate.
+ * @param server - The server's name and id.
+ * @returns The scope of its 1:1 endpoint.
  */
-export function workspaceScope(slug: string, members: () => string[]): EndpointScope {
-  return { names: members, keyFor: (name) => workspaceInstanceKey(slug, name) };
+export function serverScope(server: { id: string; name: string }): EndpointScope {
+  const only = [{ name: server.name, key: server.id }];
+  return { servers: () => only };
 }
 
 /**
@@ -43,14 +63,14 @@ export function workspaceScope(slug: string, members: () => string[]): EndpointS
  */
 export function scopedDeps(manager: GatewayManager, scope: EndpointScope): AggregateDeps {
   return {
-    withClient: (name, run, session) => manager.withClient(scope.keyFor(name), run, session),
-    recordToolCount: (name, count) => manager.recordToolCount(scope.keyFor(name), count),
-    recordActivity: (name, record) => manager.recordActivity(scope.keyFor(name), record),
-    callTimeoutMs: (name) => manager.callTimeoutMs(scope.keyFor(name)),
-    holdSubscription: (name, uri, session) => manager.holdSubscription(scope.keyFor(name), uri, session),
-    releaseSubscription: (name, uri, session) => manager.releaseSubscription(scope.keyFor(name), uri, session),
+    withClient: (name, run, session) => manager.withClient(keyFor(scope, name), run, session),
+    recordToolCount: (name, count) => manager.recordToolCount(keyFor(scope, name), count),
+    recordActivity: (name, record) => manager.recordActivity(keyFor(scope, name), record),
+    callTimeoutMs: (name) => manager.callTimeoutMs(keyFor(scope, name)),
+    holdSubscription: (name, uri, session) => manager.holdSubscription(keyFor(scope, name), uri, session),
+    releaseSubscription: (name, uri, session) => manager.releaseSubscription(keyFor(scope, name), uri, session),
     releaseSubscriptions: (session) => manager.releaseSubscriptions(session),
-    serverNames: () => scope.names(),
+    serverNames: () => scopeNames(scope),
   };
 }
 
@@ -66,7 +86,7 @@ export function scopedDeps(manager: GatewayManager, scope: EndpointScope): Aggre
  * to initialize after it wakes.
  */
 export function scopedInstructions(manager: GatewayManager, scope: EndpointScope): string | undefined {
-  return mergeInstructions(scope.names().map((name) => [name, manager.handshake(scope.keyFor(name)).instructions]));
+  return mergeInstructions(scope.servers().map(({ name, key }) => [name, manager.handshake(key).instructions]));
 }
 
 /**
@@ -79,9 +99,9 @@ export function scopedInstructions(manager: GatewayManager, scope: EndpointScope
  */
 export function relayNotifications(manager: GatewayManager, scope: EndpointScope, server: Server): () => void {
   return manager.onNotification((key, notification) => {
-    const name = scope.names().find((candidate) => scope.keyFor(candidate) === key);
-    if (name !== undefined) {
-      pushNotification(server, namespaceNotification(notification, name));
+    const exposed = scope.servers().find((candidate) => candidate.key === key);
+    if (exposed !== undefined) {
+      pushNotification(server, namespaceNotification(notification, exposed.name));
     }
   }, server);
 }

@@ -1,6 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, within } from 'storybook/test';
 import {
+  FILESYSTEM_ID,
+  RESEARCH_ID,
   resourcesResponse,
   routerStatus,
   serverCapabilityAnswers,
@@ -25,7 +27,7 @@ function capabilityRoutes(kind: 'server' | 'workspace'): ApiRoutes {
 
 const meta = {
   component: CapabilityTabs,
-  args: { scope: { kind: 'server', name: 'filesystem' } },
+  args: { scope: { kind: 'server', id: FILESYSTEM_ID, name: 'filesystem' } },
   parameters: { api: capabilityRoutes('server') },
   decorators: [
     (Story) => (
@@ -93,7 +95,7 @@ export const ConnectsStraightToAServer: Story = {
 };
 
 export const ConnectsToAWorkspaceAggregate: Story = {
-  args: { scope: { kind: 'workspace', slug: 'research' } },
+  args: { scope: { kind: 'workspace', id: RESEARCH_ID, slug: 'research' } },
   parameters: { api: capabilityRoutes('workspace') },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);

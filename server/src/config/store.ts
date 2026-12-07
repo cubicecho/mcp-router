@@ -7,6 +7,8 @@ import {
   type Registry,
   type ServerConfig,
   type SettingsFile,
+  type StoredServer,
+  type StoredWorkspace,
   serverConfigSchema,
   settingsFileSchema,
   type WorkspaceConfig,
@@ -17,28 +19,37 @@ import type { DB } from '../db/client.ts';
 import { registries } from '../db/tables/registries.ts';
 import { servers } from '../db/tables/servers.ts';
 import { SETTINGS_ROW_ID, type SettingsRow, settings } from '../db/tables/settings.ts';
+import type { WorkspaceMemberRow } from '../db/tables/workspace-members.ts';
 import { workspaceMembers } from '../db/tables/workspace-members.ts';
 import { workspaces } from '../db/tables/workspaces.ts';
 import { seedDatabase } from './import.ts';
-import {
-  type NamedMemberRow,
-  registryFromRow,
-  serverFromRow,
-  settingsFromRow,
-  settingsToRow,
-  workspaceFromRows,
-} from './rows.ts';
+import { registryFromRow, serverFromRow, settingsFromRow, settingsToRow, workspaceFromRows } from './rows.ts';
 import { upsertServer, upsertWorkspace } from './writes.ts';
 
 /** The instance id written when the hostname has nothing usable in it. */
 const FALLBACK_INSTANCE_ID = 'router';
 
+/**
+ * Hands back what a write just stored, as the reload after it read it.
+ *
+ * @param stored - The row as reloaded.
+ * @param what - Names it in the error.
+ * @returns The row.
+ * @throws When the reload skipped it, which happens only when it fails validation as read back.
+ */
+function storedOrThrow<T>(stored: T | undefined, what: string): T {
+  if (stored === undefined) {
+    throw new Error(`Saved ${what}, but it did not read back as valid`);
+  }
+  return stored;
+}
+
 /** Everything the database holds, as last loaded. */
 export interface ConfigState {
   settings: SettingsFile;
   registries: Registry[];
-  servers: ServerConfig[];
-  workspaces: WorkspaceConfig[];
+  servers: StoredServer[];
+  workspaces: StoredWorkspace[];
 }
 
 /** What a store reads and writes. */
@@ -64,8 +75,10 @@ export class ConfigStore extends EventEmitter<{ change: [ConfigState] }> {
   private readonly db: DB;
   private settings: SettingsFile = settingsFileSchema.parse({});
   private registries: Registry[] = [];
-  private servers = new Map<string, ServerConfig>();
-  private workspaces = new Map<string, WorkspaceConfig>();
+  /** By id. */
+  private servers = new Map<string, StoredServer>();
+  /** By id. */
+  private workspaces = new Map<string, StoredWorkspace>();
 
   /**
    * Holds the database; nothing is read or written until `init`.
@@ -149,18 +162,28 @@ export class ConfigStore extends EventEmitter<{ change: [ConfigState] }> {
    *
    * @returns A new array, sorted by name.
    */
-  getServers(): ServerConfig[] {
+  getServers(): StoredServer[] {
     return [...this.servers.values()].sort((a, b) => a.name.localeCompare(b.name));
   }
 
   /**
    * Finds a server config.
    *
+   * @param id - The server's id.
+   * @returns The config, or undefined when there is none with that id.
+   */
+  getServer(id: string): StoredServer | undefined {
+    return this.servers.get(id);
+  }
+
+  /**
+   * Finds a server config by the name it is served under.
+   *
    * @param name - The server's name.
    * @returns The config, or undefined when there is none by that name.
    */
-  getServer(name: string): ServerConfig | undefined {
-    return this.servers.get(name);
+  getServerByName(name: string): StoredServer | undefined {
+    return [...this.servers.values()].find((server) => server.name === name);
   }
 
   /**
@@ -180,24 +203,24 @@ export class ConfigStore extends EventEmitter<{ change: [ConfigState] }> {
   /**
    * Creates or replaces a server config. Replacing keeps the server's workspace memberships.
    *
-   * @param config - The config; its `name` is the key.
-   * @returns The config as stored.
-   * @throws When it fails validation.
+   * @param config - The config; its `name` says which server it replaces.
+   * @returns The config as stored, with its id.
+   * @throws When it fails validation, or the row it wrote does not read back.
    */
-  async saveServer(config: ServerConfig): Promise<ServerConfig> {
+  async saveServer(config: ServerConfig): Promise<StoredServer> {
     const parsed = serverConfigSchema.parse(config);
-    await this.db.transaction((tx) => upsertServer(tx, parsed));
+    const id = await this.db.transaction((tx) => upsertServer(tx, parsed));
     await this.reload();
-    return this.servers.get(parsed.name) ?? parsed;
+    return storedOrThrow(this.servers.get(id), `server "${parsed.name}"`);
   }
 
   /**
    * Removes a server config, and with it the server's place in every workspace.
    *
-   * @param name - The server's name; an unknown one is not an error.
+   * @param id - The server's id; an unknown one is not an error.
    */
-  async deleteServer(name: string): Promise<void> {
-    await this.db.delete(servers).where(eq(servers.name, name));
+  async deleteServer(id: string): Promise<void> {
+    await this.db.delete(servers).where(eq(servers.id, id));
     await this.reload();
   }
 
@@ -206,41 +229,52 @@ export class ConfigStore extends EventEmitter<{ change: [ConfigState] }> {
    *
    * @returns A new array, sorted by name.
    */
-  getWorkspaces(): WorkspaceConfig[] {
+  getWorkspaces(): StoredWorkspace[] {
     return [...this.workspaces.values()].sort((a, b) => a.name.localeCompare(b.name));
   }
 
   /**
    * Finds a workspace config.
    *
+   * @param id - The workspace's id.
+   * @returns The config, or undefined when there is none with that id.
+   */
+  getWorkspace(id: string): StoredWorkspace | undefined {
+    return this.workspaces.get(id);
+  }
+
+  /**
+   * Finds a workspace config by the slug it is served under.
+   *
    * @param slug - The workspace's slug.
    * @returns The config, or undefined when there is none by that slug.
    */
-  getWorkspace(slug: string): WorkspaceConfig | undefined {
-    return this.workspaces.get(slug);
+  getWorkspaceBySlug(slug: string): StoredWorkspace | undefined {
+    return [...this.workspaces.values()].find((workspace) => workspace.slug === slug);
   }
 
   /**
    * Creates or replaces a workspace config with exactly the members it names.
    *
-   * @param config - The config; its `slug` is the key. A member naming no existing server is not stored (logged).
-   * @returns The config as stored.
-   * @throws When it fails validation.
+   * @param config - The config; its `slug` says which workspace it replaces. A member whose server does not exist is not
+   * stored (logged).
+   * @returns The config as stored, with its id.
+   * @throws When it fails validation, or the row it wrote does not read back.
    */
-  async saveWorkspace(config: WorkspaceConfig): Promise<WorkspaceConfig> {
+  async saveWorkspace(config: WorkspaceConfig): Promise<StoredWorkspace> {
     const parsed = workspaceConfigSchema.parse(config);
-    await this.db.transaction((tx) => upsertWorkspace(tx, parsed));
+    const id = await this.db.transaction((tx) => upsertWorkspace(tx, parsed));
     await this.reload();
-    return this.workspaces.get(parsed.slug) ?? parsed;
+    return storedOrThrow(this.workspaces.get(id), `workspace "${parsed.slug}"`);
   }
 
   /**
    * Removes a workspace config and its memberships.
    *
-   * @param slug - The workspace's slug; an unknown one is not an error.
+   * @param id - The workspace's id; an unknown one is not an error.
    */
-  async deleteWorkspace(slug: string): Promise<void> {
-    await this.db.delete(workspaces).where(eq(workspaces.slug, slug));
+  async deleteWorkspace(id: string): Promise<void> {
+    await this.db.delete(workspaces).where(eq(workspaces.id, id));
     await this.reload();
   }
 
@@ -315,13 +349,13 @@ export class ConfigStore extends EventEmitter<{ change: [ConfigState] }> {
   /**
    * Reads every server, logging and skipping a row that fails validation.
    *
-   * @returns The configs by name.
+   * @returns The configs by id.
    */
-  private async loadServers(): Promise<Map<string, ServerConfig>> {
-    const loaded = new Map<string, ServerConfig>();
+  private async loadServers(): Promise<Map<string, StoredServer>> {
+    const loaded = new Map<string, StoredServer>();
     for (const row of await this.db.select().from(servers)) {
       try {
-        loaded.set(row.name, serverFromRow(row));
+        loaded.set(row.id, serverFromRow(row));
       } catch (error) {
         // One bad row must not take the router down; report and skip it.
         console.error(`[db] ignoring invalid server "${row.name}": ${errorMessage(error)}`);
@@ -333,23 +367,19 @@ export class ConfigStore extends EventEmitter<{ change: [ConfigState] }> {
   /**
    * Reads every workspace with its members, logging and skipping one that fails validation.
    *
-   * @returns The configs by slug.
+   * @returns The configs by id.
    */
-  private async loadWorkspaces(): Promise<Map<string, WorkspaceConfig>> {
-    const memberRows = await this.db
-      .select({ serverName: servers.name, member: workspaceMembers })
-      .from(workspaceMembers)
-      .innerJoin(servers, eq(workspaceMembers.serverId, servers.id))
-      .orderBy(asc(servers.name));
-    const membersByWorkspace = new Map<string, NamedMemberRow[]>();
+  private async loadWorkspaces(): Promise<Map<string, StoredWorkspace>> {
+    const memberRows = await this.db.select().from(workspaceMembers).orderBy(asc(workspaceMembers.createdAt));
+    const membersByWorkspace = new Map<string, WorkspaceMemberRow[]>();
     for (const row of memberRows) {
-      const members = membersByWorkspace.get(row.member.workspaceId) ?? [];
-      membersByWorkspace.set(row.member.workspaceId, [...members, row]);
+      const members = membersByWorkspace.get(row.workspaceId) ?? [];
+      membersByWorkspace.set(row.workspaceId, [...members, row]);
     }
-    const loaded = new Map<string, WorkspaceConfig>();
+    const loaded = new Map<string, StoredWorkspace>();
     for (const row of await this.db.select().from(workspaces)) {
       try {
-        loaded.set(row.slug, workspaceFromRows(row, membersByWorkspace.get(row.id) ?? []));
+        loaded.set(row.id, workspaceFromRows(row, membersByWorkspace.get(row.id) ?? []));
       } catch (error) {
         // One bad row must not take the router down; report and skip it.
         console.error(`[db] ignoring invalid workspace "${row.slug}": ${errorMessage(error)}`);

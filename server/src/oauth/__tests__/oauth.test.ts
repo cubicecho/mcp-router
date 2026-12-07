@@ -222,6 +222,14 @@ describe('remote OAuth sign-in', () => {
   const addRemote = () => install('ha', upstream.url);
 
   /**
+   * Finds a server's id by its name.
+   *
+   * @param name - The server's name.
+   * @returns Its id, or one no server has.
+   */
+  const idOf = (name: string) => store.getServerByName(name)?.id ?? '00000000-0000-7000-8000-000000000000';
+
+  /**
    * Starts a sign-in through `startServerOAuth`.
    *
    * @param name - The server's name.
@@ -230,11 +238,8 @@ describe('remote OAuth sign-in', () => {
    */
   const startSignIn = (name: string, origin: string) =>
     gql(
-      'mutation($name: String!, $origin: String!) { startServerOAuth(name: $name, origin: $origin) { authorizationUrl signedIn } }',
-      {
-        name,
-        origin,
-      },
+      'mutation($id: UUID!, $origin: String!) { startServerOAuth(id: $id, origin: $origin) { authorizationUrl signedIn } }',
+      { id: idOf(name), origin },
     );
 
   const signIn = async () => {
@@ -246,10 +251,10 @@ describe('remote OAuth sign-in', () => {
   it('adds a server that wants a login, signs in through the callback, and reaches its tools', async () => {
     await addRemote();
 
-    const checked = await gql(`mutation { checkServerOAuth(name: "ha") { ${RUNTIME} } }`);
+    const checked = await gql(`mutation { checkServerOAuth(id: "${idOf('ha')}") { ${RUNTIME} } }`);
     expect(checked.data.checkServerOAuth).toMatchObject({ state: 'NEEDS_AUTH', oauth: { signedIn: false } });
 
-    const refused = await gql('{ serverTools(name: "ha") { name } }');
+    const refused = await gql(`{ serverTools(id: "${idOf('ha')}") { name } }`);
     expect(refused.errors[0].extensions.code).toBe(ErrorCode.UpstreamFailed);
     expect(refused.errors[0].message).toBe('Server "ha" needs you to sign in');
 
@@ -267,19 +272,19 @@ describe('remote OAuth sign-in', () => {
     expect(callback.text).toContain('postMessage');
     expect(callback.text).toContain('"http://router.test"');
 
-    const stored = store.getServer('ha')?.oauth;
+    const stored = store.getServerByName('ha')?.oauth;
     expect(stored?.tokens).toMatchObject({ access_token: 'at-1', refresh_token: 'rt-1' });
     expect(stored?.redirectUri).toBe('http://router.test/oauth/callback');
 
     const status = await gql(
-      `{ server(where: { name: { eq: "ha" } }) { name } serverRuntime(name: "ha") { ${RUNTIME} } }`,
+      `{ server(where: { name: { eq: "ha" } }) { name } serverRuntime(id: "${idOf('ha')}") { ${RUNTIME} } }`,
     );
     expect(status.data.serverRuntime.oauth).toMatchObject({ signedIn: true, refreshable: true });
     expect(JSON.stringify(status)).not.toContain('at-1');
 
-    const tools = await gql('{ serverTools(name: "ha") { name } }');
+    const tools = await gql(`{ serverTools(id: "${idOf('ha')}") { name } }`);
     expect(tools.data.serverTools).toEqual([{ name: 'hello' }]);
-    expect((await gql('{ serverRuntime(name: "ha") { state } }')).data.serverRuntime.state).toBe('RUNNING');
+    expect((await gql(`{ serverRuntime(id: "${idOf('ha')}") { state } }`)).data.serverRuntime.state).toBe('RUNNING');
   });
 
   it('refreshes an access token the server stopped accepting', async () => {
@@ -287,11 +292,11 @@ describe('remote OAuth sign-in', () => {
     await signIn();
     upstream.valid.delete('at-1');
 
-    const tools = await gql('{ serverTools(name: "ha") { name } }');
+    const tools = await gql(`{ serverTools(id: "${idOf('ha')}") { name } }`);
 
     expect(tools.errors).toBeUndefined();
     expect(upstream.tokenRequests.at(-1)).toMatchObject({ grant_type: 'refresh_token', refresh_token: 'rt-1' });
-    expect(store.getServer('ha')?.oauth?.tokens).toMatchObject({
+    expect(store.getServerByName('ha')?.oauth?.tokens).toMatchObject({
       access_token: 'at-refreshed-1',
       refresh_token: 'rt-1',
     });
@@ -317,7 +322,7 @@ describe('remote OAuth sign-in', () => {
     clock += OAUTH_DEFAULTS.flowTtlMinutes * MS_PER_MINUTE + 1;
 
     expect((await request(app).get('/oauth/callback').query({ code, state })).status).toBe(HttpStatus.BadRequest);
-    expect(store.getServer('ha')?.oauth?.tokens).toBeUndefined();
+    expect(store.getServerByName('ha')?.oauth?.tokens).toBeUndefined();
   });
 
   it('reports a login the user cancelled to the window that opened it', async () => {
@@ -330,17 +335,17 @@ describe('remote OAuth sign-in', () => {
     expect(res.status).toBe(HttpStatus.BadRequest);
     expect(res.text).toContain('access_denied');
     expect(res.text).toContain('"ok":false');
-    expect(store.getServer('ha')?.oauth?.tokens).toBeUndefined();
+    expect(store.getServerByName('ha')?.oauth?.tokens).toBeUndefined();
   });
 
   it('signs out, forgetting the tokens', async () => {
     await addRemote();
     await signIn();
 
-    const res = await gql(`mutation { signOutServerOAuth(name: "ha") { ${RUNTIME} } }`);
+    const res = await gql(`mutation { signOutServerOAuth(id: "${idOf('ha')}") { ${RUNTIME} } }`);
 
     expect(res.data.signOutServerOAuth).toMatchObject({ state: 'NEEDS_AUTH', oauth: { signedIn: false } });
-    expect(store.getServer('ha')?.oauth?.tokens).toBeUndefined();
+    expect(store.getServerByName('ha')?.oauth?.tokens).toBeUndefined();
   });
 
   it('serves its client metadata at its client id, under PUBLIC_URL when set', async () => {

@@ -235,7 +235,18 @@ export function serverRow(server: InstalledServer): ServerRowFieldsFragment {
  */
 export function serverRuntime(server: InstalledServer): ServerRuntimeFieldsFragment {
   const { state, pid, startedAt, lastError, toolCount, callCount, lastCalledAt, oauth } = server;
-  return { name: server.config.name, state, pid, startedAt, lastError, toolCount, callCount, lastCalledAt, oauth };
+  return {
+    serverId: server.id,
+    name: server.config.name,
+    state,
+    pid,
+    startedAt,
+    lastError,
+    toolCount,
+    callCount,
+    lastCalledAt,
+    oauth,
+  };
 }
 
 /**

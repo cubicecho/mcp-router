@@ -1,6 +1,13 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
-import { DOCS_ID, needsSignInServer, remoteServer, serverRuntime, stdioServer } from '@/storybook/fixtures';
+import {
+  DOCS_ID,
+  FILESYSTEM_ID,
+  needsSignInServer,
+  remoteServer,
+  serverRuntime,
+  stdioServer,
+} from '@/storybook/fixtures';
 import { apiRequest } from '@/storybook/mock-api';
 import { ServerList } from './server-list.tsx';
 
@@ -25,7 +32,7 @@ export const RestartsFromTheRowMenu: Story = {
     await userEvent.click(within(canvasElement).getByRole('button', { name: 'Actions for filesystem' }));
     const body = within(canvasElement.ownerDocument.body);
     await userEvent.click(await body.findByRole('menuitem', { name: 'Restart' }));
-    await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('RestartServer', { name: 'filesystem' }));
+    await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('RestartServer', { id: FILESYSTEM_ID }));
     // The menu hides the rest of the page from assistive tech until it has finished closing.
     await waitFor(() => expect(body.queryByRole('menu')).not.toBeInTheDocument());
   },
@@ -37,10 +44,10 @@ export const DeletesOnlyAfterConfirming: Story = {
     await userEvent.click(within(canvasElement).getByRole('button', { name: 'Actions for docs' }));
     const body = within(canvasElement.ownerDocument.body);
     await userEvent.click(await body.findByRole('menuitem', { name: 'Delete' }));
-    await expect(apiRequest).not.toHaveBeenCalledWith('DeleteServer', { name: 'docs' });
+    await expect(apiRequest).not.toHaveBeenCalledWith('DeleteServer', { id: DOCS_ID });
     const dialog = within(await body.findByRole('alertdialog'));
     await userEvent.click(dialog.getByRole('button', { name: /delete/i }));
-    await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('DeleteServer', { name: 'docs' }));
+    await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('DeleteServer', { id: DOCS_ID }));
   },
 };
 

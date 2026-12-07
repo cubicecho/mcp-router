@@ -164,13 +164,14 @@ function oauthClientChange(
 /** What `SignInStep` is given. */
 interface SignInStepProps {
   /** The server just added. */
-  name: string;
+  server: { id: string; name: string };
   /** Called with false once signed in, or on "Later". */
   onOpenChange: (open: boolean) => void;
 }
 
 /** The step after adding a remote server that asked for a login: sign in now, or later from its page. */
-function SignInStep({ name, onOpenChange }: SignInStepProps) {
+function SignInStep({ server, onOpenChange }: SignInStepProps) {
+  const { name } = server;
   return (
     <DialogLayout
       open
@@ -184,7 +185,7 @@ function SignInStep({ name, onOpenChange }: SignInStepProps) {
           <p className="text-foreground/70 text-sm">
             The login opens in a new window. When it is done, the window closes and the server connects.
           </p>
-          <OAuthSignInButton name={name} size="default" onSignedIn={() => onOpenChange(false)} />
+          <OAuthSignInButton id={server.id} name={name} size="default" onSignedIn={() => onOpenChange(false)} />
         </div>
       }
     />
@@ -214,7 +215,7 @@ export function ServerDialog({ open, onOpenChange, server }: ServerDialogProps) 
   const install = useInstallServer();
   const update = useUpdateServer();
   const checkOAuth = useCheckServerOAuth();
-  const [signInFor, setSignInFor] = useState<string>();
+  const [signInFor, setSignInFor] = useState<{ id: string; name: string }>();
   const isEdit = server !== undefined;
   const transport = server?.config.transport;
   const [jsonText, setJsonText] = useState('');
@@ -248,7 +249,7 @@ export function ServerDialog({ open, onOpenChange, server }: ServerDialogProps) 
         if (isEdit) {
           // Name is the immutable route/dir key, so it is not part of the update.
           await update.mutateAsync({
-            name: server.config.name,
+            id: server.id,
             transport: built,
             ...(env !== undefined ? { env } : {}),
             ...(oauthClient !== undefined ? { oauthClient } : {}),
@@ -269,9 +270,9 @@ export function ServerDialog({ open, onOpenChange, server }: ServerDialogProps) 
         toasts.success(`Added ${status.config.name}`);
         if (rules.hasLogin) {
           // A failed check is no reason to keep the dialog: the server's own page says what is wrong.
-          const checked = await checkOAuth.mutateAsync(status.config.name).catch(() => undefined);
+          const checked = await checkOAuth.mutateAsync(status.id).catch(() => undefined);
           if (checked?.state === ServerRuntimeState.NeedsAuth) {
-            setSignInFor(status.config.name);
+            setSignInFor({ id: status.id, name: status.config.name });
             return;
           }
         }
@@ -328,7 +329,7 @@ export function ServerDialog({ open, onOpenChange, server }: ServerDialogProps) 
   };
 
   if (signInFor) {
-    return <SignInStep name={signInFor} onOpenChange={onOpenChange} />;
+    return <SignInStep server={signInFor} onOpenChange={onOpenChange} />;
   }
 
   return (

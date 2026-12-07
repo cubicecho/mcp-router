@@ -1,5 +1,6 @@
 import { conflict } from '@cubicecho/server-kit/graphql';
 import { installRequestSchema, oauthStartRequestSchema, updateServerRequestSchema } from '@mcp-router/shared';
+import { GraphQLUUID } from '@vantreeseba/drizzle-graphql';
 import { eq } from 'drizzle-orm';
 import {
   GraphQLBoolean,
@@ -17,7 +18,7 @@ import { listServerPrompts, listServerResources, listServerTools } from '../../g
 import { buildInstalledConfig, resolveServerName, uninstall } from '../../installer/installer.ts';
 import { constraintError } from '../database-errors.ts';
 import { handField, type PageArgs, page } from '../hand-field.ts';
-import { requireServerName, requireServerRow, runtimeFrom, runtimeOf, selectedRow } from '../lookups.ts';
+import { requireServer, requireServerRow, runtimeFrom, runtimeOf, selectedRow } from '../lookups.ts';
 import {
   ActivityEntryType,
   EditServerInputType,
@@ -31,13 +32,13 @@ import {
 } from '../types.ts';
 import { settleWrite, withoutNulls } from '../write-hooks.ts';
 
-/** A field that names one server. */
+/** A field about one server. */
 interface ServerArgs {
-  name: string;
+  id: string;
 }
 
-/** The `name` argument of every field about one server. */
-const NAME_ARG = { name: { type: new GraphQLNonNull(GraphQLString), description: "The server's name." } };
+/** The `id` argument of every field about one server. */
+const ID_ARG = { id: { type: new GraphQLNonNull(GraphQLUUID), description: "The server's id." } };
 
 /**
  * Writes a server's row and has the gateway take it in.
@@ -77,41 +78,39 @@ export function serverQueries(): GraphQLFieldConfigMap<unknown, Context> {
     serverRuntime: handField<ServerArgs>({
       type: new GraphQLNonNull(ServerRuntimeType),
       description: "One server's live state.",
-      args: NAME_ARG,
-      resolve: ({ name }, ctx) => runtimeOf(ctx, name),
+      args: ID_ARG,
+      resolve: ({ id }, ctx) => runtimeOf(ctx, id),
     }),
     serverTools: handField<ServerArgs & PageArgs>({
       type: listOf(McpToolType),
       description: 'The tools a server offers, asked of it now. Starts it if it is stopped.',
-      args: NAME_ARG,
+      args: ID_ARG,
       paged: true,
-      resolve: async ({ name, limit }, ctx) =>
-        page(await listServerTools(ctx.manager, requireServerName(ctx, name)), limit),
+      resolve: async ({ id, limit }, ctx) => page(await listServerTools(ctx.manager, requireServer(ctx, id)), limit),
     }),
     serverResources: handField<ServerArgs & PageArgs>({
       type: new GraphQLNonNull(McpResourceListingType),
       description: 'The resources and resource templates a server offers, asked of it now. `limit` applies to each.',
-      args: NAME_ARG,
+      args: ID_ARG,
       paged: true,
-      resolve: async ({ name, limit }, ctx) => {
-        const listing = await listServerResources(ctx.manager, requireServerName(ctx, name));
+      resolve: async ({ id, limit }, ctx) => {
+        const listing = await listServerResources(ctx.manager, requireServer(ctx, id));
         return { resources: page(listing.resources, limit), resourceTemplates: page(listing.resourceTemplates, limit) };
       },
     }),
     serverPrompts: handField<ServerArgs & PageArgs>({
       type: listOf(McpPromptType),
       description: 'The prompts a server offers, asked of it now.',
-      args: NAME_ARG,
+      args: ID_ARG,
       paged: true,
-      resolve: async ({ name, limit }, ctx) =>
-        page(await listServerPrompts(ctx.manager, requireServerName(ctx, name)), limit),
+      resolve: async ({ id, limit }, ctx) => page(await listServerPrompts(ctx.manager, requireServer(ctx, id)), limit),
     }),
     serverActivity: handField<ServerArgs & PageArgs>({
       type: listOf(ActivityEntryType),
       description: 'The calls recorded for a server since the router started, kept in memory only.',
-      args: NAME_ARG,
+      args: ID_ARG,
       paged: true,
-      resolve: ({ name, limit }, ctx) => page(ctx.manager.getActivity(requireServerName(ctx, name)), limit),
+      resolve: ({ id, limit }, ctx) => page(ctx.manager.getActivity(requireServer(ctx, id).id), limit),
     }),
   };
 }
@@ -168,49 +167,49 @@ export function serverMutations(Server: GraphQLObjectType): GraphQLFieldConfigMa
       type: new GraphQLNonNull(Server),
       description:
         "Edits a server. Moving a remote's URL to another origin signs it out, and so does changing its OAuth client.",
-      args: { ...NAME_ARG, input: { type: new GraphQLNonNull(EditServerInputType) } },
-      resolve: async ({ name, input }, ctx, info) => {
-        const row = await requireServerRow(ctx, name);
+      args: { ...ID_ARG, input: { type: new GraphQLNonNull(EditServerInputType) } },
+      resolve: async ({ id, input }, ctx, info) => {
+        const row = await requireServerRow(ctx, id);
         const update = parseOrThrow(updateServerRequestSchema, input, 'Server edit');
         const next = applyServerUpdate(serverFromRow(row), update);
-        const id = await writeServer(ctx, () =>
+        await writeServer(ctx, () =>
           ctx.db.update(servers).set(serverToRow(next)).where(eq(servers.id, row.id)).returning({ id: servers.id }),
         );
-        return selectedRow(info, ctx, 'servers', id);
+        return selectedRow(info, ctx, 'servers', row.id);
       },
     }),
     deleteServer: handField<ServerArgs>({
       type: new GraphQLNonNull(Server),
       description:
         'Removes a server: stops it, forgets its sign-in and deletes its installed package. Answers with it as it was.',
-      args: NAME_ARG,
-      resolve: async ({ name }, ctx, info) => {
-        const row = await requireServerRow(ctx, name);
+      args: ID_ARG,
+      resolve: async ({ id }, ctx, info) => {
+        const row = await requireServerRow(ctx, id);
         const before = await selectedRow(info, ctx, 'servers', row.id);
         await ctx.db.delete(servers).where(eq(servers.id, row.id));
         // Before the uninstall: the reconcile is what closes the child, and removing its install directory out from
         // under a live process leaves a half-deleted server.
         await settleWrite(ctx);
-        ctx.oauth.forget(name);
-        await uninstall(ctx.dataDir, name);
+        ctx.oauth.forget(row.id);
+        await uninstall(ctx.dataDir, row.name);
         return before;
       },
     }),
     restartServer: handField<ServerArgs>({
       type: new GraphQLNonNull(ServerRuntimeType),
       description: 'Stops a server and connects it again with its current config.',
-      args: NAME_ARG,
-      resolve: async ({ name }, ctx) => {
-        await ctx.manager.restart(requireServerName(ctx, name));
-        return runtimeOf(ctx, name);
+      args: ID_ARG,
+      resolve: async ({ id }, ctx) => {
+        await ctx.manager.restart(requireServer(ctx, id).id);
+        return runtimeOf(ctx, id);
       },
     }),
     clearServerActivity: handField<ServerArgs>({
       type: new GraphQLNonNull(GraphQLBoolean),
       description: "Empties a server's in-memory activity log. Always true.",
-      args: NAME_ARG,
-      resolve: ({ name }, ctx) => {
-        ctx.manager.clearActivity(requireServerName(ctx, name));
+      args: ID_ARG,
+      resolve: ({ id }, ctx) => {
+        ctx.manager.clearActivity(requireServer(ctx, id).id);
         return true;
       },
     }),
@@ -219,34 +218,34 @@ export function serverMutations(Server: GraphQLObjectType): GraphQLFieldConfigMa
       description:
         "Starts a remote server's OAuth sign-in. Open the answer's authorizationUrl in a window; the login sends it back to /oauth/callback.",
       args: {
-        ...NAME_ARG,
+        ...ID_ARG,
         origin: {
           type: new GraphQLNonNull(GraphQLString),
           description: "The UI's own origin. The sign-in window reports back to it.",
         },
       },
-      resolve: ({ name, origin }, ctx) => {
+      resolve: ({ id, origin }, ctx) => {
         const request = parseOrThrow(oauthStartRequestSchema, { origin }, 'Sign-in');
-        return ctx.oauth.start(requireServerName(ctx, name), request.origin);
+        return ctx.oauth.start(requireServer(ctx, id).id, request.origin);
       },
     }),
     checkServerOAuth: handField<ServerArgs>({
       type: new GraphQLNonNull(ServerRuntimeType),
       description:
         'Asks a remote server, without a token, whether it wants a sign-in. The add dialog calls it after an install.',
-      args: NAME_ARG,
-      resolve: async ({ name }, ctx) => {
-        await ctx.oauth.check(requireServerName(ctx, name));
-        return runtimeOf(ctx, name);
+      args: ID_ARG,
+      resolve: async ({ id }, ctx) => {
+        await ctx.oauth.check(requireServer(ctx, id).id);
+        return runtimeOf(ctx, id);
       },
     }),
     signOutServerOAuth: handField<ServerArgs>({
       type: new GraphQLNonNull(ServerRuntimeType),
       description: "Forgets a remote server's tokens. Its next call asks for a sign-in again.",
-      args: NAME_ARG,
-      resolve: async ({ name }, ctx) => {
-        await ctx.oauth.signOut(requireServerName(ctx, name));
-        return runtimeOf(ctx, name);
+      args: ID_ARG,
+      resolve: async ({ id }, ctx) => {
+        await ctx.oauth.signOut(requireServer(ctx, id).id);
+        return runtimeOf(ctx, id);
       },
     }),
   };

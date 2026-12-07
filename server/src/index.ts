@@ -104,7 +104,7 @@ async function main(): Promise<void> {
   const oauth = new OAuthService(store);
   const manager = new GatewayManager(() => store.getSettings(), oauth);
   // After a sign-in or sign-out, every connection of that server dials again with what is stored now.
-  oauth.setOnChange((name) => manager.resetServer(name));
+  oauth.setOnChange((serverId) => manager.resetServer(serverId));
   await manager.reconcile(store.getServers(), store.getWorkspaces());
   reconcileOnChange({ store, manager });
 

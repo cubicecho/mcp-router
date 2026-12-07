@@ -133,7 +133,7 @@ function RegistriesPage() {
                           </>
                         }
                         onConfirm={() =>
-                          remove.mutate(registry.name, toasts.outcome(`Deleted registry ${registry.name}`))
+                          remove.mutate(registry.id, toasts.outcome(`Deleted registry ${registry.name}`))
                         }
                         iconSlot={<Trash2 className="text-negative" />}
                       />
