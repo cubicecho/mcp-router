@@ -146,8 +146,8 @@ function NetworkDiscoveryCard({ status }: NetworkDiscoveryCardProps) {
       title="Network discovery"
       description={
         <>
-          This router describes its endpoints at <Code>/.well-known/ai-catalog.json</Code> either way. These switches
-          control the mDNS announcement (<Code>_mcp._tcp</Code>) and the search for servers on your network.
+          These switches control the mDNS announcement (<Code>_mcp._tcp</Code>) and the search for servers on your
+          network. Each endpoint says what it is through MCP itself.
         </>
       }
       contentClassName="flex flex-col gap-4"
@@ -155,7 +155,7 @@ function NetworkDiscoveryCard({ status }: NetworkDiscoveryCardProps) {
         <>
           <SettingRow
             title="Announce this router"
-            description={`Lets other tools on your network find it as “MCP Router on ${status.instanceId}”. Connecting still needs an API key.`}
+            description={`Lets other tools on your network find /mcp, each server and each workspace, under names starting “MCP Router on ${status.instanceId}”. ${status.mcpOpen ? 'They connect without a key while /mcp is open.' : 'Connecting needs an API key.'}`}
             actionSlot={({ titleId, descriptionId }) => (
               <Switch
                 checked={status.lanAdvertise}

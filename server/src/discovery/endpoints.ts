@@ -1,143 +1,114 @@
-import { type AdvertisedEndpoint, airIdentifier, createServerCard, type KeyValueInput } from '@cubicecho/mcp-discovery';
-import { ROUTER_TITLE, type ServerConfig, SourceType, type WorkspaceConfig } from '@mcp-router/shared';
+import { createHash } from 'node:crypto';
+import { type AdvertiseOptions, fitInstanceName } from '@cubicecho/mcp-discovery/mdns';
+import { ROUTER_NAME, ROUTER_TITLE } from '@mcp-router/shared';
+import { isMcpOpen } from '../config/env.ts';
 import type { ConfigStore } from '../config/store.ts';
-import { SERVER_VERSION } from '../core/version.ts';
 
-/** The reverse-DNS namespace every card's name starts with; the instance id is appended to it. */
-const CARD_NAMESPACE = 'io.github.cubicecho.mcp-router';
-
-/**
- * The `_meta` key that marks a card as served by a router, holding which kind of endpoint it is.
- *
- * @remarks
- * Another router skips every card that has it, so two routers never add each other's endpoints in a loop.
- */
-export const ROUTER_ROLE_META_KEY = 'io.github.cubicecho.mcp-router/role';
-
-/** The `_meta` key holding a proxied server's own registry name, e.g. `io.github.upstash/context7`. */
-const UPSTREAM_META_KEY = 'io.github.cubicecho.mcp-router/upstream';
-
-/** Which kind of router endpoint a card describes. */
-const RouterRole = { Aggregate: 'aggregate', Server: 'server', Workspace: 'workspace' } as const;
-
-/** The project's source, shown on every card. */
-const REPOSITORY = { url: 'https://github.com/cubicecho/mcp-router', source: 'github' } as const;
-
-/** The longest `description` and `title` a Server Card allows, in characters. */
-const CARD_TEXT_MAX_LENGTH = 100;
-
-/** The path of the aggregate endpoint. */
+/** The path of the aggregate endpoint; a server's and a workspace's are under it. */
 const AGGREGATE_PATH = '/mcp';
 
-/** The header every client must send; its value is never in the card. */
-const AUTH_HEADER: KeyValueInput = {
-  name: 'Authorization',
-  description: "Bearer <key>: an API key made in the router's Settings (x-api-key works too)",
-  isRequired: true,
-  isSecret: true,
-};
+/** The header a client sends its API key in (x-api-key works too); only its name is announced. */
+const AUTH_HEADER = 'Authorization';
 
-/**
- * Text cut to what a card field holds, with an ellipsis when it had to be cut.
- *
- * @param text - Any text.
- * @returns At most 100 characters.
- */
-function cardText(text: string): string {
-  const trimmed = text.trim();
-  const fits = trimmed.length <= CARD_TEXT_MAX_LENGTH;
-  if (fits) {
-    return trimmed;
-  }
-  return `${trimmed.slice(0, CARD_TEXT_MAX_LENGTH - 1).trimEnd()}…`;
-}
+/** What separates the router's own name from a door's in that door's instance name. */
+const DOOR_SEPARATOR = ': ';
 
-/** What one endpoint's card says besides its URL. */
-interface EndpointCard {
-  path: string;
-  /** The endpoint's name in the card's name and catalog id, e.g. `aggregate`, `context7`, `w-team`. */
+/** What every instance name a router announces starts with. */
+const ROUTER_INSTANCE_PREFIX = `${ROUTER_TITLE} on `;
+
+/** What separates a door's name from the hash that keeps it apart from another door's. */
+const TWIN_MARK = ' #';
+
+/** How many hex characters of its own name's hash end a door's name that another door's took. */
+const TWIN_HASH_CHARS = 6;
+
+/** A door before it is announced: its name as built, and its path. */
+interface Door {
   name: string;
-  title: string;
-  description: string;
-  meta: Record<string, string>;
+  path: string;
 }
 
 /**
- * The endpoint for one enabled server.
+ * The doors under the names they are announced under: each fitted to one DNS label, and kept apart when two fit to
+ * the same name (`foo.bar` and `foo-bar` both go on the wire as `foo-bar`).
  *
- * @param server - Its config.
- * @returns What its card says.
+ * @param doors - Each door with its name as built, every name different.
+ * @returns The doors in the same order. Of the doors that fit to one name, the one whose name fits as it is keeps
+ * it (else the first); each other one is announced as its own name, ` #` and 6 hex characters of that name's hash,
+ * fitted.
  */
-function serverEndpoint(server: ServerConfig): EndpointCard {
-  const meta: Record<string, string> = { [ROUTER_ROLE_META_KEY]: RouterRole.Server };
-  if (server.source.type === SourceType.Registry) {
-    meta[UPSTREAM_META_KEY] = server.source.serverName;
+function withInstanceNames(doors: readonly Door[]): Door[] {
+  const fitted = doors.map((door) => ({ ...door, fitted: fitInstanceName(door.name) }));
+  const keeperOf = new Map<string, Door>();
+  for (const door of fitted) {
+    const keeper = keeperOf.get(door.fitted);
+    const takesOver = keeper === undefined || (door.name === door.fitted && keeper.name !== door.fitted);
+    if (takesOver) {
+      keeperOf.set(door.fitted, door);
+    }
   }
-  return {
-    path: `${AGGREGATE_PATH}/${server.name}`,
-    name: server.name,
-    title: cardText(server.displayName ?? server.name),
-    description: cardText(server.description || `The ${server.name} MCP server, through mcp-router.`),
-    meta,
-  };
+  return fitted.map((door) => {
+    if (keeperOf.get(door.fitted) === door) {
+      return { name: door.fitted, path: door.path };
+    }
+    const hash = createHash('sha256').update(door.name).digest('hex').slice(0, TWIN_HASH_CHARS);
+    return { name: fitInstanceName(`${door.name}${TWIN_MARK}${hash}`), path: door.path };
+  });
 }
 
 /**
- * The endpoint for one enabled workspace.
+ * Whether an mDNS instance name is one a router announces a door under: `MCP Router on <instance>`, alone for the
+ * aggregate or followed by `: <door>`.
  *
- * @param workspace - Its config.
- * @returns What its card says.
+ * @param name - An instance name found on the network.
+ * @returns True for a router's door.
  */
-function workspaceEndpoint(workspace: WorkspaceConfig): EndpointCard {
-  return {
-    path: `${AGGREGATE_PATH}/w/${workspace.slug}`,
-    name: `w-${workspace.slug}`,
-    title: cardText(workspace.name),
-    description: cardText(workspace.description || `The ${workspace.name} workspace's servers, through mcp-router.`),
-    meta: { [ROUTER_ROLE_META_KEY]: RouterRole.Workspace },
-  };
+export function isRouterInstanceName(name: string): boolean {
+  return name.startsWith(ROUTER_INSTANCE_PREFIX);
 }
 
 /**
- * The MCP endpoints the router makes discoverable: the aggregate, every enabled server and every enabled workspace.
+ * Whether the name a server gives itself is a router's: `mcp-router` for the aggregate and a workspace,
+ * `mcp-router/<server>` for a proxied server.
+ *
+ * @param serverName - `serverInfo.name` from what the server said it is.
+ * @returns True for a router's door.
+ */
+export function isRouterServerName(serverName: string): boolean {
+  return serverName === ROUTER_NAME || serverName.startsWith(`${ROUTER_NAME}/`);
+}
+
+/**
+ * The MCP doors the router announces on the network, one mDNS instance each: the aggregate, every enabled server and
+ * every enabled workspace.
  *
  * @param store - Where the servers, workspaces and settings are read from; read on every call.
- * @returns The endpoints, each with a card builder that names the URL the request came in on.
+ * @param port - The port the router listens on.
+ * @returns What to announce for each door. Its instance name is `MCP Router on <instance>` for the aggregate, and
+ * that followed by `: <server>` or `: w/<slug>`, the door's path under `/mcp`, for the others; each as it goes on
+ * the wire (`withInstanceNames`), so the names are also what the router recognises as its own.
+ *
+ * @remarks
+ * Every door asks for an API key, unless the `openMcp` setting has opened them. What a door is (its name, version
+ * and capabilities) it says itself, through MCP.
  */
-export function discoveryEndpoints(store: ConfigStore): AdvertisedEndpoint[] {
+export function routerDoors(store: ConfigStore, port: number): AdvertiseOptions[] {
   const settings = store.getSettings();
-  const instance = settings.instanceId ?? 'router';
-  const headers = [AUTH_HEADER];
-  const aggregate: EndpointCard = {
-    path: AGGREGATE_PATH,
-    name: 'aggregate',
-    title: cardText(`${ROUTER_TITLE} on ${instance}`),
-    description: 'Every enabled server behind this mcp-router, with tools named <server>__<tool>.',
-    meta: { [ROUTER_ROLE_META_KEY]: RouterRole.Aggregate },
-  };
-  const cards = [
-    aggregate,
+  const router = `${ROUTER_INSTANCE_PREFIX}${settings.instanceId ?? 'router'}`;
+  const requiredHeaders = isMcpOpen(settings) ? [] : [AUTH_HEADER];
+  const doorPaths = [
     ...store
       .getServers()
       .filter((server) => server.enabled)
-      .map(serverEndpoint),
+      .map((server) => server.name),
     ...store
       .getWorkspaces()
       .filter((workspace) => workspace.enabled)
-      .map(workspaceEndpoint),
+      .map((workspace) => `w/${workspace.slug}`),
   ];
-  return cards.map(({ path, name, title, description, meta }) => ({
-    path,
-    identifier: airIdentifier(`${instance}.mcp-router`, name),
-    card: ({ endpointUrl }) =>
-      createServerCard({
-        name: `${CARD_NAMESPACE}.${instance}/${name}`,
-        version: SERVER_VERSION,
-        title,
-        description,
-        repository: REPOSITORY,
-        remotes: [{ type: 'streamable-http', url: endpointUrl, headers }],
-        _meta: meta,
-      }),
-  }));
+  const doors = [
+    { name: router, path: AGGREGATE_PATH },
+    ...doorPaths.map((door) => ({ name: `${router}${DOOR_SEPARATOR}${door}`, path: `${AGGREGATE_PATH}/${door}` })),
+  ];
+  return withInstanceNames(doors).map(({ name, path }) => ({ name, port, path, requiredHeaders }));
 }

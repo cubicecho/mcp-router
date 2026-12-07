@@ -28,13 +28,13 @@ const INSTALL_REMOTE = `mutation($name: String!) {
 
 /** One server found on the network, as discovery reports it. */
 const FOUND: DiscoveredServer = {
-  key: 'MCP Skills on nas/skills',
-  cardName: 'io.github.cubicecho.mcp-skills.nas/skills',
-  description: 'Skills',
+  key: 'MCP Skills on nas',
+  name: 'skills',
   version: '1.0.0',
-  host: 'MCP Skills on nas',
+  host: 'nas.local',
   url: 'http://nas.local:3000/mcp',
   requiredHeaders: [],
+  needsCredentials: false,
   suggestedName: 'skills',
   state: DiscoveredServerState.Available,
 };

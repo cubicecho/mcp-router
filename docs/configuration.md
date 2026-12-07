@@ -136,10 +136,10 @@ restarting.
   // key" in Settings → General). Off by default. Refused at a public address (PUBLIC_URL), and it closes
   // by itself when the router moves to one. /graphql and /admin/mcp always need a credential.
   "openMcp": false,
-  // This router's name on the network, in its Server Cards and mDNS announcement.
+  // This router's name on the network, in its mDNS instance names.
   // Written from the hostname on first run, then kept.
   "instanceId": "nas",
-  // Announce the router on the local network over mDNS (_mcp._tcp). Off by default.
+  // Announce each of the router's MCP endpoints on the local network over mDNS (_mcp._tcp). Off by default.
   "lanAdvertise": false,
   // Look for MCP servers on the local network and offer them on the Servers page.
   "lanDiscovery": true,

@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Plus } from '@/components/ui/icons';
 import type { LanServer } from '@/lib/api';
 import { useSetDismissed } from '@/lib/queries';
+import { serverLabel } from '@/lib/server-name';
 import { useToasts } from '@/lib/toast';
 import { AddFoundServerDialog } from './add-found-server-dialog.tsx';
 
@@ -25,7 +26,7 @@ export function FoundServersCard({ servers }: FoundServersCardProps) {
   const dismiss = (server: LanServer) => {
     setDismissed.mutate(
       { key: server.key, dismissed: true },
-      toasts.outcome(`Dismissed ${server.title ?? server.cardName}`, {
+      toasts.outcome(`Dismissed ${serverLabel(server.key, server.title ?? undefined)}`, {
         description: 'Offer it again from Settings, on the Network tab.',
       }),
     );
@@ -40,8 +41,11 @@ export function FoundServersCard({ servers }: FoundServersCardProps) {
         description="MCP servers that other machines on your network announce. Add one to use it through this router."
         contentClassName="flex flex-col gap-2"
         contentSlot={servers.map((server) => {
-          const title = server.title ?? server.cardName;
+          const title = serverLabel(server.key, server.title ?? undefined);
           const needsToken = server.requiredHeaders.length > 0;
+          const about = server.needsCredentials
+            ? 'Asks for credentials before it says what it is.'
+            : `${server.name ?? ''} ${server.version ?? ''}`.trim();
           return (
             // Stacked on a phone, so the badge and buttons never squeeze the name to a sliver.
             <div key={server.key} className="flex flex-col gap-1 sm:flex-row sm:items-center">
@@ -50,12 +54,15 @@ export function FoundServersCard({ servers }: FoundServersCardProps) {
                 title={title}
                 description={
                   <>
-                    {server.description} <span className="font-mono text-foreground/60">{server.url}</span>
+                    {about} <span className="font-mono text-foreground/60">{server.url}</span>
                   </>
                 }
               />
               <div className="flex shrink-0 items-center gap-2 px-3 pb-2 sm:pb-0">
                 {needsToken && <Badge variant="secondary">Needs a token</Badge>}
+                {needsToken === false && server.needsCredentials && (
+                  <Badge variant="secondary">Needs credentials</Badge>
+                )}
                 <Button
                   size="sm"
                   variant="outline"

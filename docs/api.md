@@ -119,7 +119,20 @@ the status the code maps to (`NOT_FOUND` 404, `UNAUTHENTICATED` 401, …).
 
 ## Discovery
 
-| Endpoint | Purpose |
-| --- | --- |
-| `GET /.well-known/ai-catalog.json` | Lists the aggregate, every enabled server and every enabled workspace. Public |
-| `GET <endpoint>/server-card` | That endpoint's [MCP Server Card](https://modelcontextprotocol.io/seps/2127-mcp-server-cards). Public; says an API key is needed but never carries one |
+The router serves no discovery documents: there is no AI Catalog and no Server Card. With **Announce this router** on,
+each MCP endpoint (the aggregate, every enabled server and every enabled workspace) is announced over mDNS as an
+`_mcp._tcp` service of its own, and says what it is through MCP itself.
+
+| Instance name | Path | TXT `headers` |
+| --- | --- | --- |
+| `MCP Router on <instanceId>` | `/mcp` | `Authorization` |
+| `MCP Router on <instanceId>: <server>` | `/mcp/<server>` | `Authorization` |
+| `MCP Router on <instanceId>: w/<slug>` | `/mcp/w/<slug>` | `Authorization` |
+
+`headers` names the header a client must send, never its value, and is left out while `openMcp` has opened the
+endpoints. A `.` in a name is announced as `-`, and a name longer than a DNS label (63 bytes) is cut, and ends in `~`
+and six hex characters of a hash of the whole name. When two endpoints would go out under the same name (a server
+`foo.bar` beside `foo-bar`), the one whose name has no dot keeps it, and the other ends in ` #` and six hex characters
+of a hash of its name. A client learns what an endpoint is from `server/discover`, or from `initialize` on this router, which is
+still on the 2025 protocol: `serverInfo.name` is `mcp-router` for the aggregate and a workspace, and
+`mcp-router/<server>` for a server. Both need the key.

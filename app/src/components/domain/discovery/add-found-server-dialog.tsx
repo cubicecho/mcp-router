@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Code } from '@/components/ui/code';
 import type { LanServer } from '@/lib/api';
 import { useInstallServer } from '@/lib/queries';
-import { serverNameError } from '@/lib/server-name';
+import { serverLabel, serverNameError } from '@/lib/server-name';
 import { useToasts } from '@/lib/toast';
 
 const FORM_ID = 'add-found-server-form';
@@ -71,7 +71,7 @@ export function AddFoundServerDialog({ server, open, onOpenChange }: AddFoundSer
           transport: { type: 'streamable-http', url: server.url, headers },
           env: {},
           enabled: true,
-          discovered: { key: server.key, cardName: server.cardName },
+          discovered: { key: server.key, ...(server.name ? { name: server.name } : {}) },
         });
         toasts.success(`Added ${added.config.name}`);
         onOpenChange(false);
@@ -80,7 +80,8 @@ export function AddFoundServerDialog({ server, open, onOpenChange }: AddFoundSer
       }
     },
   });
-  const title = server.title ?? server.cardName;
+  const title = serverLabel(server.key, server.title ?? undefined);
+  const asksUnnamedCredentials = server.needsCredentials && server.requiredHeaders.length === 0;
 
   return (
     <DialogLayout
@@ -118,6 +119,12 @@ export function AddFoundServerDialog({ server, open, onOpenChange }: AddFoundSer
             description="Its route on this router: /mcp/<name>."
             validators={{ onChange: ({ value }) => serverNameError(value) }}
           />
+          {asksUnnamedCredentials && (
+            <p className="text-sm text-muted-foreground">
+              It asks for credentials before it says what it is, and its announcement names no header for them. If it
+              signs in with OAuth, sign in from its page once it is added; otherwise add its headers there.
+            </p>
+          )}
           {server.requiredHeaders.map((header, index) => (
             <PasswordField
               key={header}

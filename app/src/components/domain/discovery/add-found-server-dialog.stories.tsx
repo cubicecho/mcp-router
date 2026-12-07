@@ -44,7 +44,7 @@ export const AddsItWithTheTokenAsABearerHeader: Story = {
           transport: { type: 'streamable-http', url: found.url, headers: { Authorization: 'Bearer secret-token' } },
           env: {},
           enabled: true,
-          discovered: { key: found.key, cardName: found.cardName },
+          discovered: { key: found.key, name: found.name },
         },
       }),
     );
@@ -76,6 +76,25 @@ export const AddsOneThatNeedsNoToken: Story = {
         expect.objectContaining({
           input: expect.objectContaining({ transport: { type: 'streamable-http', url: found.url, headers: {} } }),
         }),
+      ),
+    );
+  },
+};
+
+export const SaysWhenItAsksForCredentialsItDoesNotName: Story = {
+  args: {
+    server: discoveredServer({ name: null, version: null, requiredHeaders: [], needsCredentials: true }),
+  },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body);
+    const dialog = within(await body.findByRole('dialog', { name: 'Add MCP Skills on nas' }));
+    await expect(dialog.getByText(/asks for credentials before it says what it is/)).toBeVisible();
+    await expect(dialog.queryByLabelText(/^Token/)).not.toBeInTheDocument();
+    await userEvent.click(dialog.getByRole('button', { name: 'Add server' }));
+    await waitFor(() =>
+      expect(apiRequest).toHaveBeenCalledWith(
+        INSTALL_ROUTE,
+        expect.objectContaining({ input: expect.objectContaining({ discovered: { key: found.key } }) }),
       ),
     );
   },

@@ -323,23 +323,23 @@ add or edit dialog and enter its client ID and secret.
 
 ### Network discovery
 
-The router describes its endpoints so other tools can find them without being given each URL:
-`GET /.well-known/ai-catalog.json` lists the aggregate, every enabled server and every enabled workspace, each
-with an [MCP Server Card](https://modelcontextprotocol.io/seps/2127-mcp-server-cards) at
-`<endpoint>/server-card`. Both are public. A card says an API key is needed but never carries one.
-
 With **Look for servers on the network** on (the default), the router watches for MCP servers other machines
 announce over mDNS, such as [mcp-skills-manager](https://github.com/cubicecho/mcp-skills-manager) with its
-advertising on. Each one shows on the Servers page under **Found on your network**:
+advertising on. The router asks each one what it is (MCP's `server/discover`, or `initialize` on an older server),
+and shows it on the Servers page under **Found on your network**:
 
-- **Add** opens a dialog for its local name and any token it needs, and adds it as a remote server.
+- **Add** opens a dialog for its local name and any token it needs, and adds it as a remote server. A server that
+  wants credentials before it says what it is shows under the name it is announced with.
 - **Dismiss** hides it until you offer it again from Settings.
 
 Nothing is added without you. Other routers' endpoints are never offered, so two routers can't add each other
 in a loop. A server added this way remembers where it came from, and when it shows up at a new address the
 router points the config there.
 
-**Announce this router** (off by default) makes the router itself findable as `MCP Router on <instanceId>`.
+**Announce this router** (off by default) announces each of the router's MCP endpoints as its own mDNS service:
+the aggregate as `MCP Router on <instanceId>`, a server as `MCP Router on <instanceId>: <server>` and a workspace as
+`MCP Router on <instanceId>: w/<slug>`, each saying it needs an API key. The router serves no AI Catalog or Server
+Cards; [docs/api.md](https://github.com/cubicecho/mcp-router/blob/main/docs/api.md#discovery) has the details.
 mDNS needs multicast, which Docker's default bridge network drops. In a container, use `network_mode: host`
 for discovery to work in either direction. All of this comes from
 [`@cubicecho/mcp-discovery`](https://github.com/cubicecho/mcp-discovery).
