@@ -1,6 +1,5 @@
+import { type McpServer, ResourceTemplate } from '@cubicecho/mcp-host';
 import { CallVia, type StoredWorkspace, workspaceFileSchema } from '@mcp-router/shared';
-import { type McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { ListResourceTemplatesRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ActivityRecord } from '../activity-log.ts';
 import { workspaceInstanceKey } from '../instance-key.ts';
@@ -27,7 +26,7 @@ import { storedWorkspace, testId } from './fixtures/ids.ts';
 const withTool =
   (name: string) =>
   (server: McpServer): void => {
-    server.tool(name, 'Does nothing.', {}, () => ({ content: [] }));
+    server.registerTool(name, { description: 'Does nothing.' }, () => ({ content: [] }));
   };
 
 /**
@@ -36,8 +35,8 @@ const withTool =
  * @param server - The server to define on.
  */
 const withResources = (server: McpServer): void => {
-  server.resource('note', 'note://a', async (uri) => ({ contents: [{ uri: uri.href, text: 'a' }] }));
-  server.resource('item', new ResourceTemplate('item://{id}', { list: undefined }), async (uri) => ({
+  server.registerResource('note', 'note://a', {}, async (uri) => ({ contents: [{ uri: uri.href, text: 'a' }] }));
+  server.registerResource('item', new ResourceTemplate('item://{id}', { list: undefined }), {}, async (uri) => ({
     contents: [{ uri: uri.href, text: 'item' }],
   }));
 };
@@ -48,7 +47,7 @@ const withResources = (server: McpServer): void => {
  * @param server - The server to define on.
  */
 const withPrompt = (server: McpServer): void => {
-  server.prompt('greet', 'Says hello.', () => ({ messages: [] }));
+  server.registerPrompt('greet', { description: 'Says hello.' }, () => ({ messages: [] }));
 };
 
 /**
@@ -109,7 +108,7 @@ describe('server listings', () => {
     gateway = await startGateway({
       a: (server) => {
         withResources(server);
-        server.server.setRequestHandler(ListResourceTemplatesRequestSchema, () => {
+        server.server.setRequestHandler('resources/templates/list', () => {
           throw new Error('templates broke');
         });
       },

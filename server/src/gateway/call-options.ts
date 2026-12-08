@@ -1,38 +1,50 @@
+import { errorMessage } from '@cubicecho/server-kit/graphql';
 import type { RequestOptions } from '@modelcontextprotocol/client';
-import type { Server } from '@modelcontextprotocol/sdk/server/index.js';
-import type { RequestHandlerExtra } from '@modelcontextprotocol/sdk/shared/protocol.js';
-import type { ServerNotification, ServerRequest } from '@modelcontextprotocol/sdk/types.js';
+import type { DownstreamClient } from './downstream.ts';
 import { McpNotification } from './mcp-method.ts';
-import { pushNotification } from './notifications.ts';
-
-/** What a request handler on a proxy server is handed beside the request. */
-export type UpstreamExtra = RequestHandlerExtra<ServerRequest, ServerNotification>;
+import type { UpstreamCaller, UpstreamContext } from './upstream.ts';
 
 /**
- * Builds the options a proxied `tools/call` is sent downstream with, from the upstream request it answers.
+ * Sends a proxied `tools/call` downstream, relaying its progress to the upstream request, and answers once every
+ * relayed notice has been written.
  *
- * @param server - The session's proxy server, which relayed progress is pushed to.
- * @param extra - The upstream request's own extra: its abort signal and its `_meta`.
+ * @param client - The downstream client.
+ * @param params - The call, under the downstream's own tool name.
+ * @param caller - The upstream request, which relayed progress is sent to.
+ * @param ctx - The upstream request's own context: its abort signal and its `_meta`.
  * @param timeoutMs - How long the downstream call may take.
- * @returns The signal, the timeout, and a progress relay when the caller asked for progress, as the downstream (SDK v2)
- *   client takes them.
+ * @returns The downstream's result.
  *
  * @remarks
  * Without these a cancelled call kept running downstream, progress went nowhere, and every call was cut off at 60s.
- * Progress reported against the SDK's own token is re-sent under the caller's on the session's standalone stream,
- * since a JSON-mode transport silently drops a notification tied to a request. No `resetTimeoutOnProgress`: a bound a
- * server can hold open by talking is not one.
+ * Progress reported against the SDK's own token is re-sent under the caller's, tied to the caller's request, so it
+ * rides that request's own response stream on either era. No `resetTimeoutOnProgress`: a bound a server can hold open
+ * by talking is not one.
+ *
+ * The result waits for the relay because the result ends that stream: a notice still being written when it went out
+ * could be lost.
  */
-export function callOptions(server: Server, extra: UpstreamExtra, timeoutMs: number): RequestOptions {
-  const progressToken = extra._meta?.progressToken;
-  return {
-    signal: extra.signal,
-    timeout: timeoutMs,
-    ...(progressToken === undefined
-      ? {}
-      : {
-          onprogress: (progress) =>
-            pushNotification(server, { method: McpNotification.Progress, params: { ...progress, progressToken } }),
+export async function relayedCall(
+  client: DownstreamClient,
+  params: Parameters<DownstreamClient['callTool']>[0],
+  caller: UpstreamCaller,
+  ctx: UpstreamContext,
+  timeoutMs: number,
+): Promise<Awaited<ReturnType<DownstreamClient['callTool']>>> {
+  const progressToken = ctx.mcpReq._meta?.progressToken;
+  let relayed = Promise.resolve();
+  const options: RequestOptions = { signal: ctx.mcpReq.signal, timeout: timeoutMs };
+  if (progressToken !== undefined) {
+    options.onprogress = (progress) => {
+      const sent = caller.notify({ method: McpNotification.Progress, params: { ...progress, progressToken } });
+      relayed = relayed.then(() =>
+        sent.catch((err: unknown) => {
+          console.warn(`[gateway] failed to relay progress: ${errorMessage(err)}`);
         }),
-  };
+      );
+    };
+  }
+  const result = await client.callTool(params, options);
+  await relayed;
+  return result;
 }

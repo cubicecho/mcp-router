@@ -1,5 +1,5 @@
 import type { Client } from '@modelcontextprotocol/client';
-import type { Server } from '@modelcontextprotocol/sdk/server/index.js';
+import type { UpstreamCaller } from './upstream.ts';
 
 /** A connected downstream client, as the gateway manager hands it out. */
 export type DownstreamClient = Client;
@@ -9,11 +9,11 @@ export type DownstreamClient = Client;
  *
  * @remarks
  * Every path to a downstream is handed this in place of the client itself, so the redial of a lost session (see
- * `GatewayManager.withClient`) cannot be stepped around. `session` is the upstream session the request is made for,
- * where the server's questions and log lines go while it runs.
+ * `GatewayManager.withClient`) cannot be stepped around. `caller` is the upstream request it is made for, where the
+ * server's questions, progress and log lines go while it runs.
  */
 export type WithClient = <R>(
   name: string,
   run: (client: DownstreamClient) => Promise<R>,
-  session?: Server,
+  caller?: UpstreamCaller,
 ) => Promise<R>;

@@ -4,9 +4,8 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { createMcpHttpHandler, createMcpServer } from '@cubicecho/mcp-host';
 import { ErrorCode, HttpStatus, MS_PER_MINUTE } from '@mcp-router/shared';
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestAuth, mintTestKey } from '../../auth/__tests__/test-auth.ts';
@@ -47,6 +46,17 @@ async function startUpstream(): Promise<Upstream> {
   const state: Omit<Upstream, 'url' | 'close'> = { valid: new Set(), tokenRequests: [], codes: new Map() };
   let base = '';
   let refreshes = 0;
+  const mcp = createMcpHttpHandler(
+    createMcpServer({
+      name: 'protected',
+      version: '1.0.0',
+      register(server) {
+        server.registerTool('hello', { description: 'Says hello.' }, () => ({
+          content: [{ type: 'text', text: 'hi' }],
+        }));
+      },
+    }),
+  );
   const json = (res: ServerResponse, status: number, body: unknown) => {
     res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
   };
@@ -107,13 +117,7 @@ async function startUpstream(): Promise<Upstream> {
           .end();
         return;
       }
-      const raw = await readBody(req);
-      const mcp = new McpServer({ name: 'protected', version: '1.0.0' });
-      mcp.registerTool('hello', { description: 'Says hello.' }, () => ({ content: [{ type: 'text', text: 'hi' }] }));
-      const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
-      res.on('close', () => void mcp.close());
-      await mcp.connect(transport);
-      await transport.handleRequest(req, res, raw ? JSON.parse(raw) : undefined);
+      await mcp(req, res);
       return;
     }
     res.writeHead(HttpStatus.NotFound).end();
@@ -123,7 +127,11 @@ async function startUpstream(): Promise<Upstream> {
   return {
     ...state,
     url: `${base}/mcp`,
-    close: () => new Promise((resolve) => server.close(() => resolve())),
+    close: async () => {
+      await mcp.close();
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    },
   };
 }
 

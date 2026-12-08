@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { LEGACY_PROTOCOL_VERSIONS } from '@cubicecho/mcp-host';
 import { errorMessage } from '@cubicecho/server-kit/graphql';
 import {
   HttpStatus,
@@ -15,11 +16,10 @@ import {
 import {
   auth,
   extractWWWAuthenticateParams,
+  type FetchLike,
   type OAuthClientProvider,
   type OAuthDiscoveryState,
-} from '@modelcontextprotocol/sdk/client/auth.js';
-import type { FetchLike } from '@modelcontextprotocol/sdk/shared/transport.js';
-import { LATEST_PROTOCOL_VERSION } from '@modelcontextprotocol/sdk/types.js';
+} from '@modelcontextprotocol/client';
 import { publicUrl } from '../config/env.ts';
 import type { ConfigStore } from '../config/store.ts';
 import { OAUTH_DEFAULTS } from '../core/defaults.ts';
@@ -29,6 +29,11 @@ import { type OAuthBackend, type PendingFlow, type SigningInServer, StoredOAuthP
 
 /** How long a started sign-in lasts, in ms. */
 const FLOW_TTL_MS = OAUTH_DEFAULTS.flowTtlMinutes * MS_PER_MINUTE;
+/**
+ * The revision the sign-in probe's `initialize` names: only the 2025 era has an `initialize`, and a server that wants a
+ * sign-in answers 401 before it reads the version anyway.
+ */
+const [NEWEST_LEGACY_VERSION] = LEGACY_PROTOCOL_VERSIONS;
 
 /** What the gateway asks about a remote server's sign-in. */
 export interface RemoteAuth {
@@ -536,7 +541,7 @@ export class OAuthService implements OAuthBackend, RemoteAuth {
         id: 0,
         method: 'initialize',
         params: {
-          protocolVersion: LATEST_PROTOCOL_VERSION,
+          protocolVersion: NEWEST_LEGACY_VERSION,
           capabilities: {},
           clientInfo: { name: ROUTER_NAME, version: SERVER_VERSION },
         },

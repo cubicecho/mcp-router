@@ -120,7 +120,7 @@ restarting.
   // Idle lifetime of an MCP session before the router reclaims it (ms).
   // Sessions normally end on a client DELETE; this bounds abandoned ones.
   "sessionIdleTimeoutMs": 1800000,
-  // Hard cap on concurrent live MCP sessions; least-recently-active evicted past it.
+  // Cap on live 2025-era MCP sessions per endpoint; a new one past it is refused with 503.
   "maxSessions": 1000,
   // How long a downstream connect (spawn + MCP initialize) may take before the
   // router gives up on it, in milliseconds. Bounds a server that starts and then

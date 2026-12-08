@@ -14,8 +14,7 @@ import { SERVER_VERSION } from '../core/version.ts';
 import type { DB } from '../db/client.ts';
 import { idleLanServers, type LanServers } from '../discovery/lan-servers.ts';
 import type { GatewayManager } from '../gateway/manager.ts';
-import { createMcpRouter } from '../gateway/routes.ts';
-import { SessionRegistry } from '../gateway/session-registry.ts';
+import { createMcpRouter, McpEndpoints } from '../gateway/routes.ts';
 import { createAdminMcpHandler } from '../graphql/admin-mcp.ts';
 import { createSchema } from '../graphql/build-schema.ts';
 import { createGraphQLHandler, GRAPHQL_PATH } from '../graphql/handler.ts';
@@ -121,13 +120,13 @@ export function createApp(deps: AppDeps): BuiltApp {
   mountAuthRedirects(app, { auth, serverUrl: auth.options.baseURL, appUrl: auth.options.baseURL });
 
   const lanServers = deps.lanServers ?? idleLanServers();
-  const sessions = new SessionRegistry(() => store.getSettings());
+  const endpoints = new McpEndpoints();
   // The proxied servers take an API key only, in Authorization: Bearer or x-api-key.
   app.use(
     '/mcp',
     originGuard,
     createApiKeyMiddleware(auth, { isOpen: () => isMcpOpen(store.getSettings()) }),
-    createMcpRouter({ store, manager, sessions }),
+    createMcpRouter({ store, manager, endpoints }),
   );
 
   // The management API, as GraphQL for the UI and as MCP tools for agents, under the same body cap (the express.json
@@ -164,7 +163,7 @@ export function createApp(deps: AppDeps): BuiltApp {
 
   app.use(errorMiddleware);
   const closeSessions = async (): Promise<void> => {
-    await Promise.all([sessions.closeAll(), adminMcp.close()]);
+    await Promise.all([endpoints.closeAll(), adminMcp.close()]);
   };
   return { app, closeSessions };
 }

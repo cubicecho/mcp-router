@@ -1,5 +1,5 @@
+import type { McpServer } from '@cubicecho/mcp-host';
 import { type StoredServer, type StoredWorkspace, serverConfigSchema, settingsFileSchema } from '@mcp-router/shared';
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { GatewayManager } from '../../manager.ts';
 import type { ServerLookup } from '../../members.ts';
 import { storedServer } from './ids.ts';

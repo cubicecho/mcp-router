@@ -1,6 +1,5 @@
 import type { Server } from 'node:http';
 import { keepAliveFetch } from '@cubicecho/agent-mcp-pool';
-import type { FetchLike } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { keepAliveTimeoutMs, outboundKeepAliveTimeoutMs } from '../config/env.ts';
 
 /**
@@ -25,6 +24,6 @@ export function tuneInbound(server: Server, env?: NodeJS.ProcessEnv): number {
  * @remarks
  * Holding the connection lets a proxied call after a pause skip the TLS handshake.
  */
-export function outboundFetch(env?: NodeJS.ProcessEnv): FetchLike {
+export function outboundFetch(env?: NodeJS.ProcessEnv): ReturnType<typeof keepAliveFetch> {
   return keepAliveFetch(outboundKeepAliveTimeoutMs(env));
 }

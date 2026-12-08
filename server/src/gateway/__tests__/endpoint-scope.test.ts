@@ -1,9 +1,5 @@
 import path from 'node:path';
 import { CallVia, serverConfigSchema, settingsFileSchema } from '@mcp-router/shared';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { Server } from '@modelcontextprotocol/sdk/server/index.js';
-import { LoggingMessageNotificationSchema } from '@modelcontextprotocol/sdk/types.js';
 import { describe, expect, it } from 'vitest';
 import {
   type EndpointScope,
@@ -13,11 +9,11 @@ import {
   scopedDeps,
   scopedInstructions,
   scopeNames,
-  serverScope,
 } from '../endpoint-scope.ts';
 import { workspaceInstanceKey } from '../instance-key.ts';
 import { GatewayManager } from '../manager.ts';
-import { McpMethod } from '../mcp-method.ts';
+import { McpMethod, McpNotification } from '../mcp-method.ts';
+import { OutputSchemas } from '../output-schemas.ts';
 import { remoteConfig, UNREACHABLE_URL } from './fixtures/gateway-harness.ts';
 import { storedServer, storedWorkspace, testId } from './fixtures/ids.ts';
 import { serveRemote } from './fixtures/remote-server.ts';
@@ -62,17 +58,11 @@ describe('keyFor', () => {
   });
 });
 
-describe('serverScope', () => {
-  it("reaches one server's own instance by its id", () => {
-    expect(serverScope({ id: testId('a'), name: 'a' }).servers()).toEqual([{ name: 'a', key: testId('a') }]);
-  });
-});
-
 describe('scopedDeps', () => {
   it("records counts and activity on the scope's instance, and lists the scope's names", async () => {
     const manager = new GatewayManager(() => settings);
     await manager.reconcile([remoteConfig('a', UNREACHABLE_URL)], [acme]);
-    const deps = scopedDeps(manager, acmeScope());
+    const deps = scopedDeps(manager, acmeScope(), new OutputSchemas());
 
     deps.recordToolCount('a', 3);
     deps.recordActivity('a', {
@@ -125,16 +115,13 @@ describe('relayNotifications', () => {
       ],
       [acme],
     );
-    const session = new Server({ name: 'session', version: '1.0.0' }, { capabilities: { logging: {} } });
-    const client = new Client({ name: 'test', version: '1.0.0' });
     const received: unknown[] = [];
-    client.setNotificationHandler(LoggingMessageNotificationSchema, (notification) => {
-      received.push(notification.params.data);
-    });
-    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-    await session.connect(serverTransport);
-    await client.connect(clientTransport);
-    const unsubscribe = relayNotifications(manager, acmeScope(), session);
+    const deliver = (notification: { method: string; params?: Record<string, unknown> }) => {
+      if (notification.method === McpNotification.Message) {
+        received.push(notification.params?.data);
+      }
+    };
+    const unsubscribe = relayNotifications(manager, acmeScope(), deliver, true);
     try {
       await manager.withClient(testId('a'), (downstream) => downstream.callTool({ name: 'log', arguments: {} }));
       await manager.withClient(acmeA, (downstream) => downstream.callTool({ name: 'log', arguments: {} }));
@@ -142,7 +129,6 @@ describe('relayNotifications', () => {
       await expect.poll(() => received).toEqual(['working']);
     } finally {
       unsubscribe();
-      await client.close();
       await manager.stopAll();
     }
   });

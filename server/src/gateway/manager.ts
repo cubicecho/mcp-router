@@ -27,8 +27,6 @@ import {
   type WorkspaceMember,
 } from '@mcp-router/shared';
 import type { Client } from '@modelcontextprotocol/client';
-import type { Server } from '@modelcontextprotocol/sdk/server/index.js';
-import type { Notification } from '@modelcontextprotocol/sdk/types.js';
 import { GATEWAY_DEFAULTS } from '../core/defaults.ts';
 import { errorForStatus, httpUpstreamFailed } from '../core/errors.ts';
 import { SERVER_VERSION } from '../core/version.ts';
@@ -40,6 +38,7 @@ import { forwardElicitation, InFlightLedger } from './in-flight.ts';
 import { type InstanceKey, isBaseServerKey, type ScopedServer, workspaceInstanceKey } from './instance-key.ts';
 import { McpNotification } from './mcp-method.ts';
 import { SubscriptionLedger } from './subscriptions.ts';
+import type { UpstreamCaller, UpstreamNotification } from './upstream.ts';
 
 /** The pool's word for a stdio connection. */
 const POOL_TRANSPORT_STDIO = 'stdio' as const;
@@ -362,6 +361,25 @@ export class GatewayManager {
       // `refreshMs` is inert without an index. `pingAfterMs` keeps its default, so a use after five quiet minutes
       // pings first and finds a dropped remote session before a call spends its timeout on it.
     });
+    this.pool.onNotification((key, notification) => this.relayPinnedLog(key, notification));
+  }
+
+  /**
+   * Sends a downstream log line to the one upstream request it can be pinned on, on that request's own stream.
+   *
+   * @param key - The instance that logged.
+   * @param notification - Any downstream notification; only a log line with a sole upstream request in flight is sent.
+   *
+   * @remarks
+   * Tied to the request rather than pushed to its session, so it reaches a 2026-07-28 client too, which has no other
+   * stream to hear it on. `onNotification` keeps such a line from everyone else.
+   */
+  private relayPinnedLog(key: InstanceKey, notification: UpstreamNotification): void {
+    const isLog = notification.method === McpNotification.Message;
+    const owner = isLog ? this.inFlight.sole(key)?.caller : undefined;
+    owner?.notify(notification).catch((err: unknown) => {
+      console.warn(`[gateway] failed to relay a log line from "${key}": ${errorMessage(err)}`);
+    });
   }
 
   /**
@@ -456,8 +474,8 @@ export class GatewayManager {
    * @typeParam T - What the request resolves to.
    * @param key - The instance to reach.
    * @param run - The request. Called a second time, with the new client, after a redial.
-   * @param [session] - The upstream session the request is made for: while it is the only request in flight on the
-   * instance, the server's log lines and questions go to that session alone (see `InFlightLedger`).
+   * @param [caller] - The upstream request it is made for: while it is the only request in flight on the instance, the
+   * server's log lines and questions go to that request alone (see `InFlightLedger`).
    * @returns What `run` resolved to; what it rejects with is rethrown untouched.
    * @throws A refusal by the pool, as `getClient` throws it.
    *
@@ -466,9 +484,9 @@ export class GatewayManager {
    * request `404` or `400` without closing anything, so the row stays `ready` and is never reaped. Both are refusals
    * before dispatch, which is what makes the second attempt safe for a `tools/call`.
    */
-  async withClient<T>(key: InstanceKey, run: (client: Client) => Promise<T>, session?: Server): Promise<T> {
+  async withClient<T>(key: InstanceKey, run: (client: Client) => Promise<T>, caller?: UpstreamCaller): Promise<T> {
     try {
-      return await this.inFlight.track(key, session, () =>
+      return await this.inFlight.track(key, caller, () =>
         this.pool.use(key, (client) => {
           this.observe(key, client);
           return run(client);
@@ -486,7 +504,8 @@ export class GatewayManager {
    * @param key - The instance that asked.
    * @param params - The question, forwarded untouched.
    * @param signal - Aborts when the downstream gives up on it.
-   * @returns The session's answer; `decline` when no one session can be named, or its client cannot answer.
+   * @returns The session's answer; `decline` when no one request can be named, it has no 2025 session to ask through,
+   * or its client cannot answer.
    *
    * @remarks
    * Bounded by the instance's call timeout, the clock the call that caused it is on anyway: a person answering takes
@@ -516,9 +535,9 @@ export class GatewayManager {
    *
    * @param key - The instance subscribed on.
    * @param uri - The URI as the downstream knows it.
-   * @param session - The holder, for as long as the session lives.
+   * @param session - The holder: the 2025 session's id.
    */
-  holdSubscription(key: InstanceKey, uri: string, session: object): void {
+  holdSubscription(key: InstanceKey, uri: string, session: string): void {
     this.subscriptions.hold(key, uri, session);
   }
 
@@ -530,21 +549,21 @@ export class GatewayManager {
    * @param session - The holder.
    * @returns True when no session holds the URI any longer, so the unsubscribe should be forwarded.
    */
-  releaseSubscription(key: InstanceKey, uri: string, session: object): boolean {
+  releaseSubscription(key: InstanceKey, uri: string, session: string): boolean {
     return this.subscriptions.release(key, uri, session);
   }
 
   /**
    * Lets go of everything a closing session held, unsubscribing downstream from what it was the last holder of.
    *
-   * @param session - The holder.
+   * @param session - The holder: the closed 2025 session's id.
    *
    * @remarks
    * Best-effort and not awaited: the session is already gone, so a failure has nobody to answer and is logged. An
    * instance that is not connected is left alone, since spawning a child to unsubscribe it from what a respawn
    * already forgot would be a cost for nothing.
    */
-  releaseSubscriptions(session: object): void {
+  releaseSubscriptions(session: string): void {
     const freed = this.subscriptions.releaseAll(session);
     if (freed.length === 0) {
       return;
@@ -689,24 +708,21 @@ export class GatewayManager {
    * Subscribe to downstream server→client notifications.
    *
    * @param listener - Called with the instance key and the raw notification, for every instance.
-   * @param [session] - The session listening. A log message that arrives while another session's request is the only
-   * one in flight on its instance is that session's, and is kept from this one.
    * @returns An unsubscribe function.
    *
    * @remarks
-   * Used by MCP sessions to relay list_changed / resources/updated / log messages to their upstream client. It
-   * survives downstream respawns because the pool re-installs the handler on every connect. A log message no one
-   * session's request can be named for goes to every session, as all of them did before.
+   * Used by the MCP endpoints to relay list_changed / resources/updated / log messages to their upstream clients. It
+   * survives downstream respawns because the pool re-installs the handler on every connect. A log message that arrives
+   * while one upstream request is the only one in flight on its instance is that request's, sent on its own stream
+   * (`relayPinnedLog`), and kept from every listener; one no request can be named for goes to every listener, as it
+   * always did.
    */
-  onNotification(listener: (key: InstanceKey, notification: Notification) => void, session?: Server): () => void {
+  onNotification(listener: (key: InstanceKey, notification: UpstreamNotification) => void): () => void {
     return this.pool.onNotification((key, notification) => {
-      const isLogForSession = session !== undefined && notification.method === McpNotification.Message;
-      if (isLogForSession) {
-        const owner = this.inFlight.sole(key)?.session;
-        const isAnotherSessions = owner !== undefined && owner !== session;
-        if (isAnotherSessions) {
-          return;
-        }
+      const isPinnedLog =
+        notification.method === McpNotification.Message && this.inFlight.sole(key)?.caller !== undefined;
+      if (isPinnedLog) {
+        return;
       }
       listener(key, notification);
     });

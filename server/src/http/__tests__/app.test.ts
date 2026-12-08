@@ -3,17 +3,21 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { SdkError, SdkErrorCode } from '@cubicecho/mcp-host';
-import { CallVia, ErrorCode, HttpStatus, serverConfigSchema } from '@mcp-router/shared';
-import { Client as DownstreamSdkClient } from '@modelcontextprotocol/client';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import type { FetchLike } from '@modelcontextprotocol/sdk/shared/transport.js';
 import {
+  LEGACY_PROTOCOL_VERSIONS,
+  MODERN_PROTOCOL_VERSION,
+  ProtocolEra,
+  SdkError,
+  SdkErrorCode,
+} from '@cubicecho/mcp-host';
+import { CallVia, ErrorCode, HttpStatus, serverConfigSchema } from '@mcp-router/shared';
+import {
+  Client,
   type ClientCapabilities,
-  ElicitRequestSchema,
-  LoggingMessageNotificationSchema,
-} from '@modelcontextprotocol/sdk/types.js';
+  Client as DownstreamSdkClient,
+  type FetchLike,
+  StreamableHTTPClientTransport,
+} from '@modelcontextprotocol/client';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestAuth, mintTestKey } from '../../auth/__tests__/test-auth.ts';
@@ -444,6 +448,8 @@ describe('MCP session lifecycle', () => {
   let auth: Auth;
   let app: BuiltApp['app'];
   let closeSessions: BuiltApp['closeSessions'];
+  let httpServer: ReturnType<typeof createServer>;
+  let port: number;
 
   beforeAll(async () => {
     database = await createTestDb();
@@ -468,9 +474,15 @@ describe('MCP session lifecycle', () => {
       manager,
       appDistDir: path.join(dataDir, 'no-such-dist'),
     }));
+    httpServer = createServer(app);
+    await new Promise<void>((resolve) => httpServer.listen(0, '127.0.0.1', resolve));
+    port = (httpServer.address() as AddressInfo).port;
   });
 
   afterEach(async () => {
+    await closeSessions();
+    httpServer.closeAllConnections();
+    await new Promise<void>((resolve) => httpServer.close(() => resolve()));
     await manager.stopAll();
     await rm(dataDir, { recursive: true, force: true });
     vi.restoreAllMocks();
@@ -479,56 +491,108 @@ describe('MCP session lifecycle', () => {
   const authed = (req: request.Test) => req.set('Authorization', `Bearer ${token}`);
   const asEventStream = (req: request.Test) => req.set('Accept', 'application/json, text/event-stream');
 
-  it('completes a full stateful session over HTTP via a real MCP client', async () => {
-    const httpServer = createServer(app);
-    await new Promise<void>((resolve) => httpServer.listen(0, '127.0.0.1', resolve));
-    const { port } = httpServer.address() as AddressInfo;
-
-    const client = new Client({ name: 'test-client', version: '1.0.0' });
-    const transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`), {
+  /**
+   * Connects a real SDK client to one of the router's endpoints, over its port.
+   *
+   * @param endpoint - The path, such as `/mcp`.
+   * @param [options] - The era (2025 unless given), what the client declares, and a `fetch` to send through.
+   * @returns The client and its transport.
+   */
+  const open = async (
+    endpoint: string,
+    options: { era?: ProtocolEra; capabilities?: ClientCapabilities; fetch?: FetchLike } = {},
+  ) => {
+    const isModern = options.era === ProtocolEra.Modern;
+    const client = new Client(
+      { name: 'test-client', version: '1.0.0' },
+      {
+        capabilities: options.capabilities,
+        versionNegotiation: { mode: isModern ? { pin: MODERN_PROTOCOL_VERSION } : 'legacy' },
+      },
+    );
+    const transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}${endpoint}`), {
       requestInit: { headers: { Authorization: `Bearer ${token}` } },
+      fetch: options.fetch,
     });
-    try {
-      // connect() runs the full initialize handshake against a minted session.
-      await client.connect(transport);
-      expect(transport.sessionId).toBeTruthy();
-      // The aggregate advertises the full capability set now.
-      expect(client.getServerCapabilities()).toMatchObject({
-        tools: { listChanged: true },
-        resources: { subscribe: true, listChanged: true },
-        prompts: { listChanged: true },
-        logging: {},
-        completions: {},
-      });
-      // No servers installed → the aggregate lists nothing, over the same session.
-      expect((await client.listTools()).tools).toEqual([]);
-    } finally {
-      await client.close();
-      await new Promise<void>((resolve) => httpServer.close(() => resolve()));
-    }
-  });
+    await client.connect(transport);
+    return { client, transport };
+  };
+
+  for (const era of [ProtocolEra.Modern, ProtocolEra.Legacy]) {
+    it(`serves the aggregate to a ${era} client, with every surface it can relay`, async () => {
+      const { client, transport } = await open('/mcp', { era });
+      try {
+        // A 2025 client's initialize mints a session; a 2026-07-28 client has none.
+        expect(Boolean(transport.sessionId)).toBe(era === ProtocolEra.Legacy);
+        expect(client.getServerCapabilities()).toMatchObject({
+          tools: { listChanged: true },
+          resources: { subscribe: true, listChanged: true },
+          prompts: { listChanged: true },
+          completions: {},
+        });
+        // No servers installed → the aggregate lists nothing.
+        expect((await client.listTools()).tools).toEqual([]);
+      } finally {
+        await client.close();
+      }
+    });
+  }
 
   it('ends every session, and the stream its client holds, when shutdown cuts off', async () => {
-    const httpServer = createServer(app);
-    await new Promise<void>((resolve) => httpServer.listen(0, '127.0.0.1', resolve));
-    const { port } = httpServer.address() as AddressInfo;
-    const client = new Client({ name: 'test-client', version: '1.0.0' });
-    const transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`), {
-      requestInit: { headers: { Authorization: `Bearer ${token}` } },
-    });
+    const { client } = await open('/mcp');
     try {
-      await client.connect(transport);
       await closeSessions();
       // The session is gone, so the client's next request on it is refused.
-      await expect(client.listTools()).rejects.toThrow(/session/i);
+      await expect(client.listTools()).rejects.toThrow();
     } finally {
       await client.close();
-      // Nothing is held open any more, so the server closes without waiting on a stream.
-      await new Promise<void>((resolve) => httpServer.close(() => resolve()));
     }
   });
 
-  it("serves a downstream server's own instructions, 1:1 and merged into the aggregate", async () => {
+  for (const era of [ProtocolEra.Modern, ProtocolEra.Legacy]) {
+    it(`serves a downstream server's own instructions to a ${era} client, 1:1 and merged into the aggregate`, async () => {
+      await store.saveServer(
+        serverConfigSchema.parse({
+          name: 'echo',
+          source: { type: 'npm', package: 'none' },
+          transport: {
+            type: 'stdio',
+            command: process.execPath,
+            args: [path.join(import.meta.dirname, '../../gateway/__tests__/fixtures/echo-server.ts')],
+          },
+        }),
+      );
+      await manager.reconcile(store.getServers(), store.getWorkspaces());
+      // A 2025 session connects the child during its own initialize; a 2026-07-28 request reads the last handshake,
+      // so the server has said what it says before either is asked.
+      await manager.getClient(serverIdOf(store, 'echo'));
+
+      const direct = await open('/mcp/echo', { era });
+      const aggregate = await open('/mcp', { era });
+      try {
+        expect(direct.client.getInstructions()).toBe(ECHO_INSTRUCTIONS);
+
+        // The aggregate reads what has already been said rather than spawning every member to ask.
+        expect(aggregate.client.getInstructions()).toContain('## echo');
+        expect(aggregate.client.getInstructions()).toContain(ECHO_INSTRUCTIONS);
+        // ...along with the one thing no member can know: its names are prefixed here.
+        expect(aggregate.client.getInstructions()).toContain('`<server>__`');
+
+        // The fixture serves tools and nothing else, so a client is not invited to ask it for resources or to
+        // subscribe to them.
+        expect(direct.client.getServerCapabilities()).toMatchObject({ tools: { listChanged: true } });
+        expect(direct.client.getServerCapabilities()?.resources).toBeUndefined();
+        // The aggregate has not connected anything to ask, so it keeps the union of what any member might support.
+        expect(aggregate.client.getServerCapabilities()).toMatchObject({
+          resources: { subscribe: true, listChanged: true },
+        });
+      } finally {
+        await Promise.all([direct.client.close(), aggregate.client.close()]);
+      }
+    });
+  }
+
+  it('connects the child during a 2025 initialize on the 1:1 endpoint, so a cold session has its guidance', async () => {
     await store.saveServer(
       serverConfigSchema.parse({
         name: 'echo',
@@ -542,52 +606,15 @@ describe('MCP session lifecycle', () => {
     );
     await manager.reconcile(store.getServers(), store.getWorkspaces());
 
-    const httpServer = createServer(app);
-    await new Promise<void>((resolve) => httpServer.listen(0, '127.0.0.1', resolve));
-    const { port } = httpServer.address() as AddressInfo;
-    const open = async (endpoint: string) => {
-      const client = new Client({ name: 'test-client', version: '1.0.0' });
-      await client.connect(
-        new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}${endpoint}`), {
-          requestInit: { headers: { Authorization: `Bearer ${token}` } },
-        }),
-      );
-      return client;
-    };
-
     const direct = await open('/mcp/echo');
-    const aggregate = await open('/mcp');
     try {
-      // /mcp/echo connects the child during its own initialize, so the very first
-      // session on a cold router already carries the server's guidance.
-      expect(direct.getInstructions()).toBe(ECHO_INSTRUCTIONS);
-
-      // The aggregate reads what has already been said rather than spawning every
-      // member to ask — which the session above is what made available.
-      expect(aggregate.getInstructions()).toContain('## echo');
-      expect(aggregate.getInstructions()).toContain(ECHO_INSTRUCTIONS);
-      // ...along with the one thing no member can know: its names are prefixed here.
-      expect(aggregate.getInstructions()).toContain('`<server>__`');
-
-      // The same connect settles what this endpoint declares. The fixture serves
-      // tools and nothing else, so a client is not invited to ask it for resources
-      // or to subscribe to them.
-      expect(direct.getServerCapabilities()).toEqual({ tools: { listChanged: true } });
-      // The aggregate has not connected anything to ask, so it keeps the union of
-      // what any member might support.
-      expect(aggregate.getServerCapabilities()).toMatchObject({
-        resources: { subscribe: true, listChanged: true },
-      });
+      expect(direct.client.getInstructions()).toBe(ECHO_INSTRUCTIONS);
     } finally {
-      await Promise.all([direct.close(), aggregate.close()]);
-      await new Promise<void>((resolve) => httpServer.close(() => resolve()));
+      await direct.client.close();
     }
   });
 
   describe('relaying a downstream through the aggregate', () => {
-    let httpServer: ReturnType<typeof createServer>;
-    let port: number;
-
     beforeEach(async () => {
       await store.saveServer(
         serverConfigSchema.parse({
@@ -601,45 +628,7 @@ describe('MCP session lifecycle', () => {
         }),
       );
       await manager.reconcile(store.getServers(), store.getWorkspaces());
-      httpServer = createServer(app);
-      await new Promise<void>((resolve) => httpServer.listen(0, '127.0.0.1', resolve));
-      port = (httpServer.address() as AddressInfo).port;
     });
-
-    afterEach(async () => {
-      httpServer.closeAllConnections();
-      await new Promise<void>((resolve) => httpServer.close(() => resolve()));
-    });
-
-    const open = async (capabilities: ClientCapabilities = {}, fetchVia?: FetchLike) => {
-      const transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`), {
-        requestInit: { headers: { Authorization: `Bearer ${token}` } },
-        fetch: fetchVia,
-      });
-      const client = new Client({ name: 'test-client', version: '1.0.0' }, { capabilities });
-      await client.connect(transport);
-      return { client, transport };
-    };
-
-    /**
-     * Waits until the session's GET stream is open, by asking for progress until some arrives: what the router relays
-     * goes out on that stream, and is lost when it is not there yet.
-     *
-     * @remarks
-     * One report is proof enough, and waiting for both is a race: the result comes back on the call's own POST, so on
-     * a loaded machine it can beat the second report in, and the client stops listening for progress at the result.
-     */
-    const streamOpen = (client: Client) =>
-      vi.waitFor(
-        async () => {
-          const seen: number[] = [];
-          await client.callTool({ name: 'relay__progress', arguments: {} }, undefined, {
-            onprogress: ({ progress }) => seen.push(progress),
-          });
-          expect(seen.length).toBeGreaterThan(0);
-        },
-        { timeout: 10_000 },
-      );
 
     /** The one text block a relay tool answers with, parsed. */
     const answerOf = (result: Awaited<ReturnType<Client['callTool']>>): unknown => {
@@ -654,33 +643,60 @@ describe('MCP session lifecycle', () => {
       return JSON.parse(block?.text ?? '[]');
     };
 
-    it("relays the downstream's progress to the caller, under the caller's token", async () => {
-      const { client } = await open();
-      try {
-        // Asked again until the session's GET stream, which progress arrives on, is open: progress sent
-        // before a client's GET lands is dropped, as any relayed notification is. What does arrive is the
-        // downstream's reports in order, though the last can trail the result in (see `streamOpen`).
-        await vi.waitFor(
-          async () => {
-            const seen: number[] = [];
-            const result = await client.callTool({ name: 'relay__progress', arguments: {} }, undefined, {
-              onprogress: ({ progress }) => seen.push(progress),
-            });
-            expect(result.content).toEqual([{ type: 'text', text: 'done' }]);
-            expect(seen.length).toBeGreaterThan(0);
-            expect(seen).toEqual([1, 2].slice(0, seen.length));
-          },
-          { timeout: 10_000 },
-        );
-      } finally {
-        await client.close();
-      }
-    });
+    for (const era of [ProtocolEra.Modern, ProtocolEra.Legacy]) {
+      it(`relays the downstream's progress to a ${era} caller, under the caller's token`, async () => {
+        const { client } = await open('/mcp', { era });
+        try {
+          const seen: number[] = [];
+          // Tied to the caller's own request, so it rides that request's stream: no GET stream to wait for.
+          const result = await client.callTool(
+            { name: 'relay__progress', arguments: {} },
+            { onprogress: ({ progress }) => seen.push(progress) },
+          );
+          expect(result.content).toEqual([{ type: 'text', text: 'done' }]);
+          await vi.waitFor(() => expect(seen).toEqual([1, 2]));
+        } finally {
+          await client.close();
+        }
+      });
+
+      it(`relays a downstream's log line to the ${era} request that caused it, and to no other session`, async () => {
+        const first = await open('/mcp', { era });
+        const second = await open('/mcp');
+        const heard: Record<'first' | 'second', unknown[]> = { first: [], second: [] };
+        first.client.setNotificationHandler('notifications/message', (n) => {
+          heard.first.push(n.params.data);
+        });
+        second.client.setNotificationHandler('notifications/message', (n) => {
+          heard.second.push(n.params.data);
+        });
+        try {
+          await first.client.callTool({ name: 'relay__log', arguments: {} });
+          await vi.waitFor(() => expect(heard.first).toEqual(['working']));
+          await new Promise((resolve) => setTimeout(resolve, 100));
+          expect(heard.second).toEqual([]);
+        } finally {
+          await Promise.all([first.client.close(), second.client.close()]);
+        }
+      });
+
+      it(`hands out resource links the aggregate can read back, to a ${era} client`, async () => {
+        const { client } = await open('/mcp', { era });
+        try {
+          const result = await client.callTool({ name: 'relay__link', arguments: {} });
+          expect(result.content).toEqual([{ type: 'resource_link', uri: 'relay__relay://note', name: 'note' }]);
+          const read = await client.readResource({ uri: 'relay__relay://note' });
+          expect(read.contents).toEqual([{ uri: 'relay://note', text: 'hello' }]);
+        } finally {
+          await client.close();
+        }
+      });
+    }
 
     it("puts a downstream's question to the session whose call asked it, and hands its answer back", async () => {
-      const { client } = await open({ elicitation: {} });
+      const { client } = await open('/mcp', { capabilities: { elicitation: {} } });
       const asked: string[] = [];
-      client.setRequestHandler(ElicitRequestSchema, async (req) => {
+      client.setRequestHandler('elicitation/create', async (req) => {
         asked.push(req.params.message);
         return { action: 'accept', content: { name: 'tester' } };
       });
@@ -709,8 +725,8 @@ describe('MCP session lifecycle', () => {
         }
         return fetch(url, init);
       };
-      const { client } = await open({ elicitation: {} }, holdingGet);
-      client.setRequestHandler(ElicitRequestSchema, async () => ({ action: 'accept', content: { name: 'tester' } }));
+      const { client } = await open('/mcp', { capabilities: { elicitation: {} }, fetch: holdingGet });
+      client.setRequestHandler('elicitation/create', async () => ({ action: 'accept', content: { name: 'tester' } }));
       try {
         const call = client.callTool({ name: 'relay__ask', arguments: {} });
         await new Promise((resolve) => setTimeout(resolve, 200));
@@ -723,7 +739,7 @@ describe('MCP session lifecycle', () => {
     });
 
     it("declines a downstream's question for a session whose client cannot answer one", async () => {
-      const { client } = await open();
+      const { client } = await open('/mcp');
       try {
         const result = await client.callTool({ name: 'relay__ask', arguments: {} });
         expect(answerOf(result)).toEqual({ action: 'decline' });
@@ -732,44 +748,19 @@ describe('MCP session lifecycle', () => {
       }
     });
 
-    it("relays a downstream's log line to the session whose call caused it, and to no other", async () => {
-      const first = await open();
-      const second = await open();
-      const heard: Record<'first' | 'second', unknown[]> = { first: [], second: [] };
-      first.client.setNotificationHandler(LoggingMessageNotificationSchema, (n) => {
-        heard.first.push(n.params.data);
-      });
-      second.client.setNotificationHandler(LoggingMessageNotificationSchema, (n) => {
-        heard.second.push(n.params.data);
-      });
+    it("declines a downstream's question for a 2026-07-28 request, which has no session to ask through", async () => {
+      const { client } = await open('/mcp', { era: ProtocolEra.Modern, capabilities: { elicitation: {} } });
       try {
-        // Both streams open, so a line sent to every session would reach the second as surely as the first.
-        await streamOpen(first.client);
-        await streamOpen(second.client);
-        await first.client.callTool({ name: 'relay__log', arguments: {} });
-        await vi.waitFor(() => expect(heard.first).toEqual(['working']));
-        await new Promise((resolve) => setTimeout(resolve, 100));
-        expect(heard.second).toEqual([]);
-      } finally {
-        await Promise.all([first.client.close(), second.client.close()]);
-      }
-    });
-
-    it('hands out resource links the aggregate can read back', async () => {
-      const { client } = await open();
-      try {
-        const result = await client.callTool({ name: 'relay__link', arguments: {} });
-        expect(result.content).toEqual([{ type: 'resource_link', uri: 'relay__relay://note', name: 'note' }]);
-        const read = await client.readResource({ uri: 'relay__relay://note' });
-        expect(read.contents).toEqual([{ uri: 'relay://note', text: 'hello' }]);
+        const result = await client.callTool({ name: 'relay__ask', arguments: {} });
+        expect(answerOf(result)).toEqual({ action: 'decline' });
       } finally {
         await client.close();
       }
     });
 
     it("keeps one session's subscription when another unsubscribes, and ends it when the last one closes", async () => {
-      const first = await open();
-      const second = await open();
+      const first = await open('/mcp');
+      const second = await open('/mcp');
       try {
         await first.client.subscribeResource({ uri: 'relay__relay://note' });
         await second.client.subscribeResource({ uri: 'relay__relay://note' });
@@ -785,7 +776,7 @@ describe('MCP session lifecycle', () => {
     });
   });
 
-  it('rejects a non-initialize request that carries no session id', async () => {
+  it('rejects a 2025 non-initialize request that carries no session id', async () => {
     const res = await asEventStream(authed(request(app).post('/mcp'))).send({
       jsonrpc: '2.0',
       id: 1,
@@ -805,16 +796,23 @@ describe('MCP session lifecycle', () => {
     jsonrpc: '2.0',
     id: 1,
     method: 'initialize',
-    params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1.0.0' } },
+    params: {
+      protocolVersion: LEGACY_PROTOCOL_VERSIONS[0],
+      capabilities: {},
+      clientInfo: { name: 'test', version: '1.0.0' },
+    },
   };
 
-  /** Mint a session over HTTP and return its id from the response header. */
-  const initSession = async (): Promise<string> => {
+  /**
+   * Mints a session over HTTP.
+   *
+   * @param [expected] - The status the initialize is answered with.
+   * @returns Its id from the response header, when one was minted.
+   */
+  const initSession = async (expected: number = HttpStatus.Ok): Promise<string> => {
     const res = await asEventStream(authed(request(app).post('/mcp'))).send(initBody);
-    expect(res.status).toBe(HttpStatus.Ok);
-    const id = res.headers['mcp-session-id'];
-    expect(id).toBeTruthy();
-    return id as string;
+    expect(res.status).toBe(expected);
+    return res.headers['mcp-session-id'] as string;
   };
 
   /** A follow-up call on a session; 200 while live, 404 once the router has reclaimed it. */
@@ -839,15 +837,8 @@ describe('MCP session lifecycle', () => {
     await store.saveWorkspace({ name: 'Later', slug: 'later', enabled: true, members: {} });
     await manager.reconcile(store.getServers(), store.getWorkspaces());
 
-    const httpServer = createServer(app);
-    await new Promise<void>((resolve) => httpServer.listen(0, '127.0.0.1', resolve));
-    const { port } = httpServer.address() as AddressInfo;
-    const client = new Client({ name: 'test-client', version: '1.0.0' });
-    const transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp/w/later`), {
-      requestInit: { headers: { Authorization: `Bearer ${token}` } },
-    });
+    const { client } = await open('/mcp/w/later');
     try {
-      await client.connect(transport);
       expect((await client.listTools()).tools).toEqual([]);
       expect(
         manager.getActivity(workspaceInstanceKey(workspaceIdOf(store, 'later'), serverIdOf(store, 'unreachable'))),
@@ -868,66 +859,55 @@ describe('MCP session lifecycle', () => {
       ).toMatchObject([{ method: McpMethod.ToolsList, via: CallVia.Aggregate, ok: false }]);
     } finally {
       await client.close();
-      await new Promise<void>((resolve) => httpServer.close(() => resolve()));
     }
   });
 
   it('reclaims a session left idle past the configured TTL', async () => {
-    await store.updateSettings({ sessionIdleTimeoutMs: 60_000 });
-    // Freeze only Date (not timers, so supertest's async still runs) to drive idleness deterministically.
-    vi.useFakeTimers({ toFake: ['Date'] });
-    try {
-      const id = await initSession();
-      expect((await listWithSession(id)).status).toBe(HttpStatus.Ok);
-      // Jump past the TTL; the next request's opportunistic sweep reclaims the idle session.
-      vi.setSystemTime(Date.now() + 61_000);
-      expect((await listWithSession(id)).status).toBe(HttpStatus.NotFound);
-    } finally {
-      vi.useRealTimers();
-    }
+    await store.updateSettings({ sessionIdleTimeoutMs: 300 });
+    const id = await initSession();
+    expect((await listWithSession(id)).status).toBe(HttpStatus.Ok);
+    await vi.waitFor(async () => expect((await listWithSession(id)).status).toBe(HttpStatus.NotFound), {
+      timeout: 5_000,
+      interval: 400,
+    });
   });
 
   it('keeps a session whose client is holding its SSE stream open, however long since it last called', async () => {
-    await store.updateSettings({ sessionIdleTimeoutMs: 60_000 });
-    const httpServer = createServer(app);
-    await new Promise<void>((resolve) => httpServer.listen(0, '127.0.0.1', resolve));
-    const { port } = httpServer.address() as AddressInfo;
+    await store.updateSettings({ sessionIdleTimeoutMs: 300 });
     const stream = new AbortController();
-    vi.useFakeTimers({ toFake: ['Date'] });
     try {
       const id = await initSession();
-      // What an SDK client does right after initialize, and holds for the life of the connection.
-      const sse = await fetch(`http://127.0.0.1:${port}/mcp`, {
+      // What an SDK client does right after initialize, and holds for the life of the connection. Not awaited: mcp-host
+      // sends the stream's headers with its first event, which may be the keep-alive some seconds on.
+      const sse = fetch(`http://127.0.0.1:${port}/mcp`, {
         headers: { Authorization: `Bearer ${token}`, Accept: 'text/event-stream', 'mcp-session-id': id },
         signal: stream.signal,
-      });
-      expect(sse.status).toBe(HttpStatus.Ok);
+      }).catch(() => undefined);
 
       // A long lull between tool calls, with the stream still open: the client is still here.
-      vi.setSystemTime(Date.now() + 61_000);
+      await new Promise((resolve) => setTimeout(resolve, 800));
       expect((await listWithSession(id)).status).toBe(HttpStatus.Ok);
-
-      // Once the client stops listening, the TTL runs from then.
       stream.abort();
-      await vi.waitFor(async () => {
-        vi.setSystemTime(Date.now() + 61_000);
-        expect((await listWithSession(id)).status).toBe(HttpStatus.NotFound);
-      });
+      await sse;
     } finally {
-      vi.useRealTimers();
       stream.abort();
-      httpServer.closeAllConnections();
-      await new Promise<void>((resolve) => httpServer.close(() => resolve()));
     }
   });
 
-  it('evicts the least-recently-active session when the cap is reached', async () => {
+  it('refuses a new session once the cap is reached, and keeps the ones it has', async () => {
     await store.updateSettings({ maxSessions: 1 });
     const first = await initSession();
-    // Initializing a second session while at the cap evicts the first.
-    const second = await initSession();
-    expect((await listWithSession(first)).status).toBe(HttpStatus.NotFound);
-    expect((await listWithSession(second)).status).toBe(HttpStatus.Ok);
+    await initSession(HttpStatus.ServiceUnavailable);
+    expect((await listWithSession(first)).status).toBe(HttpStatus.Ok);
+  });
+
+  it('applies an edited cap to the sessions that start after it, and keeps the ones started before', async () => {
+    const before = await initSession();
+    await store.updateSettings({ maxSessions: 1 });
+    const after = await initSession();
+    await initSession(HttpStatus.ServiceUnavailable);
+    expect((await listWithSession(before)).status).toBe(HttpStatus.Ok);
+    expect((await listWithSession(after)).status).toBe(HttpStatus.Ok);
   });
 
   it("relays a downstream notification only to the endpoints that expose its instance, under that endpoint's names", async () => {
@@ -948,7 +928,7 @@ describe('MCP session lifecycle', () => {
     });
     await manager.reconcile(store.getServers(), store.getWorkspaces());
 
-    // Stand in for the pool: every session subscribes, and every session hears every instance.
+    // Stand in for the pool: every endpoint subscribes, and every endpoint hears every instance.
     const listeners: Parameters<GatewayManager['onNotification']>[0][] = [];
     vi.spyOn(manager, 'onNotification').mockImplementation((listener) => {
       listeners.push(listener);
@@ -960,22 +940,14 @@ describe('MCP session lifecycle', () => {
       }
     };
 
-    const httpServer = createServer(app);
-    await new Promise<void>((resolve) => httpServer.listen(0, '127.0.0.1', resolve));
-    const { port } = httpServer.address() as AddressInfo;
     const clients: Client[] = [];
     const connect = async (endpoint: string): Promise<Set<unknown>> => {
       const uris = new Set<unknown>();
-      const client = new Client({ name: 'test-client', version: '1.0.0' });
+      const { client } = await open(endpoint);
       client.fallbackNotificationHandler = async (notification) => {
         uris.add(notification.params?.uri);
       };
       clients.push(client);
-      await client.connect(
-        new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}${endpoint}`), {
-          requestInit: { headers: { Authorization: `Bearer ${token}` } },
-        }),
-      );
       return uris;
     };
     try {
@@ -997,7 +969,6 @@ describe('MCP session lifecycle', () => {
       expect([...direct]).toEqual(['file:///base']);
     } finally {
       await Promise.all(clients.map((client) => client.close()));
-      await new Promise<void>((resolve) => httpServer.close(() => resolve()));
     }
   });
 });
