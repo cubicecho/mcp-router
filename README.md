@@ -284,9 +284,12 @@ process contributes nothing until it does, so reconnect after it wakes to pick t
 - stdio servers start on the first request, stay warm, and shut down after an idle timeout (default 5
   minutes, per-server override)
 - Full MCP passthrough: tools, resources, resource templates, prompts, completions, logging and resource
-  subscriptions. Downstream `list_changed`, resource-update and log notifications are relayed over a stateful
-  session, and a dropped SSE stream resumes without a gap via `Last-Event-ID`. A server's elicitation is put
-  to the session whose call asked for it. Sampling and roots are not proxied yet
+  subscriptions, served to clients on both protocol eras (2026-07-28 and 2025). A 2025 client gets a stateful
+  session: downstream `list_changed`, resource-update and log notifications are relayed over it, and a dropped
+  SSE stream resumes without a gap via `Last-Event-ID`. A 2026-07-28 client is stateless: it hears
+  `list_changed`, and a call's progress and logs on that call's own response. A server's elicitation is put to
+  the 2025 session whose call asked for it, and declined for a 2026-07-28 call. Sampling and roots are not
+  proxied yet
 - A sign-in (OIDC, or an account set up with a setup code) for the UI, and API keys for MCP clients and agents
 - Config lives in Postgres (`DATABASE_URL`), migrated on every boot. A router upgraded from the file-based
   config imports `DATA_DIR/config` on its first boot and renames the files `*.imported`
@@ -405,7 +408,7 @@ endpoints are in [docs/api.md](docs/api.md).
 
 ## Development
 
-npm-workspaces monorepo: `shared/` (zod schemas, the contract), `server/` (Express 5 + MCP TS SDK), `app/`
+npm-workspaces monorepo: `shared/` (zod schemas, the contract), `server/` (Express 5 + `@cubicecho/mcp-host`), `app/`
 (React 19 + Vite + shadcn/ui). See [AGENTS.md](AGENTS.md) for conventions and [SPECS.md](SPECS.md) for the
 full design and work list.
 

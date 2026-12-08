@@ -1,5 +1,4 @@
 import type { Client } from '@modelcontextprotocol/client';
-import type { EmptyResult, SubscribeRequest, UnsubscribeRequest } from '@modelcontextprotocol/sdk/types.js';
 import type { InstanceKey } from './instance-key.ts';
 import type { ProxyDeps } from './track.ts';
 
@@ -18,16 +17,16 @@ export interface FreedSubscription {
  * still forwarded every time, since a child respawned since the first one holds none of them.
  */
 export class SubscriptionLedger {
-  private readonly holders = new Map<InstanceKey, Map<string, Set<object>>>();
+  private readonly holders = new Map<InstanceKey, Map<string, Set<string>>>();
 
   /**
    * Notes that a session holds a subscription.
    *
    * @param key - The instance subscribed on.
    * @param uri - The URI as the downstream knows it.
-   * @param session - The holder; any object that lives as long as the session.
+   * @param session - The holder: the id of the 2025 session subscribing.
    */
-  hold(key: InstanceKey, uri: string, session: object): void {
+  hold(key: InstanceKey, uri: string, session: string): void {
     let byUri = this.holders.get(key);
     if (!byUri) {
       byUri = new Map();
@@ -50,7 +49,7 @@ export class SubscriptionLedger {
    * @returns True when no session holds the URI any longer, which is when the downstream should be told; false while
    * another still does, whether or not this one ever held it.
    */
-  release(key: InstanceKey, uri: string, session: object): boolean {
+  release(key: InstanceKey, uri: string, session: string): boolean {
     const byUri = this.holders.get(key);
     const sessions = byUri?.get(uri);
     const isUnheld = !byUri || !sessions;
@@ -77,7 +76,7 @@ export class SubscriptionLedger {
    * @param session - The holder.
    * @returns The subscriptions it was the last holder of, for the downstream to be told.
    */
-  releaseAll(session: object): FreedSubscription[] {
+  releaseAll(session: string): FreedSubscription[] {
     const freed: FreedSubscription[] = [];
     for (const [key, byUri] of [...this.holders]) {
       for (const [uri, sessions] of [...byUri]) {
@@ -106,8 +105,8 @@ export interface HeldSubscription {
   deps: Pick<ProxyDeps, 'holdSubscription' | 'releaseSubscription'>;
   /** The server the URI belongs to, by the name the endpoint exposes it under. */
   name: string;
-  /** The upstream session subscribing. */
-  session: object;
+  /** The id of the upstream 2025 session subscribing. */
+  session: string;
 }
 
 /**
@@ -121,7 +120,7 @@ export interface HeldSubscription {
 export async function subscribeHeld(
   held: HeldSubscription,
   client: Client,
-  params: SubscribeRequest['params'],
+  params: SubscribeParams,
 ): Promise<EmptyResult> {
   const result = await client.subscribeResource(params);
   held.deps.holdSubscription(held.name, params.uri, held.session);
@@ -139,8 +138,13 @@ export async function subscribeHeld(
 export async function unsubscribeHeld(
   held: HeldSubscription,
   client: Client,
-  params: UnsubscribeRequest['params'],
+  params: SubscribeParams,
 ): Promise<EmptyResult> {
   const isLastHolder = held.deps.releaseSubscription(held.name, params.uri, held.session);
   return isLastHolder ? client.unsubscribeResource(params) : {};
 }
+
+/** A `resources/subscribe` or `resources/unsubscribe`'s params: the URI, as the downstream knows it. */
+type SubscribeParams = Parameters<Client['subscribeResource']>[0];
+/** What either is answered with. */
+type EmptyResult = Awaited<ReturnType<Client['subscribeResource']>>;

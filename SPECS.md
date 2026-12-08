@@ -209,21 +209,48 @@ then as a key (an imported token has no prefix). Two different keys in one reque
   surface. An aggregate keeps the union: its members are deliberately not
   connected while a client initializes, so what any of them might support is the
   only honest answer
-- **Stateful sessions:** `initialize` mints an `Mcp-Session-Id` reused across the
+- **Both protocol eras, served by `@cubicecho/mcp-host`.** Each endpoint
+  (`/mcp`, `/mcp/<name>`, `/mcp/w/<slug>`) is one mcp-host handler
+  (`gateway/endpoint.ts`), so `handler.notify` reaches that endpoint's clients
+  and no other. A 2026-07-28 request is stateless. A 2025 client is served
+  `legacy: 'sessions'`: `initialize` mints an `Mcp-Session-Id` reused across the
   session's requests and its GET SSE stream (which carries relayed
   notifications); a non-initialize request with no session id → 400, an
-  unknown/expired session id → 404
+  unknown/expired session id → 404, a new session past `maxSessions` → 503. The
+  event store (`Last-Event-ID` resumption), the idle timeout and the wait for a
+  session's GET stream are mcp-host's. `sessionIdleTimeoutMs` and `maxSessions`
+  are fixed per handler, so an edit builds a new one for new sessions and the
+  old one keeps its sessions until they end. The cap is per endpoint.
+  What a 2026-07-28 caller gets, decided rather than left:
+  - `list_changed` from any downstream, through `handler.notify`, which reaches
+    both eras; `resources/updated` reaches a 2026-07-28 subscriber the same way
+    and every 2025 session by a push
+  - progress and a log line its own call caused, on that call's own response
+    stream; a log line no single call caused goes to 2025 sessions only
+  - a downstream's elicitation is **declined**: there is no session to ask
+    through, and the downstream is waiting inside the call, so the 2026
+    `input_required` round trip has nowhere to go
+  - `resources/subscribe` is refused `InvalidRequest` (a subscription is held by
+    a session); the 1:1 endpoint answers with the downstream's last handshake
+    rather than connecting it, falling back to the full relay set
+- **A non-object `outputSchema` reaches each era in its own shape.** The
+  listing is encoded by the instance's era codec: a 2025 client sees an array
+  (or other non-object) root wrapped as `{ result: … }`, as SEP-2106 says, and a
+  2026-07-28 client the schema as the server wrote it. The handlers are
+  low-level, so each `tools/call` returns through
+  `server.projectCallToolResult` with the schema that listing advertised
+  (`gateway/output-schemas.ts`); without it a 2025 client got a bare array as
+  `structuredContent`, which an SDK v2 client rejects
 - **A proxied `tools/call` carries the caller's request options.** The upstream
   request's abort signal goes downstream, so a client that cancels stops the
   call there too; the timeout is the server's `callTimeoutMs`, else
   `settings.callTimeoutMs` (default 10 min) — the value written onto its pool row
   too — rather than the SDK's 60s, which cut long tools off only when called
   through the router. A caller that sent a `progressToken` gets the downstream's
-  progress re-sent under its own token. It goes out on the session's GET stream,
-  not tied to the request, because sessions answer in JSON and a JSON-mode
-  transport drops a request-tied notification; the SDK client matches progress
-  by token, so it arrives — when that stream is open, like every relayed
-  notification
+  progress re-sent under its own token, tied to the caller's request so it
+  rides that request's own response stream on either era, and the result waits
+  until every relayed notice is written (`relayedCall`, `gateway/call-options.ts`):
+  the result ends that stream, and a notice still being written was lost
 - **Subscriptions are counted per downstream URI.** Every session reaching an
   instance shares its one connection, and so its subscriptions: forwarded as-is,
   the second session to unsubscribe ended the first one's too.
@@ -252,8 +279,8 @@ then as a key (an imported token has no prefix). Two different keys in one reque
   client with `elicitInput` on its GET stream when that client declared the
   mode, and answered `decline` when no one session can be named or its client
   cannot answer, and `cancel` when the call settles first. A question that
-  arrives before the client holds its GET stream waits for it
-  (`gateway/standalone-stream.ts`) rather than going out to be dropped: an SDK
+  arrives before the client holds its GET stream waits for it (mcp-host's
+  `sessions.waitForStream`) rather than going out to be dropped: an SDK
   client opens the stream after `initialized` without waiting for it, so a
   first call that asks straight away can get there first. A person answering
   is on the call's own clock (`callTimeoutMs`, ten minutes by default)
@@ -308,8 +335,9 @@ Reviewed 2026-09-06, re-reviewed 2026-09-08 against `agent-core@2.2.4` and
 `agent-mcp-pool@2.5.0`; pool taken to `3.1.0` on 2026-09-13 and to `4.0.1` on
 2026-11-30. Both 4.x changes are to session hooks and `contextBlocks`, which the
 router does not call. Taken to `5.1.0` on 2026-12-07, with server-kit 0.30 and
-graphql-mcp 4: the pool hands out SDK v2 clients, so the gateway is a v1 server
-over v2 clients, translating errors at `gateway/track.ts` and `gateway/capability.ts`.
+graphql-mcp 4: the pool hands out SDK v2 clients. The gateway was a v1 server over
+them until 2026-12-08, when the endpoints moved onto mcp-host 1.6 and SDK v2
+servers; errors are translated at `gateway/track.ts` and `gateway/capability.ts`.
 
 **`@cubicecho/agent-core` — wrong layer, still closed.** It is the
 endpoint-agnostic half of an OpenAI-compatible agent loop: capability
@@ -653,6 +681,9 @@ notifications, DELETE termination. These are the remaining items.
   `enforceCap()` evicts the least-recently-active down to `settings.maxSessions`
   (default 1000) before minting a new one. No background timer (nothing to tear
   down). Covered by fake-clock idle-reclaim and cap-eviction tests in `api.test.ts`.
+  *Superseded 2026-12-08:* mcp-host owns sessions now — its idle timer runs
+  while no request and no GET stream is open, and past the cap a new session is
+  refused 503 rather than an old one evicted.
 - [x] H2 **Origin validation / DNS-rebinding protection.** `createOriginMiddleware`
   (`auth.ts`) now fronts `/mcp` (before the credential check, so it applies whatever a request carries): requests with no `Origin` (native clients) or a
   loopback origin pass, plus any `settings.allowedOrigins`; a foreign origin — what
@@ -672,6 +703,8 @@ notifications, DELETE termination. These are the remaining items.
   Covered by `gateway/__tests__/event-store.test.ts` (replay ordering,
   cross-stream isolation, cap eviction, stream-id lookup). Spec: client MAY
   resume a broken stream via `Last-Event-ID`; server SHOULD support it.
+  *Superseded 2026-12-08:* the event store is mcp-host's, and
+  `gateway/event-store.ts` is gone.
 - [x] H4 **Downstream session lost — redial and retry.** A stateful remote
   server that restarts, or reclaims the router's session on its own, answers
   every later request `404` (unknown session id) — or `400` (no session id) if

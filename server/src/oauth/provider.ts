@@ -1,13 +1,27 @@
 import { ROUTER_TITLE, type ServerOAuth } from '@mcp-router/shared';
-import type { OAuthClientProvider, OAuthDiscoveryState } from '@modelcontextprotocol/sdk/client/auth.js';
-import { isHttpsUrl } from '@modelcontextprotocol/sdk/client/auth.js';
 import {
+  isHttpsUrl,
   type OAuthClientInformationMixed,
-  OAuthClientInformationSchema,
   type OAuthClientMetadata,
+  type OAuthClientProvider,
+  type OAuthDiscoveryState,
   type OAuthTokens,
-  OAuthTokensSchema,
-} from '@modelcontextprotocol/sdk/shared/auth.js';
+  type StandardSchemaV1Sync,
+  specTypeSchemas,
+} from '@modelcontextprotocol/client';
+
+/**
+ * Reads a stored value through one of the SDK's spec schemas.
+ *
+ * @typeParam T - What the schema parses to.
+ * @param schema - The schema, as `specTypeSchemas` hands it out.
+ * @param value - What was stored.
+ * @returns The parsed value, or undefined when it no longer parses.
+ */
+function parseSpec<T>(schema: StandardSchemaV1Sync<unknown, T>, value: unknown): T | undefined {
+  const parsed = schema['~standard'].validate(value);
+  return parsed.issues === undefined ? parsed.value : undefined;
+}
 
 /** Where the login sends the browser back to, under the router's address. */
 export const OAUTH_CALLBACK_PATH = '/oauth/callback';
@@ -212,9 +226,9 @@ export class StoredOAuthProvider implements OAuthClientProvider {
     const redirect = this.redirectUrl;
     const hasClientForThisAddress = stored.clientInformation && stored.redirectUri === redirect;
     if (hasClientForThisAddress) {
-      const parsed = OAuthClientInformationSchema.safeParse(stored.clientInformation);
-      if (parsed.success) {
-        return parsed.data;
+      const parsed = parseSpec(specTypeSchemas.OAuthClientInformation, stored.clientInformation);
+      if (parsed) {
+        return parsed;
       }
     }
     if (!this.flow) {
@@ -259,8 +273,7 @@ export class StoredOAuthProvider implements OAuthClientProvider {
     if (!tokens) {
       return undefined;
     }
-    const parsed = OAuthTokensSchema.safeParse(tokens);
-    return parsed.success ? parsed.data : undefined;
+    return parseSpec(specTypeSchemas.OAuthTokens, tokens);
   }
 
   /**

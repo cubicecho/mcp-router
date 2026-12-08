@@ -1,11 +1,10 @@
 import { errorMessage } from '@cubicecho/server-kit/graphql';
-import type { Server } from '@modelcontextprotocol/sdk/server/index.js';
-import type { Notification } from '@modelcontextprotocol/sdk/types.js';
 import { McpNotification } from './mcp-method.ts';
 import { namespaceName } from './naming.ts';
+import type { UpstreamNotification, UpstreamServer } from './upstream.ts';
 
 /**
- * Re-target a downstream notification for an upstream session.
+ * Re-target a downstream notification for an upstream client.
  *
  * @param notification - The notification as the downstream sent it; not mutated.
  * @param [prefix] - The server name the endpoint exposes it under; absent on a 1:1 endpoint.
@@ -15,7 +14,7 @@ import { namespaceName } from './naming.ts';
  * The rewritten URI matches the `<server>__`-prefixed ones the client saw in `resources/list`; list_changed and log
  * messages carry nothing to rewrite.
  */
-export function namespaceNotification(notification: Notification, prefix?: string): Notification {
+export function namespaceNotification(notification: UpstreamNotification, prefix?: string): UpstreamNotification {
   const uri = notification.params?.uri;
   const isPrefixedUpdate =
     prefix && notification.method === McpNotification.ResourcesUpdated && typeof uri === 'string';
@@ -26,16 +25,16 @@ export function namespaceNotification(notification: Notification, prefix?: strin
 }
 
 /**
- * Push a relayed downstream notification to an upstream session.
+ * Push a relayed downstream notification to a 2025 session, on its GET stream.
  *
- * @param server - The session's MCP server.
+ * @param server - The session's instance.
  * @param notification - What to send; it is not awaited.
  *
  * @remarks
- * A closed or never-opened SSE stream is not an error (the SDK drops it silently); any real send failure is logged,
+ * A stream the client does not hold is not an error (the SDK keeps or drops it); any real send failure is logged,
  * never thrown, so one dead session can't break relay.
  */
-export function pushNotification(server: Server, notification: Notification): void {
+export function pushNotification(server: UpstreamServer, notification: UpstreamNotification): void {
   server.notification(notification).catch((err: unknown) => {
     console.warn(`[gateway] failed to relay notification "${notification.method}": ${errorMessage(err)}`);
   });

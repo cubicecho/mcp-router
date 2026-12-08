@@ -1,5 +1,5 @@
+import type { McpServer } from '@cubicecho/mcp-host';
 import { CallVia, ErrorCode, type StoredWorkspace, workspaceFileSchema } from '@mcp-router/shared';
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import { workspaceInstanceKey } from '../instance-key.ts';
 import { McpMethod } from '../mcp-method.ts';
@@ -14,9 +14,9 @@ import { storedWorkspace, testId } from './fixtures/ids.ts';
  * @param server - The server to define on.
  */
 const surfaces = (server: McpServer): void => {
-  server.tool('echo', 'Echoes.', () => ({ content: [{ type: 'text', text: 'echoed' }] }));
-  server.resource('note', 'note://a', async (uri) => ({ contents: [{ uri: uri.href, text: 'hello' }] }));
-  server.prompt('greet', 'Says hello.', () => ({
+  server.registerTool('echo', { description: 'Echoes.' }, () => ({ content: [{ type: 'text', text: 'echoed' }] }));
+  server.registerResource('note', 'note://a', {}, async (uri) => ({ contents: [{ uri: uri.href, text: 'hello' }] }));
+  server.registerPrompt('greet', { description: 'Says hello.' }, () => ({
     messages: [{ role: 'user', content: { type: 'text', text: 'hello' } }],
   }));
 };

@@ -12,7 +12,7 @@ import { errorMessage } from '@cubicecho/server-kit/graphql';
 import type { ActivityEntry, StoredServer, StoredWorkspace } from '@mcp-router/shared';
 import { emptyOnMissing } from './capability.ts';
 import type { DownstreamClient } from './downstream.ts';
-import { type EndpointScope, keyFor, scopedDeps, scopeNames } from './endpoint-scope.ts';
+import { type EndpointScope, keyFor, scopeNames } from './endpoint-scope.ts';
 import { collectFrom } from './fan-out.ts';
 import type { GatewayManager } from './manager.ts';
 import { McpMethod } from './mcp-method.ts';
@@ -116,7 +116,10 @@ function collectFromMembers<T>(
   return collectFrom(
     scopeNames(scope),
     method,
-    scopedDeps(manager, scope),
+    {
+      withClient: (name, run) => manager.withClient(keyFor(scope, name), run),
+      recordActivity: (name, record) => manager.recordActivity(keyFor(scope, name), record),
+    },
     list,
     (name) => `member "${name}" of workspace "${slug}"`,
   );

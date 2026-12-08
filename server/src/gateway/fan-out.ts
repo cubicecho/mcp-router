@@ -1,19 +1,19 @@
 import { CallVia } from '@mcp-router/shared';
 import type { Client } from '@modelcontextprotocol/client';
-import type { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { errorDetailMessage } from '../core/errors.ts';
 import type { ActivityRecord } from './activity-log.ts';
 import { emptyOnMissing } from './capability.ts';
 import type { WithClient } from './downstream.ts';
 import { recordedCall } from './recorded-call.ts';
+import type { UpstreamCaller } from './upstream.ts';
 
 /** What a fan-out needs: a way to reach each server, and its activity log. */
 export interface FanOutDeps {
   withClient: WithClient;
   /** Writes an entry to the named server's activity log. */
   recordActivity: (name: string, entry: ActivityRecord) => void;
-  /** The upstream session the listing is for; absent for the management API's. */
-  session?: Server;
+  /** The upstream request the listing is for; absent for the management API's. */
+  caller?: UpstreamCaller;
 }
 
 /**
@@ -45,7 +45,7 @@ export async function collectFrom<T>(
         const listed = await recordedCall(
           (entry) => deps.recordActivity(name, entry),
           { via: CallVia.Aggregate, method, failuresOnly: true },
-          () => emptyOnMissing(() => deps.withClient(name, (client) => fn(client, name), deps.session)),
+          () => emptyOnMissing(() => deps.withClient(name, (client) => fn(client, name), deps.caller)),
         );
         return listed ?? [];
       } catch (err) {

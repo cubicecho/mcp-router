@@ -3,11 +3,10 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { BOTH_ERAS, type Client } from '@cubicecho/mcp-host/testing';
 import { OPERATION_LIMIT_DEFAULTS } from '@cubicecho/server-kit/graphql';
 import { checkMcpBudget } from '@cubicecho/server-kit/testing';
 import { ErrorCode, HttpStatus } from '@mcp-router/shared';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createTestAuth, mintTestKey } from '../../auth/__tests__/test-auth.ts';
@@ -105,39 +104,40 @@ describe('/graphql and /admin/mcp', () => {
     expect(res.body.errors[0].extensions.code).toBe('DRIZZLE_LIMIT_EXCEEDED');
   });
 
-  describe('over MCP', () => {
-    let httpServer: Server;
-    let client: Client;
+  for (const [era, connect] of BOTH_ERAS) {
+    describe(`over MCP, ${era} era`, () => {
+      let httpServer: Server;
+      let client: Client;
 
-    beforeAll(async () => {
-      httpServer = createServer(app);
-      await new Promise<void>((resolve) => httpServer.listen(0, '127.0.0.1', resolve));
-      const { port } = httpServer.address() as AddressInfo;
-      client = new Client({ name: 'test-client', version: '1.0.0' });
-      await client.connect(
-        new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}${ADMIN_MCP_PATH}`), {
-          requestInit: { headers: { Authorization: `Bearer ${token}` } },
-        }),
-      );
+      beforeAll(async () => {
+        httpServer = createServer(app);
+        await new Promise<void>((resolve) => httpServer.listen(0, '127.0.0.1', resolve));
+        const { port } = httpServer.address() as AddressInfo;
+        client = await connect(
+          { fetch: (request) => fetch(request) },
+          { url: `http://127.0.0.1:${port}${ADMIN_MCP_PATH}`, headers: { Authorization: `Bearer ${token}` } },
+        );
+      });
+
+      afterAll(async () => {
+        await client.close();
+        httpServer.closeAllConnections();
+        await new Promise<void>((resolve) => httpServer.close(() => resolve()));
+      });
+
+      it('offers the listed tools', async () => {
+        const { tools } = await client.listTools();
+        expect(tools.length).toBe(ADMIN_TOOLS.length);
+        expect(tools.find(({ name }) => name === 'servers')?.description).toMatch(/^Every installed MCP server/);
+      });
+
+      checkMcpBudget(async () => (await client.listTools()).tools);
+
+      it("calls a tool with the operator's context", async () => {
+        const result = await client.callTool({ name: 'router_status', arguments: {} });
+        expect(result.isError).toBeFalsy();
+        expect(JSON.stringify(result.content)).toContain('serverCount');
+      });
     });
-
-    afterAll(async () => {
-      await client.close();
-      await new Promise<void>((resolve) => httpServer.close(() => resolve()));
-    });
-
-    it('offers the listed tools', async () => {
-      const { tools } = await client.listTools();
-      expect(tools.length).toBe(ADMIN_TOOLS.length);
-      expect(tools.find(({ name }) => name === 'servers')?.description).toMatch(/^Every installed MCP server/);
-    });
-
-    checkMcpBudget(async () => (await client.listTools()).tools);
-
-    it("calls a tool with the operator's context", async () => {
-      const result = await client.callTool({ name: 'router_status', arguments: {} });
-      expect(result.isError).toBeFalsy();
-      expect(JSON.stringify(result.content)).toContain('serverCount');
-    });
-  });
+  }
 });

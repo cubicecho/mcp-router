@@ -1,17 +1,46 @@
 // Re-exported by the pool so this file can type the field without reaching into the SDK's
 // module layout, which the pool pins through its peer dependency anyway.
 import type { ServerCapabilities } from '@cubicecho/agent-mcp-pool';
-import { ProtocolError, ProtocolErrorCode, SdkError, SdkErrorCode } from '@cubicecho/mcp-host';
+import { ProtocolError, ProtocolErrorCode, SdkError, SdkErrorCode, SdkHttpError } from '@cubicecho/mcp-host';
+import { isRecord } from '../core/is-record.ts';
+
+/**
+ * Tells whether an HTTP failure carries a JSON-RPC "method not found" as its body.
+ *
+ * @param err - The thrown value.
+ * @returns True for an `SdkHttpError` whose body is a JSON-RPC error with that code.
+ *
+ * @remarks
+ * A 2026-07-28 server answers an unknown method with HTTP 404 and the JSON-RPC error as the body, and the SDK client
+ * surfaces that as a failed POST rather than as the server's `ProtocolError`.
+ */
+function isHttpMethodNotFound(err: unknown): boolean {
+  if (SdkHttpError.isInstance(err) === false) {
+    return false;
+  }
+  const { text } = err.data;
+  if (typeof text !== 'string') {
+    return false;
+  }
+  try {
+    const body: unknown = JSON.parse(text);
+    return isRecord(body) && isRecord(body.error) && body.error.code === ProtocolErrorCode.MethodNotFound;
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Tells whether a failure means the downstream lacks the capability entirely.
  *
  * @param err - The thrown value.
- * @returns True when it answered "method not found", or our client-side capability assertion refused to send.
+ * @returns True when it answered "method not found" (on either era), or our client-side capability assertion refused
+ * to send.
  */
 function lacksCapability(err: unknown): boolean {
   const isMethodNotFound = ProtocolError.isInstance(err) && err.code === ProtocolErrorCode.MethodNotFound;
-  return isMethodNotFound || (SdkError.isInstance(err) && err.code === SdkErrorCode.CapabilityNotSupported);
+  const isUnsupported = SdkError.isInstance(err) && err.code === SdkErrorCode.CapabilityNotSupported;
+  return isMethodNotFound || isUnsupported || isHttpMethodNotFound(err);
 }
 
 /**

@@ -16,7 +16,7 @@ manages registries, installs, workspaces, and per-server env vars/API keys.
 config-file/API contracts, and the itemized work list.
 
 Monorepo (npm workspaces): `shared/` (zod schemas + types — the contract),
-`server/` (Express 5 + MCP TS SDK), `app/` (React + Vite + shadcn/ui).
+`server/` (Express 5 + `@cubicecho/mcp-host`), `app/` (React + Vite + shadcn/ui).
 
 `server/src/` holds only `index.ts` (the entry) at its root; everything else is in a folder:
 
@@ -70,7 +70,7 @@ docker compose up        # the container beside its Postgres (postgres:18); name
 | Choice | Why |
 | --- | --- |
 | **Biome** | Single formatter+linter; enforces `useImportType`, `noUnusedImports` |
-| **Express 5 + @modelcontextprotocol/sdk (v1) upstream, SDK v2 downstream** | The exposed `/mcp*` endpoints are v1 `Server`s on `StreamableHTTPServerTransport`. Downstream servers are reached through `@cubicecho/agent-mcp-pool` 5, which hands out SDK v2 `Client`s (`@modelcontextprotocol/client`): type them from there, take error classes (`ProtocolError`, `SdkError`) from `@cubicecho/mcp-host`, and cross a downstream failure to the upstream session as a v1 `McpError` with its code (`gateway/track.ts`). `/admin/mcp` is graphql-mcp 4 on mcp-host |
+| **Express 5 + `@cubicecho/mcp-host` upstream, SDK v2 downstream** | The exposed `/mcp*` endpoints are SDK v2 servers served by mcp-host on both protocol eras: a 2026-07-28 request is stateless, and a 2025 client gets a session (`legacy: 'sessions'`, with mcp-host's event store, idle timeout and cap). `gateway/endpoint.ts` holds one handler per endpoint, so `handler.notify` reaches that endpoint's sessions and nobody else's. Handlers are low-level `setRequestHandler`s, so a `tools/call` returns through `server.projectCallToolResult` with the schema the listing advertised (`gateway/output-schemas.ts`) — that is what hands a 2025 client `{ result }` where its listing wrapped a non-object `outputSchema`. Downstream servers are reached through `@cubicecho/agent-mcp-pool` 5, which hands out SDK v2 `Client`s (`@modelcontextprotocol/client`, the one SDK package listed: the pool's peer, and the client-side OAuth): type them from there, take error classes (`ProtocolError`, `SdkError`) from `@cubicecho/mcp-host`, and cross a downstream failure to the caller as a `ProtocolError` with its code (`gateway/track.ts`). Never add `@modelcontextprotocol/sdk` back. `/admin/mcp` is graphql-mcp 4 on mcp-host |
 | **Drizzle 1.0.0-rc.5 + Postgres** | Tables in `server/src/db/tables/`; `npm run db:generate` writes a migration into `server/drizzle/` (committed), run on boot. Boot refuses to start unless `DATABASE_URL` is a `postgres://` URL, then waits for it and refuses a server older than 18 (server-kit's `prepareDatabase`). PGlite is a dev dependency, for tests only. `ConfigStore` emits `change` after its writes; other writers call `store.reload()`. Secrets plaintext in the database |
 | **Node 26 type stripping** | Node 26 everywhere (`engines`, CI, `node:26-slim`). The server runs its `.ts` sources directly in dev, prod and Docker (`node server/src/index.ts`); there is no server build and `tsc` only checks (`noEmit`). `shared/` is imported as raw `.ts` through its workspace link — so **use `.ts` extensions in all relative imports** in `server/` and `shared/`, and erasable syntax only |
 | **Vite + React 19 + shadcn/ui + TanStack Router/Query** | Same frontend stack as sibling repos (philotes); the UI talks GraphQL through typed documents from codegen's client preset (`app/codegen.ts`) |

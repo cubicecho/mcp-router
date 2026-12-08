@@ -19,5 +19,8 @@ export const McpNotification = {
   Progress: 'notifications/progress',
   Message: 'notifications/message',
   ResourcesUpdated: 'notifications/resources/updated',
+  ToolsListChanged: 'notifications/tools/list_changed',
+  PromptsListChanged: 'notifications/prompts/list_changed',
+  ResourcesListChanged: 'notifications/resources/list_changed',
 } as const;
 export type McpNotification = (typeof McpNotification)[keyof typeof McpNotification];

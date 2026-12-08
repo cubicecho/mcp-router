@@ -1,6 +1,7 @@
-import { createServer } from 'node:http';
+import { createServer, type IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
+import { createMcpHttpHandler, createMcpServer, LegacyServing, type McpHostHandler } from '@cubicecho/mcp-host';
 import {
   type ActivityEntry,
   CallVia,
@@ -11,8 +12,6 @@ import {
   settingsFileSchema,
   workspaceFileSchema,
 } from '@mcp-router/shared';
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { describe, expect, it } from 'vitest';
 import { ACTIVITY_DEFAULTS } from '../../core/defaults.ts';
 import { SERVER_VERSION } from '../../core/version.ts';
@@ -21,6 +20,39 @@ import { GatewayManager } from '../manager.ts';
 import { McpMethod } from '../mcp-method.ts';
 import { ECHO_INSTRUCTIONS } from './fixtures/echo-instructions.ts';
 import { storedServer, storedWorkspace, testId } from './fixtures/ids.ts';
+
+/** The methods a client opens a connection with: the 2025 handshake, or the 2026-07-28 probe. */
+const CONNECT_METHODS = new Set(['initialize', 'server/discover']);
+
+/**
+ * Reads a request's JSON body, for a test server that looks at it before its handler does.
+ *
+ * @param req - The request.
+ * @returns The parsed body, or undefined for none.
+ */
+async function readJson(req: IncomingMessage): Promise<unknown> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of req) {
+    chunks.push(chunk as Buffer);
+  }
+  return chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : undefined;
+}
+
+/**
+ * Builds the factory of a remote server with one tool.
+ *
+ * @param [instructions] - What it tells a client.
+ * @returns The factory.
+ */
+const noopServer = (instructions?: string) =>
+  createMcpServer({
+    name: 'remote',
+    version: '1.0.0',
+    instructions,
+    register(server) {
+      server.registerTool('noop', { description: 'Does nothing.' }, () => ({ content: [] }));
+    },
+  });
 
 const settings = settingsFileSchema.parse({});
 
@@ -496,21 +528,14 @@ describe('GatewayManager lifecycle over the pool', () => {
     // A remote server has no child to hand `env` to, so the pool keeps the connection
     // it has — and what was read from that connection is still true of it.
     let initializes = 0;
+    const handler = createMcpHttpHandler(noopServer(ECHO_INSTRUCTIONS));
     const httpServer = createServer(async (req, res) => {
-      const chunks: Buffer[] = [];
-      for await (const chunk of req) {
-        chunks.push(chunk as Buffer);
-      }
-      const body: unknown = chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : undefined;
-      if ((body as { method?: string } | undefined)?.method === 'initialize') {
+      const body = await readJson(req);
+      if (CONNECT_METHODS.has((body as { method?: string } | undefined)?.method ?? '')) {
         initializes += 1;
       }
-      const server = new McpServer({ name: 'remote', version: '1.0.0' }, { instructions: ECHO_INSTRUCTIONS });
-      server.tool('noop', 'Does nothing.', {}, () => ({ content: [] }));
-      const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
-      res.on('close', () => void server.close());
-      await server.connect(transport);
-      await transport.handleRequest(req, res, body);
+      (req as typeof req & { body?: unknown }).body = body;
+      await handler(req, res);
     });
     await new Promise<void>((resolve) => httpServer.listen(0, '127.0.0.1', resolve));
     const { port } = httpServer.address() as AddressInfo;
@@ -538,6 +563,8 @@ describe('GatewayManager lifecycle over the pool', () => {
       expect(initializes).toBe(1);
     } finally {
       await manager.stopAll();
+      await handler.close();
+      httpServer.closeAllConnections();
       await new Promise<void>((resolve) => httpServer.close(() => resolve()));
     }
   });
@@ -545,55 +572,21 @@ describe('GatewayManager lifecycle over the pool', () => {
   describe('a remote server that drops its session', () => {
     /** A remote MCP server whose sessions the test can take away, and which can be switched from stateless to stateful. */
     async function sessionServer(options: { stateful: boolean }) {
-      const sessions = new Map<string, StreamableHTTPServerTransport>();
       let initializes = 0;
-      const serve = async (transport: StreamableHTTPServerTransport) => {
-        const server = new McpServer({ name: 'remote', version: '1.0.0' });
-        server.tool('noop', 'Does nothing.', {}, () => ({ content: [] }));
-        await server.connect(transport);
-        return server;
-      };
+      // Both legs speak only the 2025 era, as a server on an SDK from before 2026 does: the pool's 2026-07-28 probe is
+      // refused, and it falls back to `initialize`.
+      const stateless = createMcpHttpHandler(noopServer());
+      const sessions: McpHostHandler = createMcpHttpHandler(noopServer(), { legacy: LegacyServing.Sessions });
       const httpServer = createServer(async (req, res) => {
-        const chunks: Buffer[] = [];
-        for await (const chunk of req) {
-          chunks.push(chunk as Buffer);
-        }
-        const body: unknown = chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : undefined;
-        const initialize = (body as { method?: string } | undefined)?.method === 'initialize';
-        initializes += initialize ? 1 : 0;
-        if (!options.stateful) {
-          const transport = new StreamableHTTPServerTransport({
-            sessionIdGenerator: undefined,
-            enableJsonResponse: true,
-          });
-          const server = await serve(transport);
-          res.on('close', () => void server.close());
-          await transport.handleRequest(req, res, body);
+        const body = await readJson(req);
+        const method = (body as { method?: string } | undefined)?.method;
+        if (method === 'server/discover') {
+          res.writeHead(400, { 'content-type': 'application/json' }).end('{"error":"Server not initialized"}');
           return;
         }
-        const id = req.headers['mcp-session-id'];
-        if (typeof id === 'string') {
-          const known = sessions.get(id);
-          if (!known) {
-            res.writeHead(404, { 'content-type': 'application/json' }).end('{"error":"Unknown MCP session"}');
-            return;
-          }
-          await known.handleRequest(req, res, body);
-          return;
-        }
-        if (!initialize) {
-          res.writeHead(400, { 'content-type': 'application/json' }).end('{"error":"Missing Mcp-Session-Id header"}');
-          return;
-        }
-        const transport = new StreamableHTTPServerTransport({
-          sessionIdGenerator: () => `session-${initializes}`,
-          enableJsonResponse: true,
-          onsessioninitialized: (newId) => {
-            sessions.set(newId, transport);
-          },
-        });
-        await serve(transport);
-        await transport.handleRequest(req, res, body);
+        initializes += method === 'initialize' ? 1 : 0;
+        (req as typeof req & { body?: unknown }).body = body;
+        await (options.stateful ? sessions : stateless)(req, res);
       });
       await new Promise<void>((resolve) => httpServer.listen(0, '127.0.0.1', resolve));
       const { port } = httpServer.address() as AddressInfo;
@@ -609,9 +602,10 @@ describe('GatewayManager lifecycle over the pool', () => {
         manager,
         options,
         initializes: () => initializes,
-        forgetSessions: () => sessions.clear(),
+        forgetSessions: () => Promise.all(sessions.sessions.ids().map((id) => sessions.sessions.close(id))),
         close: async () => {
           await manager.stopAll();
+          await Promise.all([stateless.close(), sessions.close()]);
           httpServer.closeAllConnections();
           await new Promise<void>((resolve) => httpServer.close(() => resolve()));
         },
@@ -625,11 +619,11 @@ describe('GatewayManager lifecycle over the pool', () => {
       const remote = await sessionServer({ stateful: true });
       try {
         expect(await toolNames(remote.manager)).toEqual(['noop']);
-        remote.forgetSessions();
+        await remote.forgetSessions();
 
         // The bare client is what every request used to get: it keeps the dead id.
         const stale = await remote.manager.getClient(testId('remote'));
-        await expect(stale.listTools()).rejects.toThrow(/Unknown MCP session/);
+        await expect(stale.listTools()).rejects.toThrow();
 
         expect(await toolNames(remote.manager)).toEqual(['noop']);
         expect(remote.initializes()).toBe(2);
@@ -643,7 +637,7 @@ describe('GatewayManager lifecycle over the pool', () => {
       const remote = await sessionServer({ stateful: true });
       try {
         await toolNames(remote.manager);
-        remote.forgetSessions();
+        await remote.forgetSessions();
 
         const results = await Promise.all([
           toolNames(remote.manager),

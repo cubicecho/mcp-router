@@ -1,21 +1,46 @@
-import { Server } from '@modelcontextprotocol/sdk/server/index.js';
-import type { ClientCapabilities } from '@modelcontextprotocol/sdk/types.js';
 import { describe, expect, it, vi } from 'vitest';
 import { forwardElicitation, InFlightLedger } from '../in-flight.ts';
-import { watchStream } from '../standalone-stream.ts';
+import type { UpstreamCaller, UpstreamServer } from '../upstream.ts';
+
+/** What a 2025 session's client declared, in the shape the upstream server reports it. */
+type ClientCapabilities = NonNullable<ReturnType<UpstreamServer['getClientCapabilities']>>;
+
+/** A wait for a session's GET stream that a test resolves by hand. */
+interface StreamWait {
+  waitForStream: (timeoutMs: number) => Promise<boolean>;
+  /** Says the client now holds the stream, or that the wait ran out. */
+  settle: (held: boolean) => void;
+}
 
 /**
- * Builds a session's server whose client declared the given capabilities, with its ask replaced.
+ * Builds a GET-stream wait the test controls.
+ *
+ * @param [held] - Whether the stream is held already.
+ * @returns The wait.
+ */
+function streamWait(held = true): StreamWait {
+  let settle: (value: boolean) => void = () => {};
+  const pending = new Promise<boolean>((resolve) => {
+    settle = resolve;
+  });
+  return { waitForStream: () => (held ? Promise.resolve(true) : pending), settle: (value) => settle(value) };
+}
+
+/**
+ * Builds the caller of a request made on a 2025 session whose client declared the given capabilities.
  *
  * @param capabilities - What the session's client declared.
  * @param [elicitInput] - Stands in for the server's question to its client.
- * @returns A real, unconnected server.
+ * @param [stream] - The session's GET-stream wait; held already unless given.
+ * @returns The caller.
  */
-function session(capabilities: ClientCapabilities, elicitInput: Server['elicitInput'] = vi.fn()): Server {
-  const server = new Server({ name: 'session', version: '1.0.0' }, { capabilities: {} });
-  vi.spyOn(server, 'getClientCapabilities').mockReturnValue(capabilities);
-  vi.spyOn(server, 'elicitInput').mockImplementation(elicitInput);
-  return server;
+function caller(
+  capabilities: ClientCapabilities,
+  elicitInput: UpstreamServer['elicitInput'] = vi.fn(),
+  stream: StreamWait = streamWait(),
+): UpstreamCaller {
+  const server = { getClientCapabilities: () => capabilities, elicitInput } as unknown as UpstreamServer;
+  return { server, session: { id: 'session-1', waitForStream: stream.waitForStream }, notify: vi.fn() };
 }
 
 const QUESTION = {
@@ -26,19 +51,19 @@ const QUESTION = {
 /**
  * Builds a request that has not settled.
  *
- * @param [owner] - The session it runs for.
+ * @param [owner] - The upstream request it runs for.
  * @returns The running request.
  */
-const running = (owner?: Server) => ({ session: owner, settled: new AbortController().signal });
+const running = (owner?: UpstreamCaller) => ({ caller: owner, settled: new AbortController().signal });
 
 describe('InFlightLedger', () => {
   it('names the one request in flight on an instance, and nothing once it settles', async () => {
     const ledger = new InFlightLedger();
-    const owner = session({});
+    const owner = caller({});
     let finish = () => {};
     const call = ledger.track('alpha', owner, () => new Promise<void>((resolve) => (finish = resolve)));
 
-    expect(ledger.sole('alpha')?.session).toBe(owner);
+    expect(ledger.sole('alpha')?.caller).toBe(owner);
     expect(ledger.sole('beta')).toBeUndefined();
 
     const { settled } = ledger.sole('alpha') ?? { settled: undefined };
@@ -52,7 +77,7 @@ describe('InFlightLedger', () => {
     const ledger = new InFlightLedger();
     const finishers: Array<() => void> = [];
     const hold = () => new Promise<void>((resolve) => finishers.push(resolve));
-    const calls = [ledger.track('alpha', session({}), hold), ledger.track('alpha', session({}), hold)];
+    const calls = [ledger.track('alpha', caller({}), hold), ledger.track('alpha', caller({}), hold)];
 
     expect(ledger.sole('alpha')).toBeUndefined();
 
@@ -75,7 +100,7 @@ describe('forwardElicitation', () => {
   it("asks the session's client and hands back its answer", async () => {
     const elicitInput = vi.fn(async () => ({ action: 'accept' as const, content: { name: 'tester' } }));
     const answer = await forwardElicitation(
-      running(session({ elicitation: { form: {} } }, elicitInput)),
+      running(caller({ elicitation: { form: {} } }, elicitInput)),
       QUESTION,
       signal,
       1_000,
@@ -85,15 +110,25 @@ describe('forwardElicitation', () => {
     expect(elicitInput).toHaveBeenCalledWith(QUESTION, expect.objectContaining({ timeout: 1_000 }));
   });
 
-  it('declines when no one request can be named, or it was made for no session', async () => {
+  it('declines when no one request can be named, or it was made for no request', async () => {
     expect(await forwardElicitation(undefined, QUESTION, signal, 1_000)).toEqual({ action: 'decline' });
     expect(await forwardElicitation(running(), QUESTION, signal, 1_000)).toEqual({ action: 'decline' });
   });
 
+  it('declines a 2026-07-28 request, which has no session to ask through, without asking', async () => {
+    const elicitInput = vi.fn();
+    const { server, notify } = caller({ elicitation: { form: {} } }, elicitInput);
+
+    expect(await forwardElicitation(running({ server, notify }), QUESTION, signal, 1_000)).toEqual({
+      action: 'decline',
+    });
+    expect(elicitInput).not.toHaveBeenCalled();
+  });
+
   it('declines for a client that did not declare the mode asked for, without asking it', async () => {
     const elicitInput = vi.fn();
-    const formOnly = running(session({ elicitation: { form: {} } }, elicitInput));
-    const none = running(session({}, elicitInput));
+    const formOnly = running(caller({ elicitation: { form: {} } }, elicitInput));
+    const none = running(caller({}, elicitInput));
     const link = { mode: 'url' as const, message: 'Sign in', url: 'https://example.com', elicitationId: '1' };
 
     expect(await forwardElicitation(formOnly, link, signal, 1_000)).toEqual({ action: 'decline' });
@@ -109,10 +144,7 @@ describe('forwardElicitation', () => {
           options?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
         }),
     );
-    const request = {
-      session: session({ elicitation: { form: {} } }, elicitInput),
-      settled: settled.signal,
-    };
+    const request = { caller: caller({ elicitation: { form: {} } }, elicitInput), settled: settled.signal };
 
     const answer = forwardElicitation(request, QUESTION, signal, 1_000);
     settled.abort();
@@ -122,44 +154,49 @@ describe('forwardElicitation', () => {
 
   it('holds a question back until the session holds its GET stream, then asks', async () => {
     const elicitInput = vi.fn(async () => ({ action: 'accept' as const, content: { name: 'tester' } }));
-    const owner = session({ elicitation: { form: {} } }, elicitInput);
-    const stream = watchStream(owner);
+    const stream = streamWait(false);
 
-    const answer = forwardElicitation(running(owner), QUESTION, signal, 1_000);
+    const answer = forwardElicitation(
+      running(caller({ elicitation: { form: {} } }, elicitInput, stream)),
+      QUESTION,
+      signal,
+      1_000,
+    );
     await new Promise((resolve) => setImmediate(resolve));
     expect(elicitInput).not.toHaveBeenCalled();
 
-    stream.attached();
+    stream.settle(true);
     expect(await answer).toEqual({ action: 'accept', content: { name: 'tester' } });
   });
 
   it('cancels a question still waiting for its stream once the call that asked has settled', async () => {
     const elicitInput = vi.fn();
-    const owner = session({ elicitation: { form: {} } }, elicitInput);
-    watchStream(owner);
     const settled = new AbortController();
+    const request = {
+      caller: caller({ elicitation: { form: {} } }, elicitInput, streamWait(false)),
+      settled: settled.signal,
+    };
 
-    const answer = forwardElicitation({ session: owner, settled: settled.signal }, QUESTION, signal, 1_000);
+    const answer = forwardElicitation(request, QUESTION, signal, 1_000);
     settled.abort();
 
     expect(await answer).toEqual({ action: 'cancel' });
     expect(elicitInput).not.toHaveBeenCalled();
   });
 
-  it('asks straight away once a stream is held, and waits again after it is gone', async () => {
-    const elicitInput = vi.fn(async () => ({ action: 'decline' as const }));
-    const owner = session({ elicitation: { form: {} } }, elicitInput);
-    const stream = watchStream(owner);
-    stream.attached();
+  it('cancels a question whose stream never came', async () => {
+    const elicitInput = vi.fn();
+    const stream = streamWait(false);
 
-    await forwardElicitation(running(owner), QUESTION, signal, 1_000);
-    expect(elicitInput).toHaveBeenCalledTimes(1);
+    const answer = forwardElicitation(
+      running(caller({ elicitation: { form: {} } }, elicitInput, stream)),
+      QUESTION,
+      signal,
+      1_000,
+    );
+    stream.settle(false);
 
-    stream.detached();
-    const settled = new AbortController();
-    const answer = forwardElicitation({ session: owner, settled: settled.signal }, QUESTION, signal, 1_000);
-    settled.abort();
     expect(await answer).toEqual({ action: 'cancel' });
-    expect(elicitInput).toHaveBeenCalledTimes(1);
+    expect(elicitInput).not.toHaveBeenCalled();
   });
 });

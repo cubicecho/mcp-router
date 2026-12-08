@@ -1,9 +1,10 @@
-import type { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import type { AggregateDeps } from './aggregate-proxy.ts';
 import type { InstanceKey, ScopedServer } from './instance-key.ts';
 import { mergeInstructions } from './instructions.ts';
 import type { GatewayManager } from './manager.ts';
-import { namespaceNotification, pushNotification } from './notifications.ts';
+import { namespaceNotification } from './notifications.ts';
+import type { OutputSchemas } from './output-schemas.ts';
+import type { UpstreamNotification } from './upstream.ts';
 
 /** For one endpoint: which servers it exposes, by name, and which instance each one reaches. */
 export interface EndpointScope {
@@ -44,32 +45,22 @@ export function globalScope(manager: GatewayManager): EndpointScope {
 }
 
 /**
- * Scopes an endpoint to one server's global instance, enabled or not: the gateway says why a disabled one refuses.
- *
- * @param server - The server's name and id.
- * @returns The scope of its 1:1 endpoint.
- */
-export function serverScope(server: { id: string; name: string }): EndpointScope {
-  const only = [{ name: server.name, key: server.id }];
-  return { servers: () => only };
-}
-
-/**
  * Builds what a proxy server needs from the manager, with every name resolved through the scope.
  *
  * @param manager - Where the calls, tool counts and activity end up.
  * @param scope - Maps each exposed name to its instance.
+ * @param outputSchemas - The endpoint's record of what its tools answer.
  * @returns The deps, taking server names as the endpoint exposes them.
  */
-export function scopedDeps(manager: GatewayManager, scope: EndpointScope): AggregateDeps {
+export function scopedDeps(manager: GatewayManager, scope: EndpointScope, outputSchemas: OutputSchemas): AggregateDeps {
   return {
-    withClient: (name, run, session) => manager.withClient(keyFor(scope, name), run, session),
+    withClient: (name, run, caller) => manager.withClient(keyFor(scope, name), run, caller),
     recordToolCount: (name, count) => manager.recordToolCount(keyFor(scope, name), count),
     recordActivity: (name, record) => manager.recordActivity(keyFor(scope, name), record),
     callTimeoutMs: (name) => manager.callTimeoutMs(keyFor(scope, name)),
     holdSubscription: (name, uri, session) => manager.holdSubscription(keyFor(scope, name), uri, session),
     releaseSubscription: (name, uri, session) => manager.releaseSubscription(keyFor(scope, name), uri, session),
-    releaseSubscriptions: (session) => manager.releaseSubscriptions(session),
+    outputSchemas,
     serverNames: () => scopeNames(scope),
   };
 }
@@ -90,18 +81,25 @@ export function scopedInstructions(manager: GatewayManager, scope: EndpointScope
 }
 
 /**
- * Relay notifications from the instances a scope exposes to an aggregate session, namespaced under each one's name.
+ * Relay notifications from the instances a scope exposes to an endpoint.
  *
  * @param manager - The source of downstream notifications.
  * @param scope - Decides which instances are relayed; re-read for every notification.
- * @param server - The session's MCP server, which the notifications are pushed to.
+ * @param deliver - Hands one to the endpoint's clients.
+ * @param namespaced - Whether the endpoint names its servers `<server>__`: true for an aggregate, whose
+ * `resources/updated` URIs are rewritten to match its listings; false for a 1:1 endpoint, which relays as it came.
  * @returns An unsubscribe function.
  */
-export function relayNotifications(manager: GatewayManager, scope: EndpointScope, server: Server): () => void {
+export function relayNotifications(
+  manager: GatewayManager,
+  scope: EndpointScope,
+  deliver: (notification: UpstreamNotification) => void,
+  namespaced: boolean,
+): () => void {
   return manager.onNotification((key, notification) => {
     const exposed = scope.servers().find((candidate) => candidate.key === key);
     if (exposed !== undefined) {
-      pushNotification(server, namespaceNotification(notification, exposed.name));
+      deliver(namespaced ? namespaceNotification(notification, exposed.name) : notification);
     }
-  }, server);
+  });
 }
