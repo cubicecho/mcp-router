@@ -52,7 +52,8 @@ mcp-router/
 - `servers` — one row per installed server (`serverConfigSchema`):
   name, enabled, source (registry | npm | pypi | remote), transport (stdio
   command/args | streamable-http url/headers), env (plaintext), envMeta (UI hints
-  from the registry), idleTimeoutMs, callTimeoutMs, oauth (a remote's sign-in: typed-in
+  from the registry), idleTimeoutMs, callTimeoutMs, isolation (`shared`, the default, or `handle`: see
+  "Session handles" below), oauth (a remote's sign-in: typed-in
   clientId/clientSecret/scope, and the router-written clientInformation,
   redirectUri, tokens, tokensSavedAt — plaintext, never sent to the UI). npm packages install into
   `servers/<name>/` and run as `node <bin>`; pypi packages run as `uvx <pkg>`
@@ -287,6 +288,31 @@ then as a key (an imported token has no prefix). Two different keys in one reque
 - Sampling and roots are **not** offered downstream — see Phase 4 F7
 - Disabled servers 404. Disabled or unknown workspaces 404. Auth failures 401
   before any MCP handling.
+
+#### Session handles (`isolation: 'handle'`, issue #150)
+
+A server that keeps state between calls (Playwright's browser, a transaction) can't be shared: two agents on one
+instance overwrite each other's state. The 2026-07-28 protocol has no session to key an instance on, and subagents
+reach the router over their parent's one connection, so the router follows the spec's guidance on stateful tools and
+uses **explicit handles** instead:
+
+- The server's listing gains `open_session` (returns `{ session_handle }`) and `close_session`, namespaced like any
+  other tool on an aggregate, and every downstream tool gets a required `session_handle` argument. A downstream tool
+  that already uses one of those names makes the listing fail for that server, naming the clash: hiding a tool would
+  be worse.
+- A call takes the argument off and goes to the handle's own instance: a pool row keyed `<instance>:h:<handle>` with
+  its instance's effective config, so a workspace member's handles are its own. `open_session` registers the row and
+  the first call connects it. The pool never reaps one (idle 0): the handle's own clock does.
+- A handle is `ses_` plus 24 random bytes, bound to the credential that opened it (`key:<id>`, noted by the `/mcp`
+  guard; `anonymous` on an open `/mcp`). Unknown, expired, closed, another instance's and another caller's handles
+  all get one tool error telling the model to call `open_session`; a call with none gets a tool error too.
+- A handle closes on `close_session`, after `ISOLATION_DEFAULTS.handleIdleTimeoutMs` (30 min) without a call, when
+  its instance is removed, disabled or changes connection, when its server stops being `handle`, and at shutdown.
+  The pool closes a dropped client without ending its 2025 session, so the router sends the session's DELETE itself
+  first, freeing what it held at once. `maxHandlesPerInstance` (16) caps the open ones.
+- Only `tools/call` is isolated. Listings, resources, prompts and completions go to the instance itself, and the
+  UI's try-it calls reach it too. A handle instance's notifications are relayed only when pinned to its in-flight
+  call (progress, log lines), never as a list change. The UI sets it from the server's edit dialog.
 
 ---
 
@@ -800,3 +826,13 @@ Design notes and the mDNS convention are in `@cubicecho/mcp-discovery`'s SPECS.m
   id>`; the endpoints' `<name>__` namespacing reads names through `EndpointScope`.
 - [x] E4 **API (breaking):** every hand-written field about one server or workspace takes `id: UUID!` in place of
   `name` or `slug`; `ServerRuntime` has `serverId`. The UI's routes stay `/servers/<name>` and `/workspaces/<slug>`.
+
+### Phase 10 — Session handles (issue #150)
+
+- [x] H1 `isolation: 'shared' | 'handle'` on a server (column, shared schema, `EditServerInput`, edit dialog).
+- [x] H2 Handle instances in the manager (`gateway/handles.ts`), the session tools and the handle argument on both
+  proxies (`gateway/session-handles.ts`), the request's owner from the `/mcp` guard (`core/request-owner.ts`).
+- [ ] H3 A per-workspace-member override of `isolation`.
+- [ ] H4 Implicit keying for a client that won't carry a handle: per 2025 session, per key, or by header.
+- [ ] H5 Live handles and their instances in the UI.
+- [ ] H6 agent-mcp-pool ends a dropped HTTP row's session itself, so the router's DELETE can go.

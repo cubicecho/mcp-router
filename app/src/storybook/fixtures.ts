@@ -223,6 +223,7 @@ export function serverRow(server: InstalledServer): ServerRowFieldsFragment {
     envMeta: config.envMeta,
     idleTimeoutMs: config.idleTimeoutMs ?? null,
     callTimeoutMs: config.callTimeoutMs ?? null,
+    isolation: config.isolation,
     discovered: config.discovered ?? null,
   };
 }

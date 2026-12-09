@@ -1,5 +1,13 @@
 import { id, timestamps } from '@cubicecho/server-kit/columns';
-import type { DiscoveredFrom, EnvVarMeta, ServerOAuth, ServerSource, ServerTransport } from '@mcp-router/shared';
+import {
+  type DiscoveredFrom,
+  type EnvVarMeta,
+  ISOLATION_SHARED,
+  type Isolation,
+  type ServerOAuth,
+  type ServerSource,
+  type ServerTransport,
+} from '@mcp-router/shared';
 import { boolean, integer, jsonb, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
 
 /** One installed (or added) MCP server. The columns are `serverConfigSchema`'s keys. */
@@ -24,6 +32,8 @@ export const servers = pgTable(
     idleTimeoutMs: integer('idle_timeout_ms'),
     /** Overrides the settings' tools/call timeout, in ms. */
     callTimeoutMs: integer('call_timeout_ms'),
+    /** How callers share the downstream instance: `shared`, or an instance per session handle. */
+    isolation: text('isolation').$type<Isolation>().notNull().default(ISOLATION_SHARED),
     /** A remote's OAuth sign-in, tokens included. Never sent to the UI. */
     oauth: jsonb('oauth').$type<ServerOAuth>(),
     /** Set when it was added from a server found on the local network. */

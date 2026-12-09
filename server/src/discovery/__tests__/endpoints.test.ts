@@ -28,6 +28,7 @@ function remoteServer(name: string): ServerConfig {
     transport: { type: 'streamable-http', url: `https://example.com/${name}/mcp`, headers: {} },
     env: {},
     envMeta: {},
+    isolation: 'shared',
   };
 }
 
@@ -59,6 +60,7 @@ describe('the doors the router announces', () => {
       transport: { type: 'streamable-http', url: 'https://mcp.context7.com/mcp', headers: {} },
       env: {},
       envMeta: {},
+      isolation: 'shared',
     });
     await store.saveServer({
       name: 'off',
@@ -67,6 +69,7 @@ describe('the doors the router announces', () => {
       transport: { type: 'streamable-http', url: 'https://example.com/mcp', headers: {} },
       env: {},
       envMeta: {},
+      isolation: 'shared',
     });
     await store.saveWorkspace({ name: 'Team', slug: 'team', enabled: true, members: {} });
     manager = new GatewayManager(() => store.getSettings());

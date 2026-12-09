@@ -15,6 +15,10 @@ import {
 import { errorMessage } from '@cubicecho/server-kit/graphql';
 import {
   type ActivityEntry,
+  ISOLATION_HANDLE,
+  ISOLATION_SHARED,
+  type Isolation,
+  type IsolationSettings,
   ROUTER_NAME,
   type ServerConfig,
   ServerRuntimeState,
@@ -26,13 +30,14 @@ import {
   TRANSPORT_STREAMABLE_HTTP,
   type WorkspaceMember,
 } from '@mcp-router/shared';
-import type { Client } from '@modelcontextprotocol/client';
+import { type Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { GATEWAY_DEFAULTS } from '../core/defaults.ts';
 import { errorForStatus, httpUpstreamFailed } from '../core/errors.ts';
 import { SERVER_VERSION } from '../core/version.ts';
 import { outboundFetch } from '../http/tuning.ts';
 import type { RemoteAuth } from '../oauth/service.ts';
 import { ActivityLog, type ActivityRecord } from './activity-log.ts';
+import { HandleError, HandleLedger, handleInstanceKey } from './handles.ts';
 import type { Handshake } from './handshake.ts';
 import { forwardElicitation, InFlightLedger } from './in-flight.ts';
 import { type InstanceKey, isBaseServerKey, type ScopedServer, workspaceInstanceKey } from './instance-key.ts';
@@ -161,7 +166,11 @@ function toConnection(config: StoredServer, base?: StoredServer, remoteAuth?: Re
  * @param key - Becomes the row's id: a base server's id, or a workspace member's {@link workspaceInstanceKey}.
  * @param config - The instance's effective config.
  * @param settings - Supplies the connect timeout, and the idle timeout a stdio server without its own falls back to.
- * @returns The row. A remote server's idle timeout is 0, the pool's "never".
+ * @param base - The base server's config, when `config` is a workspace instance of it.
+ * @param remoteAuth - Supplies the OAuth provider a remote server signs its requests with.
+ * @param isHandleInstance - Whether the row is a session handle's instance, which the handle's own idle clock closes.
+ * @returns The row. A remote server's idle timeout is 0, the pool's "never", and so is a handle instance's: reaping it
+ * would drop the state the handle exists to keep while the handle still reads as live.
  *
  * @remarks
  * Keying by instance makes a workspace member an entry of its own with its own child, independent of the base
@@ -174,15 +183,16 @@ function toPoolConfig(
   settings: SettingsFile,
   base: StoredServer | undefined,
   remoteAuth: RemoteAuth | undefined,
+  isHandleInstance: boolean,
 ): McpServerConfig {
-  const stdio = config.transport.type === TRANSPORT_STDIO;
+  const isReaped = config.transport.type === TRANSPORT_STDIO && isHandleInstance === false;
   return {
     id: key,
     label: config.displayName ?? config.name,
     enabled: config.enabled,
     ...toConnection(config, base, remoteAuth),
     // After the spread, so `toConnection` cannot set it. Only a stdio child is reaped (0 is the pool's "never").
-    idleTimeoutMs: stdio ? (config.idleTimeoutMs ?? settings.idleTimeoutMs) : 0,
+    idleTimeoutMs: isReaped ? (config.idleTimeoutMs ?? settings.idleTimeoutMs) : 0,
     // Bounds spawn plus initialize, so a server that starts and never speaks fails the request that woke it.
     connectTimeoutMs: settings.connectTimeoutMs,
     // Unread by the pool, since the proxies call through `use()`; set so the row says what they send.
@@ -199,6 +209,28 @@ function toPoolConfig(
  */
 function callTimeoutFor(config: ServerConfig, settings: SettingsFile): number {
   return config.callTimeoutMs ?? settings.callTimeoutMs;
+}
+
+/**
+ * Lists the instances the config asks for: every server's own, and every workspace member's.
+ *
+ * @param configs - Every base server; each is keyed by its id.
+ * @param workspaces - Every workspace; a member whose server is not in `configs` is skipped.
+ * @returns Each instance's effective config, by instance key. Session handles' instances are not in it.
+ */
+function desiredBases(configs: StoredServer[], workspaces: StoredWorkspace[]): Map<InstanceKey, StoredServer> {
+  const byId = new Map(configs.map((c) => [c.id, c]));
+  const desired = new Map<InstanceKey, StoredServer>(byId);
+  for (const workspace of workspaces) {
+    for (const [serverId, member] of Object.entries(workspace.members)) {
+      const base = byId.get(serverId);
+      if (!base) {
+        continue; // member references a server that no longer exists
+      }
+      desired.set(workspaceInstanceKey(workspace.id, serverId), resolveMemberConfig(base, member, workspace));
+    }
+  }
+  return desired;
 }
 
 /**
@@ -331,17 +363,24 @@ export class GatewayManager {
   private readonly activity = new ActivityLog();
   private readonly subscriptions = new SubscriptionLedger();
   private readonly inFlight = new InFlightLedger();
+  private readonly handles: HandleLedger;
   private readonly remoteAuth?: RemoteAuth;
+  /** The config last reconciled to, kept so opening or closing a handle can sync the pool again. */
+  private configs: StoredServer[] = [];
+  /** The workspaces last reconciled to. */
+  private workspaces: StoredWorkspace[] = [];
 
   /**
    * Builds a manager with no instances; `reconcile` gives it some.
    *
    * @param getSettings - Read on every reconcile, for the timeouts that can change while the router runs.
    * @param [remoteAuth] - OAuth sign-in for remote servers; without it a remote authenticates by its headers alone.
+   * @param [isolation] - Session-handle settings replacing `ISOLATION_DEFAULTS`.
    */
-  constructor(getSettings: () => SettingsFile, remoteAuth?: RemoteAuth) {
+  constructor(getSettings: () => SettingsFile, remoteAuth?: RemoteAuth, isolation: Partial<IsolationSettings> = {}) {
     this.getSettings = getSettings;
     this.remoteAuth = remoteAuth;
+    this.handles = new HandleLedger((key) => this.retireInBackground([key]), isolation);
     this.pool = new McpPool({
       clientName: ROUTER_NAME,
       // With `clientName`, all a dialled server learns about its caller.
@@ -394,15 +433,48 @@ export class GatewayManager {
    * read that follows: the pool serializes reconciles behind whatever it is already doing.
    */
   async reconcile(configs: StoredServer[], workspaces: StoredWorkspace[] = []): Promise<void> {
-    const byId = new Map(configs.map((c) => [c.id, c]));
-    const desired = new Map<InstanceKey, StoredServer>(byId);
-    for (const workspace of workspaces) {
-      for (const [serverId, member] of Object.entries(workspace.members)) {
-        const base = byId.get(serverId);
-        if (!base) {
-          continue; // member references a server that no longer exists
-        }
-        desired.set(workspaceInstanceKey(workspace.id, serverId), resolveMemberConfig(base, member, workspace));
+    this.configs = configs;
+    this.workspaces = workspaces;
+    const bases = desiredBases(configs, workspaces);
+    await this.endSessions(this.dropStaleHandles(bases));
+    await this.sync(bases);
+  }
+
+  /**
+   * Forgets the session handles whose instance would no longer be the one they were opened on.
+   *
+   * @param bases - The instances the new config asks for.
+   * @returns The instance keys of the handles forgotten.
+   *
+   * @remarks
+   * A handle goes when its instance is removed or disabled, when its server stops being `isolation: 'handle'`, and
+   * when its connection changes: the pool would restart the handle's instance anyway, and a handle that silently lost
+   * its state is worse than one the model is told to open again.
+   */
+  private dropStaleHandles(bases: Map<InstanceKey, StoredServer>): InstanceKey[] {
+    return this.handles.forgetWhere((base) => {
+      const next = bases.get(base);
+      const current = this.meta.get(base)?.config;
+      const isGone = next === undefined || next.enabled === false || next.isolation !== ISOLATION_HANDLE;
+      const isChanged = current !== undefined && next !== undefined && needsRestart(current, next);
+      return isGone || isChanged;
+    });
+  }
+
+  /**
+   * Syncs the pool with the config last reconciled to and the session handles open now.
+   *
+   * @param [bases] - The instances the config asks for; worked out again from the last reconcile when left out.
+   * @returns Resolves once the pool has caught up.
+   */
+  private async sync(bases = desiredBases(this.configs, this.workspaces)): Promise<void> {
+    const desired = new Map(bases);
+    const handleKeys = new Set<InstanceKey>();
+    for (const { key, base } of this.handles.instances()) {
+      const config = bases.get(base);
+      if (config) {
+        desired.set(key, config);
+        handleKeys.add(key);
       }
     }
     for (const [key, meta] of this.meta) {
@@ -428,9 +500,124 @@ export class GatewayManager {
       }
     }
     const settings = this.getSettings();
+    const byId = new Map(this.configs.map((c) => [c.id, c]));
     await this.pool.sync(
-      [...desired].map(([key, config]) => toPoolConfig(key, config, settings, byId.get(config.id), this.remoteAuth)),
+      [...desired].map(([key, config]) =>
+        toPoolConfig(key, config, settings, byId.get(config.id), this.remoteAuth, handleKeys.has(key)),
+      ),
     );
+  }
+
+  /**
+   * Ends the downstream sessions of handle instances the ledger has already forgotten, then drops their rows.
+   *
+   * @param keys - The handle instances.
+   *
+   * @remarks
+   * Not awaited: a handle expires on a timer, and there is no request to answer.
+   */
+  private retireInBackground(keys: InstanceKey[]): void {
+    this.endSessions(keys)
+      .then(() => this.sync())
+      .catch((err: unknown) => {
+        console.warn(`[gateway] closing an expired session handle failed: ${errorMessage(err)}`);
+      });
+  }
+
+  /**
+   * Ends the downstream sessions of instances about to be dropped.
+   *
+   * @param keys - The instances.
+   * @returns Resolves once each connected one has been told; a failure is logged, never thrown.
+   *
+   * @remarks
+   * The pool closes a dropped row's client without ending its 2025 session, so a remote server would keep what the
+   * session held (a browser context) until its own timeout. Ending it here frees that at once. An instance that is not
+   * connected has no session to end and is not dialled for one.
+   */
+  private async endSessions(keys: InstanceKey[]): Promise<void> {
+    const state = this.connectionState();
+    const connected = keys.filter((key) => state.get(key)?.status === POOL_STATUS_READY);
+    await Promise.all(
+      connected.map(async (key) => {
+        try {
+          const { transport } = await this.pool.client(key);
+          if (transport instanceof StreamableHTTPClientTransport) {
+            await transport.terminateSession();
+          }
+        } catch (err) {
+          console.warn(`[gateway] ending the downstream session of "${key}" failed: ${errorMessage(err)}`);
+        }
+      }),
+    );
+  }
+
+  /**
+   * Reads how an instance's callers share it.
+   *
+   * @param key - The instance.
+   * @returns Its server's `isolation`; `shared` for an unknown instance.
+   */
+  isolation(key: InstanceKey): Isolation {
+    return this.meta.get(key)?.config.isolation ?? ISOLATION_SHARED;
+  }
+
+  /**
+   * Opens a session handle on an instance, with an instance of its own behind it.
+   *
+   * @param key - The instance, whose server must be `isolation: 'handle'` and enabled.
+   * @param owner - Who opens it; nobody else may use it.
+   * @returns The handle. Its instance connects on its first call.
+   * @throws {@link HandleError} when the instance is not isolated by handle, is disabled, or has too many open.
+   */
+  async openHandle(key: InstanceKey, owner: string): Promise<string> {
+    const config = this.meta.get(key)?.config;
+    const name = config?.name ?? key;
+    if (config?.enabled !== true) {
+      throw new HandleError(`Server "${name}" is disabled: enable it in MCP Router to use it.`);
+    }
+    if (config.isolation !== ISOLATION_HANDLE) {
+      throw new HandleError(`Server "${name}" does not hand out sessions: its isolation is "${config.isolation}".`);
+    }
+    const handle = this.handles.open(key, owner);
+    await this.sync();
+    return handle;
+  }
+
+  /**
+   * Closes a session handle and its instance.
+   *
+   * @param key - The instance the handle was opened on.
+   * @param handle - The handle.
+   * @param owner - Who closes it.
+   * @throws {@link HandleError} for a handle the caller may not use.
+   */
+  async closeHandle(key: InstanceKey, handle: string, owner: string): Promise<void> {
+    this.handles.close(key, handle, owner);
+    await this.endSessions([handleInstanceKey(key, handle)]);
+    await this.sync();
+  }
+
+  /**
+   * Runs one downstream request against a session handle's own instance.
+   *
+   * @typeParam T - What the request resolves to.
+   * @param key - The instance the handle was opened on.
+   * @param handle - The handle; using it restarts its idle clock.
+   * @param owner - Who sends it.
+   * @param run - The request.
+   * @param [caller] - The upstream request it is made for, as for {@link withClient}.
+   * @returns What `run` resolved to.
+   * @throws {@link HandleError} for a handle the caller may not use; otherwise as {@link withClient}.
+   */
+  async withHandle<T>(
+    key: InstanceKey,
+    handle: string,
+    owner: string,
+    run: (client: Client) => Promise<T>,
+    caller?: UpstreamCaller,
+  ): Promise<T> {
+    return this.withClient(this.handles.resolve(key, handle, owner), run, caller);
   }
 
   /**
@@ -792,6 +979,7 @@ export class GatewayManager {
 
   /** Close every downstream client / kill every child process. The manager stays usable. */
   async stopAll(): Promise<void> {
+    await this.endSessions(this.handles.clear());
     await this.pool.shutdown();
   }
 }

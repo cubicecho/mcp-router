@@ -264,6 +264,7 @@ graphql(`
     envMeta
     idleTimeoutMs
     callTimeoutMs
+    isolation
     discovered
   }
 

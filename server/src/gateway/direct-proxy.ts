@@ -1,9 +1,11 @@
+import { listAllTools } from '@cubicecho/agent-mcp-pool';
 import { type McpServer, ProtocolError, ProtocolErrorCode } from '@cubicecho/mcp-host';
-import { CallVia } from '@mcp-router/shared';
+import { CallVia, ISOLATION_HANDLE } from '@mcp-router/shared';
 import type { Client } from '@modelcontextprotocol/client';
 import { relayedCall } from './call-options.ts';
 import { EMPTY_COMPLETION, emptyOnMissing } from './capability.ts';
 import { McpMethod } from './mcp-method.ts';
+import { isolatedToolCall, withSessionTools } from './session-handles.ts';
 import { subscribeHeld, unsubscribeHeld } from './subscriptions.ts';
 import { type ProxyDeps, track } from './track.ts';
 import { callerOf, type UpstreamCaller, type UpstreamSession } from './upstream.ts';
@@ -77,11 +79,17 @@ export function registerDirect(mcp: McpServer, name: string, deps: ProxyDeps, se
         name,
         { via: CallVia.Direct, method: McpMethod.ToolsList, params: req.params, failuresOnly: true },
         async () => {
+          const caller = callerOf(server, session, ctx);
+          if (deps.isolation(name) === ISOLATION_HANDLE) {
+            // One page with the session tools in it: the handle argument is added to every tool, on any page.
+            const all = (await emptyOnMissing(() => withClient(caller, listAllTools))) ?? [];
+            deps.recordToolCount(name, all.length);
+            deps.outputSchemas.record(name, all);
+            return { tools: withSessionTools(name, all) };
+          }
           // A missing capability means "no tools", so the old count is cleared;
           // any other failure propagates to track().
-          const result = await emptyOnMissing(() =>
-            withClient(callerOf(server, session, ctx), (c) => c.listTools(req.params)),
-          );
+          const result = await emptyOnMissing(() => withClient(caller, (c) => c.listTools(req.params)));
           deps.recordToolCount(name, result?.tools.length ?? 0);
           deps.outputSchemas.record(name, result?.tools ?? []);
           return result ?? { tools: [] };
@@ -91,13 +99,22 @@ export function registerDirect(mcp: McpServer, name: string, deps: ProxyDeps, se
 
     server.setRequestHandler('tools/call', async (req, ctx) => {
       const caller = callerOf(server, session, ctx);
-      return targetedCall(McpMethod.ToolsCall, req.params.name, req.params, caller, async (c) =>
+      const relay = (client: Client, sent: typeof req.params) =>
+        relayedCall(client, sent, caller, ctx, deps.callTimeoutMs(name));
+      const recorded = {
+        via: CallVia.Direct,
+        method: McpMethod.ToolsCall,
+        target: req.params.name,
+        params: req.params,
+      };
+      return track(deps, name, recorded, async () => {
+        const isIsolated = deps.isolation(name) === ISOLATION_HANDLE;
+        const result = isIsolated
+          ? await isolatedToolCall(deps, name, req.params, caller, relay)
+          : await withClient(caller, (c) => relay(c, req.params));
         // Through the instance's codec: a 2025 client is owed `{ result }` where the listing wrapped the schema.
-        server.projectCallToolResult(
-          await relayedCall(c, req.params, caller, ctx, deps.callTimeoutMs(name)),
-          deps.outputSchemas.of(name, req.params.name),
-        ),
-      );
+        return server.projectCallToolResult(result, deps.outputSchemas.of(name, req.params.name));
+      });
     });
   }
 

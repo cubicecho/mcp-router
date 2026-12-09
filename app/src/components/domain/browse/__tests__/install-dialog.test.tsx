@@ -70,6 +70,7 @@ describe('InstallDialog', () => {
         transport: { type: 'stdio', command: 'node', args: [] },
         env: {},
         envMeta: {},
+        isolation: 'shared',
       },
     });
     const { onInstalled } = renderDialog();

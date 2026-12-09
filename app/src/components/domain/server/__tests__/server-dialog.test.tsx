@@ -109,6 +109,7 @@ describe('ServerDialog', () => {
     await waitFor(() => expect(updateSpy).toHaveBeenCalledTimes(1));
     expect(updateSpy).toHaveBeenCalledWith(server.id, {
       transport: { type: 'stdio', command: 'node', args: ['/path/bin.js'], cwd: undefined },
+      isolation: 'shared',
       env: { API_KEY: 'new-secret' },
     });
     expect(installSpy).not.toHaveBeenCalled();

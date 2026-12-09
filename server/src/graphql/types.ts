@@ -354,6 +354,10 @@ export const EditServerInputType = new GraphQLInputObjectType({
     enabled: { type: GraphQLBoolean },
     env: { type: GraphQLJSON },
     idleTimeoutMs: { type: GraphQLInt, description: 'null clears the override.' },
+    isolation: {
+      type: GraphQLString,
+      description: '`shared`, or `handle` for an instance per session handle. Changing it closes the open handles.',
+    },
     transport: { type: GraphQLJSON, description: 'A URL moved to another origin signs the server out.' },
     oauthClient: { type: OAuthClientInputType, description: 'null removes it. A changed client signs the server out.' },
   },

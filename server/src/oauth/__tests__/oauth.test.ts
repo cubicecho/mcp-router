@@ -416,6 +416,7 @@ describe('dropSignInOnMove', () => {
     transport: { type: 'streamable-http' as const, url, headers: {} },
     env: {},
     envMeta: {},
+    isolation: 'shared' as const,
     oauth: { clientId: 'kept', tokens: { access_token: 't' } },
   });
 

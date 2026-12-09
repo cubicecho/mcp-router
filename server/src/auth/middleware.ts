@@ -4,6 +4,7 @@ import type { RequestHandler } from 'express';
 import { isLoopbackHost } from '../config/env.ts';
 import type { Identity } from '../core/context.ts';
 import { httpBadInput, httpForbidden, httpUnauthenticated, sendError } from '../core/errors.ts';
+import { ownerOf, setRequestOwner } from '../core/request-owner.ts';
 import type { Auth } from './better-auth.ts';
 import { ConflictingKeysError, readCaller, readKeyCaller } from './caller.ts';
 
@@ -66,6 +67,8 @@ function credentialGuard(auth: Auth, read: ReadIdentity, refusal: string): Reque
           sendError(res, httpUnauthenticated(refusal));
           return;
         }
+        // The gateway binds a session handle to the credential that opened it.
+        setRequestOwner(req, ownerOf(identity));
         next();
       })
       .catch((error: unknown) => {
