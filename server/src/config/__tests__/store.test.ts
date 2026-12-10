@@ -19,6 +19,7 @@ const TEST_SERVER: ServerConfig = {
   transport: { type: 'stdio', command: 'node', args: ['/tmp/echo.js'] },
   env: { API_KEY: 'secret' },
   envMeta: { API_KEY: { isSecret: true } },
+  isolation: 'shared',
 };
 
 describe('ConfigStore', () => {

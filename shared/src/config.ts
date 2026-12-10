@@ -121,6 +121,18 @@ export const TRANSPORT_STDIO = 'stdio' as const;
 /** A server reached over streamable HTTP. */
 export const TRANSPORT_STREAMABLE_HTTP = 'streamable-http' as const;
 
+/** Every caller of an endpoint shares the server's one instance: what a stateless server wants. */
+export const ISOLATION_SHARED = 'shared' as const;
+/**
+ * Each session handle a caller opens gets an instance of its own: what a server that keeps state between calls (an
+ * open browser, a transaction) wants, so that two agents never drive the same one.
+ */
+export const ISOLATION_HANDLE = 'handle' as const;
+/** How the callers of a server's endpoints share its downstream instance. */
+export const isolationSchema = z.enum([ISOLATION_SHARED, ISOLATION_HANDLE]);
+/** One of {@link ISOLATION_SHARED} or {@link ISOLATION_HANDLE}. */
+export type Isolation = z.infer<typeof isolationSchema>;
+
 /** Names to string values: env vars, headers, prompt arguments. */
 export const stringMapSchema = z.record(z.string(), z.string());
 
@@ -239,6 +251,8 @@ export const serverConfigSchema = z
     idleTimeoutMs: z.number().int().positive().optional(),
     /** Override the global proxied `tools/call` timeout. */
     callTimeoutMs: z.number().int().positive().optional(),
+    /** How callers share the downstream instance; a workspace's instance follows its server's. */
+    isolation: isolationSchema.default(ISOLATION_SHARED),
     /** OAuth sign-in for a remote server that asks for one; see {@link serverOAuthSchema}. */
     oauth: serverOAuthSchema.optional(),
     /** Set when the server was added from one found on the local network; see {@link discoveredFromSchema}. */

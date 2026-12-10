@@ -13,6 +13,7 @@ function remote(name: string, url: string, discovered?: ServerConfig['discovered
     transport: { type: 'streamable-http', url, headers: {} },
     env: {},
     envMeta: {},
+    isolation: 'shared',
     ...(discovered ? { discovered } : {}),
   };
 }

@@ -55,6 +55,11 @@ export function globalScope(manager: GatewayManager): EndpointScope {
 export function scopedDeps(manager: GatewayManager, scope: EndpointScope, outputSchemas: OutputSchemas): AggregateDeps {
   return {
     withClient: (name, run, caller) => manager.withClient(keyFor(scope, name), run, caller),
+    isolation: (name) => manager.isolation(keyFor(scope, name)),
+    openHandle: (name, owner) => manager.openHandle(keyFor(scope, name), owner),
+    closeHandle: (name, handle, owner) => manager.closeHandle(keyFor(scope, name), handle, owner),
+    withHandle: (name, handle, owner, run, caller) =>
+      manager.withHandle(keyFor(scope, name), handle, owner, run, caller),
     recordToolCount: (name, count) => manager.recordToolCount(keyFor(scope, name), count),
     recordActivity: (name, record) => manager.recordActivity(keyFor(scope, name), record),
     callTimeoutMs: (name) => manager.callTimeoutMs(keyFor(scope, name)),

@@ -112,6 +112,7 @@ describe('roles', () => {
       transport: { type: 'stdio', command: 'node', args: ['--token', SECRET] },
       env: { TOKEN: SECRET },
       envMeta: {},
+      isolation: 'shared',
     });
     const { data: boxes } = await gql('{ servers { id } }', admin);
     const saved = await gql(

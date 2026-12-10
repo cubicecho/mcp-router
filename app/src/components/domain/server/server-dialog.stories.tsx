@@ -260,6 +260,7 @@ export const EditsACommandServer: Story = {
         id: FILESYSTEM_ID,
         input: {
           transport: { type: 'stdio', command: 'bun', args: ['index.js', '/tmp'] },
+          isolation: 'shared',
           env: { ROOT_DIR: '/tmp' },
         },
       }),
@@ -287,10 +288,35 @@ export const EditsAnHttpServer: Story = {
         id: DOCS_ID,
         input: {
           transport: { type: 'streamable-http', url: 'https://docs.example.test/mcp/v2', headers: {} },
+          isolation: 'shared',
         },
       }),
     );
     await waitFor(() => expect(args.onOpenChange).toHaveBeenCalledWith(false));
+  },
+};
+
+export const GivesEachAgentASessionOfItsOwn: Story = {
+  args: { server: remoteServer() },
+  parameters: { api: { [UPDATE_ROUTE]: { updateServer: serverRow(remoteServer()) } } },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body);
+    const dialog = within(await body.findByRole('dialog', { name: 'Edit docs' }));
+    const perAgent = dialog.getByRole('switch', { name: 'A session per agent' });
+    await expect(perAgent).not.toBeChecked();
+
+    await userEvent.click(perAgent);
+    await userEvent.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() =>
+      expect(apiRequest).toHaveBeenCalledWith(UPDATE_ROUTE, {
+        id: DOCS_ID,
+        input: {
+          transport: { type: 'streamable-http', url: 'https://docs.example.test/mcp', headers: {} },
+          isolation: 'handle',
+        },
+      }),
+    );
   },
 };
 

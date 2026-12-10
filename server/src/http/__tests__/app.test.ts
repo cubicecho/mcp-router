@@ -10,7 +10,7 @@ import {
   SdkError,
   SdkErrorCode,
 } from '@cubicecho/mcp-host';
-import { CallVia, ErrorCode, HttpStatus, serverConfigSchema } from '@mcp-router/shared';
+import { CallVia, ErrorCode, HttpStatus, ISOLATION_HANDLE, serverConfigSchema } from '@mcp-router/shared';
 import {
   Client,
   type ClientCapabilities,
@@ -30,9 +30,11 @@ import { createTestDb, createTestStore, resetTestDb } from '../../db/__tests__/t
 import type { Database } from '../../db/client.ts';
 import { ECHO_INSTRUCTIONS } from '../../gateway/__tests__/fixtures/echo-instructions.ts';
 import { withListRequests } from '../../gateway/__tests__/fixtures/fake-downstream.ts';
+import { serveStateful } from '../../gateway/__tests__/fixtures/stateful-server.ts';
 import { workspaceInstanceKey } from '../../gateway/instance-key.ts';
 import { GatewayManager } from '../../gateway/manager.ts';
 import { McpMethod } from '../../gateway/mcp-method.ts';
+import { OPEN_SESSION_TOOL, SESSION_HANDLE_ARG } from '../../gateway/session-handles.ts';
 import { type BuiltApp, createApp } from '../app.ts';
 
 /**
@@ -450,6 +452,8 @@ describe('MCP session lifecycle', () => {
   let closeSessions: BuiltApp['closeSessions'];
   let httpServer: ReturnType<typeof createServer>;
   let port: number;
+  /** Stops a downstream a test started, after the manager that reaches it. */
+  let cleanupRemote: (() => Promise<void>) | undefined;
 
   beforeAll(async () => {
     database = await createTestDb();
@@ -484,6 +488,8 @@ describe('MCP session lifecycle', () => {
     httpServer.closeAllConnections();
     await new Promise<void>((resolve) => httpServer.close(() => resolve()));
     await manager.stopAll();
+    await cleanupRemote?.();
+    cleanupRemote = undefined;
     await rm(dataDir, { recursive: true, force: true });
     vi.restoreAllMocks();
   });
@@ -495,12 +501,13 @@ describe('MCP session lifecycle', () => {
    * Connects a real SDK client to one of the router's endpoints, over its port.
    *
    * @param endpoint - The path, such as `/mcp`.
-   * @param [options] - The era (2025 unless given), what the client declares, and a `fetch` to send through.
+   * @param [options] - The era (2025 unless given), what the client declares, a `fetch` to send through, and the key
+   * to send (the test's own unless given).
    * @returns The client and its transport.
    */
   const open = async (
     endpoint: string,
-    options: { era?: ProtocolEra; capabilities?: ClientCapabilities; fetch?: FetchLike } = {},
+    options: { era?: ProtocolEra; capabilities?: ClientCapabilities; fetch?: FetchLike; key?: string } = {},
   ) => {
     const isModern = options.era === ProtocolEra.Modern;
     const client = new Client(
@@ -511,12 +518,44 @@ describe('MCP session lifecycle', () => {
       },
     );
     const transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}${endpoint}`), {
-      requestInit: { headers: { Authorization: `Bearer ${token}` } },
+      requestInit: { headers: { Authorization: `Bearer ${options.key ?? token}` } },
       fetch: options.fetch,
     });
     await client.connect(transport);
     return { client, transport };
   };
+
+  for (const era of [ProtocolEra.Modern, ProtocolEra.Legacy]) {
+    it(`binds a session handle to the API key that opened it, for a ${era} client`, async () => {
+      const remote = await serveStateful();
+      cleanupRemote = () => remote.close();
+      await store.saveServer({
+        name: 'browser',
+        source: { type: 'remote' },
+        transport: { type: 'streamable-http', url: remote.url, headers: {} },
+        enabled: true,
+        env: {},
+        envMeta: {},
+        isolation: ISOLATION_HANDLE,
+      });
+      await manager.reconcile(store.getServers(), store.getWorkspaces());
+      const owner = await open('/mcp/browser', { era });
+      const other = await open('/mcp/browser', { era, key: await mintTestKey(database.db, auth, 'other agent') });
+      try {
+        const opened = await owner.client.callTool({ name: OPEN_SESSION_TOOL, arguments: {} });
+        const handle = (opened.structuredContent as Record<string, unknown> | undefined)?.[SESSION_HANDLE_ARG];
+        await owner.client.callTool({ name: 'remember', arguments: { value: 'mine', [SESSION_HANDLE_ARG]: handle } });
+
+        const taken = await other.client.callTool({ name: 'recall', arguments: { [SESSION_HANDLE_ARG]: handle } });
+        const own = await owner.client.callTool({ name: 'recall', arguments: { [SESSION_HANDLE_ARG]: handle } });
+
+        expect(taken.isError).toBe(true);
+        expect(own.content).toEqual([{ type: 'text', text: 'mine' }]);
+      } finally {
+        await Promise.all([owner.client.close(), other.client.close()]);
+      }
+    });
+  }
 
   for (const era of [ProtocolEra.Modern, ProtocolEra.Legacy]) {
     it(`serves the aggregate to a ${era} client, with every surface it can relay`, async () => {
@@ -833,6 +872,7 @@ describe('MCP session lifecycle', () => {
       enabled: true,
       env: {},
       envMeta: {},
+      isolation: 'shared',
     });
     await store.saveWorkspace({ name: 'Later', slug: 'later', enabled: true, members: {} });
     await manager.reconcile(store.getServers(), store.getWorkspaces());
@@ -919,6 +959,7 @@ describe('MCP session lifecycle', () => {
       enabled: true,
       env: {},
       envMeta: {},
+      isolation: 'shared',
     });
     await store.saveWorkspace({
       name: 'Team',

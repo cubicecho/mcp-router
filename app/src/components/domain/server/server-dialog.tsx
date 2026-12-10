@@ -1,4 +1,6 @@
 import {
+  ISOLATION_HANDLE,
+  ISOLATION_SHARED,
   type ServerTransport,
   SourceType,
   serverNameSchema,
@@ -8,7 +10,7 @@ import {
 import { useStore } from '@tanstack/react-form';
 import { useState } from 'react';
 import { type OAuthClientInput, ServerRuntimeState } from '@/__generated__/graphql';
-import { InputField, TextareaField, useAppForm } from '@/components/app-form';
+import { InputField, SwitchField, TextareaField, useAppForm } from '@/components/app-form';
 import { Collapsible } from '@/components/collapsible';
 import { DialogLayout } from '@/components/dialog-layout';
 import { KeyValueField } from '@/components/domain/key-value/key-value-field';
@@ -65,6 +67,8 @@ interface ServerFormValues {
   oauthClientId: string;
   /** The HTTP server's OAuth client secret; blank keeps a stored one. */
   oauthClientSecret: string;
+  /** Whether each caller opens sessions of its own (`isolation: 'handle'`) instead of sharing the server. */
+  isolatedSessions: boolean;
 }
 
 /** What differs between the two tabs when the form is read. */
@@ -233,6 +237,7 @@ export function ServerDialog({ open, onOpenChange, server }: ServerDialogProps) 
     headerRows: recordToRows(transport?.type === TRANSPORT_STREAMABLE_HTTP ? transport.headers : {}),
     oauthClientId: server?.oauth?.clientId ?? '',
     oauthClientSecret: '',
+    isolatedSessions: server?.config.isolation === ISOLATION_HANDLE,
   };
 
   const form = useAppForm({
@@ -251,6 +256,7 @@ export function ServerDialog({ open, onOpenChange, server }: ServerDialogProps) 
           await update.mutateAsync({
             id: server.id,
             transport: built,
+            isolation: value.isolatedSessions ? ISOLATION_HANDLE : ISOLATION_SHARED,
             ...(env !== undefined ? { env } : {}),
             ...(oauthClient !== undefined ? { oauthClient } : {}),
           });
@@ -496,6 +502,15 @@ export function ServerDialog({ open, onOpenChange, server }: ServerDialogProps) 
               />
             </TabsContent>
           </Tabs>
+
+          {isEdit && (
+            <SwitchField
+              form={form}
+              name="isolatedSessions"
+              label="A session per agent"
+              description="For a server that keeps state between calls, such as a browser. Agents call open_session and pass the handle on every call, so two agents never drive the same instance. Turning this off closes the open sessions."
+            />
+          )}
         </form>
       }
     />

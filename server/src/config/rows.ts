@@ -153,6 +153,7 @@ export function serverToRow(value: ServerConfig): ServerValues {
     envMeta: value.envMeta,
     idleTimeoutMs: value.idleTimeoutMs ?? null,
     callTimeoutMs: value.callTimeoutMs ?? null,
+    isolation: value.isolation,
     oauth: value.oauth ?? null,
     discovered: value.discovered ?? null,
   };

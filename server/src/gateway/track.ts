@@ -1,9 +1,11 @@
 import { ProtocolError, ProtocolErrorCode, SdkError, SdkErrorCode } from '@cubicecho/mcp-host';
+import type { Isolation } from '@mcp-router/shared';
 import { errorDetailMessage } from '../core/errors.ts';
 import type { ActivityRecord } from './activity-log.ts';
 import type { WithClient } from './downstream.ts';
 import type { OutputSchemas } from './output-schemas.ts';
 import { type RecordedCallContext, recordedCall } from './recorded-call.ts';
+import type { HandleDeps } from './session-handles.ts';
 
 /**
  * The JSON-RPC codes a downstream client's own timeout and lost connection are answered upstream with: the
@@ -35,8 +37,10 @@ export function toProtocolError(err: unknown): ProtocolError {
 }
 
 /** What a proxy server needs from the manager, by server name as the endpoint exposes it. */
-export interface ProxyDeps {
+export interface ProxyDeps extends HandleDeps {
   withClient: WithClient;
+  /** How the named server's callers share its instance, read per request so an edit applies at once. */
+  isolation: (name: string) => Isolation;
   /** Notes how many tools the named server last listed. */
   recordToolCount: (name: string, count: number) => void;
   /** Writes an entry to the named server's activity log. */

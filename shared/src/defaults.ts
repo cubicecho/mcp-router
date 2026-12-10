@@ -27,6 +27,20 @@ export const ROUTER_DEFAULTS: Readonly<RouterSettings> = Object.freeze({
   callTimeoutMs: 600_000,
 });
 
+/** The session handles a server with `isolation: 'handle'` hands out. */
+export interface IsolationSettings {
+  /** How long a handle lives without a call before its instance is closed and the handle forgotten, in ms. */
+  handleIdleTimeoutMs: number;
+  /** Handles open at once per instance (a server's own, or a workspace member's); `open_session` is refused past it. */
+  maxHandlesPerInstance: number;
+}
+
+/** The session-handle limits, frozen. */
+export const ISOLATION_DEFAULTS: Readonly<IsolationSettings> = Object.freeze({
+  handleIdleTimeoutMs: 1_800_000,
+  maxHandlesPerInstance: 16,
+});
+
 /** How long the names in config files may be. */
 export interface NameSettings {
   /**

@@ -1,6 +1,6 @@
 import { type McpServer, ProtocolEra, ProtocolError, ProtocolErrorCode } from '@cubicecho/mcp-host';
 import { BOTH_ERAS, type Client, connectLegacy } from '@cubicecho/mcp-host/testing';
-import { type ActivityEntry, CallVia } from '@mcp-router/shared';
+import { type ActivityEntry, CallVia, ISOLATION_SHARED } from '@mcp-router/shared';
 import type {
   Client as DownstreamSdkClient,
   Progress,
@@ -142,6 +142,10 @@ function stubDeps(fakeClient: Partial<DownstreamSdkClient> | null, overrides: Pa
     holdSubscription: (name, uri, session) => ledger.hold(name, uri, session),
     releaseSubscription: (name, uri, session) => ledger.release(name, uri, session),
     outputSchemas: new OutputSchemas(),
+    isolation: () => ISOLATION_SHARED,
+    openHandle: () => Promise.reject(new Error('not isolated')),
+    closeHandle: () => Promise.reject(new Error('not isolated')),
+    withHandle: () => Promise.reject(new Error('not isolated')),
     ...overrides,
   };
 }

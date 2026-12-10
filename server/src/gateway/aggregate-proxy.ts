@@ -1,6 +1,6 @@
 import { listAllPrompts, listAllResources, listAllResourceTemplates, listAllTools } from '@cubicecho/agent-mcp-pool';
 import { type McpServer, ProtocolError, ProtocolErrorCode } from '@cubicecho/mcp-host';
-import { CallVia } from '@mcp-router/shared';
+import { CallVia, ISOLATION_HANDLE } from '@mcp-router/shared';
 import type { Client } from '@modelcontextprotocol/client';
 import { relayedCall } from './call-options.ts';
 import { EMPTY_COMPLETION, emptyOnMissing } from './capability.ts';
@@ -15,6 +15,7 @@ import {
   splitNamespacedName,
   unknownNamespacedNameMessage,
 } from './naming.ts';
+import { isolatedToolCall, withSessionTools } from './session-handles.ts';
 import { subscribeHeld, unsubscribeHeld } from './subscriptions.ts';
 import { namespaceResultLinks } from './tool-result.ts';
 import { type ProxyDeps, track } from './track.ts';
@@ -113,21 +114,27 @@ export function registerAggregate(mcp: McpServer, deps: AggregateDeps, session?:
       const all = await emptyOnMissing(() => listAllTools(client));
       deps.recordToolCount(name, all?.length ?? 0);
       deps.outputSchemas.record(name, all ?? []);
-      return (all ?? []).map((tool) => namespaceTool(name, tool));
+      const listed = deps.isolation(name) === ISOLATION_HANDLE ? withSessionTools(name, all ?? []) : (all ?? []);
+      return listed.map((tool) => namespaceTool(name, tool));
     });
     return { tools };
   });
 
   server.setRequestHandler('tools/call', async (req, ctx) => {
     const caller = callerOf(server, session, ctx);
-    return routedCall(
-      McpMethod.ToolsCall,
-      NameKind.Tool,
-      req.params.name,
-      (name) => ({ ...req.params, name }),
-      caller,
-      async (client, params, serverName) => {
-        const result = await relayedCall(client, params, caller, ctx, deps.callTimeoutMs(serverName));
+    const { serverName, name } = route(req.params.name, NameKind.Tool);
+    const params = { ...req.params, name };
+    const relay = (client: Client, sent: typeof params) =>
+      relayedCall(client, sent, caller, ctx, deps.callTimeoutMs(serverName));
+    return track(
+      deps,
+      serverName,
+      { via: CallVia.Aggregate, method: McpMethod.ToolsCall, target: name, params },
+      async () => {
+        const isIsolated = deps.isolation(serverName) === ISOLATION_HANDLE;
+        const result = isIsolated
+          ? await isolatedToolCall(deps, serverName, params, caller, relay)
+          : await deps.withClient(serverName, (client) => relay(client, params), caller);
         // Through the instance's codec: a 2025 client is owed `{ result }` where the listing wrapped the schema.
         return server.projectCallToolResult(
           namespaceResultLinks(serverName, result),

@@ -1,0 +1,1 @@
+ALTER TABLE "servers" ADD COLUMN "isolation" text DEFAULT 'shared' NOT NULL;

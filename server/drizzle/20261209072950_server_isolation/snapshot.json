@@ -1,0 +1,33 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "dc7eff4f-5f26-49ef-8c1a-72c581e985f4",
+  "prevIds": ["38ad0814-ff22-4de6-94de-c58116509381"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "servers", "isolation"],
+      "writes": ["s|col|public.servers.isolation", "n|col|public.servers.isolation", "e|col|public.servers.isolation"],
+      "reads": ["n|tbl|public.servers", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "servers",
+        "name": "isolation",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'shared'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}
