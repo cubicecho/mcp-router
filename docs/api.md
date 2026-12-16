@@ -10,8 +10,9 @@ The same schema is offered to agents as MCP tools at `/admin/mcp`. There is no R
 
 **The schema documents itself.** Every field has a description. Outside production, open `/graphql` in a browser for
 GraphiQL, which browses the schema and runs operations. In production only a signed-in operator may introspect
-(server-kit's `useIntrospectionGate`): an anonymous or agent `__schema`/`__type` query is refused. `npm run codegen` prints the served schema to
-`server/__generated__/schema.graphql`.
+(server-kit's `useIntrospectionGate`): an anonymous or agent `__schema`/`__type` query is refused, and no error carries a
+"Did you mean" hint. `npm run codegen` prints the served schema to `server/__generated__/schema.graphql`, so nothing
+needs a live server's.
 
 ```sh
 curl -s http://localhost:3000/graphql \

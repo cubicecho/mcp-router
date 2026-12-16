@@ -130,7 +130,7 @@ requires the Drizzle `db`, and index.ts passes the one it opened. Both sit behin
 request with neither a session nor a key with 401. `/graphql` takes anonymous requests, for signing in, and
 permissions refuse every other field to them as UNAUTHENTICATED. GraphiQL is served at `/graphql` outside production.
 In production, introspection is a signed-in operator's (server-kit's `useIntrospectionGate`): an anonymous or agent
-`__schema`/`__type` query is refused as a validation error, without a "Did you mean" hint.
+`__schema`/`__type` query is refused as a validation error, and no error carries graphql-js's "Did you mean" hints.
 They serve one permissioned schema (`server/src/graphql/build-schema.ts`) through one context factory
 (`createContextFactory` in `core/context.ts`), which reads the caller from the credential (`auth/caller.ts`):
 `x-api-key` is only ever a key; a bearer with the `mcpr_` prefix is a key; any other bearer is tried as a session,

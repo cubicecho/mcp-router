@@ -16,6 +16,14 @@ const SCHEMA_QUERY = '{ __schema { types { name } } }';
 const TYPE_QUERY = '{ __type(name: "Query") { name } }';
 /** A field one letter off a real one, so graphql-js would offer a "Did you mean" hint. */
 const TYPED_QUERY = '{ routersetatus { version } }';
+/** What graphql-js's NoSchemaIntrospectionCustomRule answers, so a refusal is the gate's and not some other error. */
+const INTROSPECTION_REFUSED = 'GraphQL introspection has been disabled';
+
+/** Asserts the gate refused the document: its own validation error, and no data. */
+const expectRefused = (body: { data?: Record<string, unknown> | null; errors?: { message: string }[] }) => {
+  expect(body.errors?.map((error) => error.message).join('\n')).toContain(INTROSPECTION_REFUSED);
+  expect(body.data ?? undefined).toBeUndefined();
+};
 
 describe('/graphql in production', () => {
   let database: Database;
@@ -65,14 +73,12 @@ describe('/graphql in production', () => {
 
   it('refuses an anonymous __schema query', async () => {
     const { body } = await post(prodHandler, SCHEMA_QUERY);
-    expect(body.errors?.length).toBeGreaterThan(0);
-    expect(body.data?.__schema).toBeUndefined();
+    expectRefused(body);
   });
 
   it('refuses an anonymous __type query', async () => {
     const { body } = await post(prodHandler, TYPE_QUERY);
-    expect(body.errors?.length).toBeGreaterThan(0);
-    expect(body.data?.__type).toBeUndefined();
+    expectRefused(body);
   });
 
   it('answers a signed-in operator', async () => {
@@ -83,8 +89,7 @@ describe('/graphql in production', () => {
 
   it('refuses an agent, whose API key reads the operations it was written for', async () => {
     const { body } = await post(prodHandler, SCHEMA_QUERY, asAgent());
-    expect(body.errors?.length).toBeGreaterThan(0);
-    expect(body.data?.__schema).toBeUndefined();
+    expectRefused(body);
   });
 
   it('leaves __typename to everyone', async () => {
@@ -97,9 +102,12 @@ describe('/graphql in production', () => {
     const { body: dev } = await post(devHandler, TYPED_QUERY);
     // The typo is close enough that graphql-js offers the real field without the gate…
     expect(JSON.stringify(dev.errors)).toContain('Did you mean');
-    // …and the gate takes the hint off in production, for everyone but an operator.
+    // …and the gate takes it off in production. It lets in only a document that could introspect, so an operator's
+    // ordinary typo loses the hint as well.
     const { body: prod } = await post(prodHandler, TYPED_QUERY);
     expect(JSON.stringify(prod.errors)).not.toContain('Did you mean');
+    const { body: operator } = await post(prodHandler, TYPED_QUERY, asOperator());
+    expect(JSON.stringify(operator.errors)).not.toContain('Did you mean');
   });
 
   it('does not hand a refused caller the validation cache an operator filled', async () => {
@@ -107,8 +115,7 @@ describe('/graphql in production', () => {
     expect(admitted.body.errors).toBeUndefined();
     // Straight after, as nobody: Yoga's cache keys on the rules, and the gate adds one per refused request.
     const refused = await post(prodHandler, SCHEMA_QUERY);
-    expect(refused.body.errors?.length).toBeGreaterThan(0);
-    expect(refused.body.data?.__schema).toBeUndefined();
+    expectRefused(refused.body);
   });
 
   it('refuses two conflicting keys rather than failing as the server', async () => {
@@ -117,8 +124,7 @@ describe('/graphql in production', () => {
       'x-api-key': agentKey,
     });
     expect(status).not.toBe(500);
-    expect(body.errors?.length).toBeGreaterThan(0);
-    expect(body.data?.__schema).toBeUndefined();
+    expectRefused(body);
   });
 
   it('leaves development open, so GraphiQL keeps working', async () => {
