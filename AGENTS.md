@@ -62,6 +62,7 @@ npx playwright install chromium   # once per machine — the stories project nee
 npm run build            # codegen → app vite build (the server has no build step)
 npm run start            # node server/src/index.ts (serves app/dist)
 npm run build:docker     # docker build -t mcp-router .
+docker build --target headless -t mcp-router:headless .   # the server without the web UI
 docker compose up        # the container beside its Postgres (postgres:18); named volumes for /data and the database
 ```
 
@@ -164,7 +165,9 @@ schemas there. The try-it calls are mutations too (`callServerTool`,
 - `.github/workflows/release.yml` — after CI succeeds on `main`,
   semantic-release cuts a GitHub release and pushes the Docker image to
   `ghcr.io/<repo>` and Docker Hub (`$DOCKERHUB_USERNAME/mcp-router`), tagged
-  `latest` + the semver. Requires repo secrets `DOCKERHUB_USERNAME` and
+  `latest` + the semver, and the headless image (the `headless` Dockerfile
+  stage: the server without `app/dist`) as `headless-latest` + `headless-<semver>`.
+  Requires repo secrets `DOCKERHUB_USERNAME` and
   `DOCKERHUB_TOKEN`.
 
 ## Finding code

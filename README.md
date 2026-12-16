@@ -86,6 +86,12 @@ The image is on [Docker Hub](https://hub.docker.com/r/vantreeseba/mcp-router) an
 `ghcr.io/cubicecho/mcp-router`, for `linux/amd64` and `linux/arm64`. It is tagged `latest` and with each
 release's version.
 
+Both registries also carry `headless-latest` and `headless-<version>` tags: the same server without the
+web UI (built with `docker build --target headless`). It still serves `/healthz`, `/mcp*`, `/graphql` and
+`/admin/mcp`, so it can be configured through the API and by agents; every other path answers 404. To manage
+it with no one signing in, set `MCP_ROUTER_API_KEY` (see **Running headless** under
+[Authentication](#authentication)).
+
 ### Other ways to install
 
 Ready-made files are in [`deploy/`](deploy/README.md):

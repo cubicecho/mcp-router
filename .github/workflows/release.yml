@@ -84,7 +84,7 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      # Emulates arm64 for the runtime stage of the multi-arch build.
+      # Emulates arm64 for the runtime stages of the multi-arch builds.
       - name: Set up QEMU
         if: steps.release.outputs.publish == 'true'
         uses: docker/setup-qemu-action@v4
@@ -107,3 +107,20 @@ jobs:
             ${{ secrets.DOCKERHUB_USERNAME }}/mcp-router:${{ steps.release.outputs.version }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      # The same server without the web UI. The headless stage's layers are a prefix of the
+      # full build's, so cache-from picks them up from the step above; no cache-to needed.
+      - name: Build and push headless Docker image
+        if: steps.release.outputs.publish == 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: headless
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository }}:headless-latest
+            ghcr.io/${{ github.repository }}:headless-${{ steps.release.outputs.version }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/mcp-router:headless-latest
+            ${{ secrets.DOCKERHUB_USERNAME }}/mcp-router:headless-${{ steps.release.outputs.version }}
+          cache-from: type=gha

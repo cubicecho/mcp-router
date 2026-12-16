@@ -23,7 +23,10 @@ CMD ["npm", "test"]
 # Deliberately a full node image, not distroless: the router installs MCP
 # server packages at runtime (`npm install --prefix /data/servers/<name>`) and
 # spawns them with node/npx, so npm and node must be on PATH.
-FROM node:26-slim AS runtime
+# The server without the web UI: it serves the API and MCP endpoints, and 404s
+# every page. `docker build --target headless` stops here and never runs the
+# builder stage above.
+FROM node:26-slim AS headless
 WORKDIR /app
 
 # uv and uvx, for servers from PyPI: the router spawns them as `uvx <package>`.
@@ -45,7 +48,6 @@ COPY shared/src ./shared/src
 COPY server/src ./server/src
 # The committed migrations, applied on boot.
 COPY server/drizzle ./server/drizzle
-COPY --from=builder /app/app/dist ./app/dist
 
 ENV NODE_ENV=production
 ENV PORT=3000
@@ -72,3 +74,8 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
 # inside node_modules, and Node refuses to strip types from anything under there.
 # Exec form, so node is PID 1 and gets SIGTERM itself.
 CMD ["node", "server/src/index.ts"]
+
+# The image with the web UI, and the default: plain `docker build`, `docker compose`
+# and the release workflow's first push build this stage.
+FROM headless AS full
+COPY --from=builder /app/app/dist ./app/dist
