@@ -26,7 +26,7 @@ Monorepo (npm workspaces): `shared/` (zod schemas + types — the contract),
 | `config/` | env flags and the config store (cached over the config tables; first-boot import of old config files) |
 | `db/` | the Drizzle tables, the postgres-js client; server-kit's `prepareDatabase` waits for it and refuses one older than 18 |
 | `http/` | the Express app (`createApp`), the JSON error middleware, server timeouts |
-| `auth/` | better-auth sign-in, API keys, the caller, the credential and origin guards |
+| `auth/` | better-auth sign-in, API keys, the caller, the credential guards |
 | `sso/` | pairing an OIDC provider from a setup URL |
 | `gateway/` | downstream MCP connections, the `/mcp*` endpoints, sessions, activity log, the UI's try-it calls, reconciling to the config |
 | `installer/` | turns an install request into a server config (npm, PyPI, remote) |
