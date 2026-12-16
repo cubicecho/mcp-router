@@ -18,23 +18,16 @@ config-file/API contracts, and the itemized work list.
 Monorepo (npm workspaces): `shared/` (zod schemas + types — the contract),
 `server/` (Express 5 + `@cubicecho/mcp-host`), `app/` (React + Vite + shadcn/ui).
 
-`server/src/` holds only `index.ts` (the entry) at its root; everything else is in a folder:
+`server/src/` holds only its entry points (`index.ts`, `recover.ts`) at its root; everything else is in a
+folder, one concept each. Tests live in the `__tests__/` folder of the module they cover, named after it.
+Every folder is listed in [`_agents/map.md`](_agents/map.md).
 
-| Folder | Holds |
-| --- | --- |
-| `core/` | what every other folder reads: defaults, errors and error codes, version |
-| `config/` | env flags and the config store (cached over the config tables; first-boot import of old config files) |
-| `db/` | the Drizzle tables, the postgres-js client; server-kit's `prepareDatabase` waits for it and refuses one older than 18 |
-| `http/` | the Express app (`createApp`), the JSON error middleware, server timeouts |
-| `auth/` | better-auth sign-in, API keys, the caller, the credential and origin guards |
-| `sso/` | pairing an OIDC provider from a setup URL |
-| `gateway/` | downstream MCP connections, the `/mcp*` endpoints, sessions, activity log, the UI's try-it calls, reconciling to the config |
-| `installer/` | turns an install request into a server config (npm, PyPI, remote) |
-| `registry/` | client for MCP registries |
-| `discovery/` | LAN discovery: the router's endpoints and their mDNS announcements, and the servers found on the network |
-| `graphql/` | the management schema at `/graphql` and `/admin/mcp`: generated CRUD, hand-written fields, write hooks, permissions, operation limits |
+## Project notes
 
-Tests live in the `__tests__/` folder of the module they cover, named after it.
+- [Vision](_agents/vision.md): what this is for, and what it won't do.
+- [Domain model](_agents/domain-model.md): concepts, actors, invariants, glossary.
+- [Map](_agents/map.md): where things are, and where it runs.
+- [Decisions](_agents/decisions/): why things are the way they are.
 
 ## Commands
 
