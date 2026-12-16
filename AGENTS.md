@@ -30,6 +30,8 @@ Every folder is listed in [`_agents/map.md`](_agents/map.md).
 - [Decisions](_agents/decisions/): why things are the way they are.
 - [Conventions](_agents/conventions.md): which library does each job, and house rules beyond the ones below.
   These override the shared coding standards.
+- [Traps](_agents/traps.md): read before changing the gateway's call path, the app's server mutations, the test
+  config, how the server runs, or discovery in Docker.
 
 ## Commands
 
