@@ -87,12 +87,10 @@ The image is on [Docker Hub](https://hub.docker.com/r/vantreeseba/mcp-router) an
 release's version.
 
 Both registries also carry `headless-latest` and `headless-<version>` tags: the same server without the
-web UI — the image carries no `app/dist`, and its build (`docker build --target headless`) never runs
-the app's builder stage. It serves the API and MCP endpoints — `/healthz`,
-`/mcp*`, `/graphql`, `/admin/mcp`, sign-in — so it can be set up and managed entirely by API and agents;
-every page path just answers 404. This differs from **Running headless** under
-[Authentication](#authentication), which is about a router *with* its UI managed by another service
-through `MCP_ROUTER_API_KEY`.
+web UI (built with `docker build --target headless`). It still serves `/healthz`, `/mcp*`, `/graphql` and
+`/admin/mcp`, so it can be configured through the API and by agents; every other path answers 404. To manage
+it with no one signing in, set `MCP_ROUTER_API_KEY` (see **Running headless** under
+[Authentication](#authentication)).
 
 ### Other ways to install
 
