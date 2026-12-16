@@ -28,6 +28,8 @@ Every folder is listed in [`_agents/map.md`](_agents/map.md).
 - [Domain model](_agents/domain-model.md): concepts, actors, invariants, glossary.
 - [Map](_agents/map.md): where things are, and where it runs.
 - [Decisions](_agents/decisions/): why things are the way they are.
+- [Conventions](_agents/conventions.md): which library does each job, and house rules beyond the ones below.
+  These override the shared coding standards.
 
 ## Commands
 
