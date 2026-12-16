@@ -2,9 +2,8 @@
 
 What MCP Router is made of: its concepts, who may change them, and what always holds.
 This file lives at `_agents/domain-model.md` and describes the code **as it is on this
-branch**. Proposed changes are `M` items in `_agents/coding-standards-todos.md` and in
-the pull request that makes them; they are written in here by the commit that makes
-them true. The one exception is an approved rename: the glossary uses the new word at
+branch**. A proposed change is written in here by the commit that makes it true, not
+before. The one exception is an approved rename: the glossary uses the new word at
 once and says, after `Owner:`, what the code still calls it and which item renames it.
 Use these terms, and only these, in code, tests, docs and reviews.
 
@@ -73,8 +72,9 @@ stateDiagram-v2
   running --> needsAuth: a remote server's login lapses
   needsAuth --> starting: the sign-in stores tokens, and the next request dials
   error --> starting: the next request, after the crash backoff
-  stopped --> starting: the next request
 ```
+
+`needsAuth` is the state `needs-auth` (Mermaid state names take no hyphen).
 
 A server wakes on the first request that needs it — any caller through its endpoint —
 and a stdio child is reaped after the idle timeout (default 5 minutes, per-server
@@ -141,7 +141,7 @@ What always holds, and the code that enforces it.
 | The system shall serve a workspace's members only while the workspace and the member are both enabled. | `server/src/gateway/routes.ts` (a disabled workspace 404s), `server/src/gateway/members.ts::enabledMembers` |
 | A workspace member shall run as its own instance, keyed `w:<workspace id>:<server id>`, independent of the base server's state. | `server/src/gateway/instance-key.ts::workspaceInstanceKey` |
 | When a configuration table changes, the system shall reconcile the gateway from the store's `change` event; a resolver that needs the gateway settled shall await `applyConfig` after the write. | `server/src/config/store.ts::ConfigStore`, `server/src/gateway/reconcile.ts::reconcileOnChange`; GraphQL writes reload the store in `server/src/graphql/write-hooks.ts` |
-| The system shall never send a secret value to the UI, nor filter or sort by one. | `server/src/graphql/secrets.ts::maskSecrets`, `::readsNoSecrets` |
+| The system shall never send a secret value to the UI, nor filter or sort by one. | `server/src/graphql/secrets.ts::maskSecrets`, `server/src/graphql/secrets.ts::readsNoSecrets` |
 | The system shall refuse `/mcp*` requests without a key unless `openMcp` is on and the router's address is private. | `server/src/auth/middleware.ts` (reads `openMcp` on every request) |
 | The system shall gate every write that runs a command on the host behind `canManage`. | `server/src/core/context.ts` (`canManage`), `server/src/graphql/permissions.ts` |
 | The system shall refuse to boot unless `DATABASE_URL` is a `postgres://` URL and the database is Postgres 18 or later. | server-kit's `prepareDatabase`, called from `server/src/index.ts` |
@@ -337,7 +337,7 @@ caps, the discovery switches, `openMcp`. Owner:
 
 Bringing the gateway's instances in line with the configuration: the store's `change`
 event drives it. Owner: `server/src/gateway/reconcile.ts::applyConfig`,
-`::reconcileOnChange`.
+`server/src/gateway/reconcile.ts::reconcileOnChange`.
 
 #### Activity log
 

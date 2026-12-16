@@ -65,6 +65,7 @@ At its root only the two entry points, `server/src/index.ts` and
 | `server/src/registry/` | client for MCP registries |
 | `server/src/discovery/` | LAN discovery: the router's endpoints and their mDNS announcements, and the servers found on the network |
 | `server/src/graphql/` | the management schema at `/graphql` and `/admin/mcp`: generated CRUD, hand-written fields, write hooks, permissions, operation limits |
+| `server/src/__tests__/` | tests of the entry points: booting `server/src/index.ts` as a process |
 | `server/drizzle/` | the committed migrations, applied on boot |
 
 ### `shared/src/`
