@@ -587,7 +587,7 @@ pool leaves `naming.ts` untouched, as predicted.
 
 ### Track C — Deploy & docs
 
-- [x] C1 `Dockerfile`: multi-stage — `npm ci` + app vite build → `node:26-slim` runtime with `server/src`, `shared/src`, `app/dist`, production node_modules; `ENV DATA_DIR=/data`, `/data` chowned to node before `VOLUME /data`, `USER node`, `EXPOSE 3000`, `CMD ["node", "server/src/index.ts"]`; needs npm and uv available at runtime (installer shells out to them)
+- [x] C1 `Dockerfile`: multi-stage — `npm ci` + app vite build → `node:26-slim` `headless` stage with `server/src`, `shared/src`, production node_modules and no `app/dist` (serves the API and MCP endpoints, pages 404); the last `full` stage (`FROM headless`) copies `app/dist` back in, and plain `docker build` / `docker compose` build it. Releases push both: `latest`/`<version>` and `headless-latest`/`headless-<version>`. `ENV DATA_DIR=/data`, `/data` chowned to node before `VOLUME /data`, `USER node`, `EXPOSE 3000`, `CMD ["node", "server/src/index.ts"]`; needs npm and uv available at runtime (installer shells out to them)
 - [x] C2 `docker-compose.yml`: single service, named volume at `/data`, `MCP_ROUTER_TOKEN` via env/`.env`, restart policy, healthcheck on `/healthz`
 - [x] C3 `README.md`: what it is, quickstart (docker compose + bare node), config file reference with examples, API + MCP endpoint reference, how to point Claude/other clients at `/mcp` and `/mcp/<name>`, security notes (plaintext secrets, bearer token)
 
