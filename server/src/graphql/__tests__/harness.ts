@@ -12,6 +12,8 @@ import {
   type Caller,
   type Context,
   type ContextDeps,
+  type ContextFactory,
+  createContextFactory,
   type Identity,
   UNKNOWN_IP,
 } from '../../core/context.ts';
@@ -80,6 +82,10 @@ export interface Harness {
   runAs: (identity: Identity, query: string, variables?: Variables, headers?: Headers) => Promise<ExecutionResult>;
   /** The auth instance the context hands out. */
   auth: Auth;
+  /** The context factory both doors use, for tests that drive the handler itself. */
+  contextFor: ContextFactory;
+  /** The permission-wrapped schema the handler serves. */
+  schema: GraphQLSchema;
   /** Runs as the operator and returns `data`; throws the first error's cause, so a failure reads as the real bug. */
   expectOk: (query: string, variables?: Variables) => Promise<AnyData>;
   /** Runs as the operator and returns the first error. Throws on success. */
@@ -127,6 +133,7 @@ export async function createHarness(database: Database, overrides: HarnessOverri
   };
   const schema = schemas.get(db) ?? createSchema(db).schema;
   schemas.set(db, schema);
+  const contextFor = createContextFactory(deps);
 
   const runAs: Harness['runAs'] = (identity, query, variables, headers = new Headers()) => {
     const contextValue: Context = {
@@ -162,5 +169,5 @@ export async function createHarness(database: Database, overrides: HarnessOverri
     await manager.stopAll();
     await rm(dataDir, { recursive: true, force: true });
   };
-  return { store, manager, run, runAs, auth, expectOk, expectError, close };
+  return { store, manager, run, runAs, auth, contextFor, schema, expectOk, expectError, close };
 }

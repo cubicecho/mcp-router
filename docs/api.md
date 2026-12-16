@@ -9,7 +9,8 @@ The same schema is offered to agents as MCP tools at `/admin/mcp`. There is no R
 [SPECS.md](../SPECS.md#no-rest-api) maps them one to one).
 
 **The schema documents itself.** Every field has a description. Outside production, open `/graphql` in a browser for
-GraphiQL, which browses the schema and runs operations. `npm run codegen` prints the served schema to
+GraphiQL, which browses the schema and runs operations. In production only a signed-in operator may introspect
+(server-kit's `useIntrospectionGate`): an anonymous or agent `__schema`/`__type` query is refused. `npm run codegen` prints the served schema to
 `server/__generated__/schema.graphql`.
 
 ```sh
