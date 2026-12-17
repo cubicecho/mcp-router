@@ -1,0 +1,184 @@
+import { LEGACY_PROTOCOL_VERSIONS } from '@cubicecho/mcp-host';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { PROXY_CAPABILITIES } from '../capability.ts';
+import { McpEndpoint } from '../endpoint.ts';
+import { McpNotification } from '../mcp-method.ts';
+
+// Only a 2025 session has a GET stream to wait for, so these cases run on that era alone. A 2026-07-28 client hears a
+// resource update through `subscriptions/listen`, which mcp-host's `notify` already covers.
+
+const URL_OF_ENDPOINT = 'http://router.test/mcp';
+const PROTOCOL_VERSION = newestLegacyVersion();
+const RESOURCE_URI = 'file:///watched.txt';
+/** Long enough for a push sent at once to have been sent and dropped. */
+const SETTLE_MS = 50;
+/** How long a test reads the GET stream for the update before calling it lost. */
+const READ_MS = 1_000;
+
+/** Every endpoint a test built, closed after it. */
+const open: McpEndpoint[] = [];
+
+afterEach(async () => {
+  await Promise.all(open.splice(0).map((endpoint) => endpoint.close()));
+  vi.restoreAllMocks();
+});
+
+/**
+ * The 2025 revision these sessions speak.
+ *
+ * @returns The newest one mcp-host lists.
+ */
+function newestLegacyVersion(): string {
+  const [newest] = LEGACY_PROTOCOL_VERSIONS;
+  if (newest === undefined) {
+    throw new Error('mcp-host lists no 2025 protocol version');
+  }
+  return newest;
+}
+
+/**
+ * Builds an endpoint that serves an empty proxy.
+ *
+ * @returns The endpoint; closed after the test.
+ */
+function endpointOf(): McpEndpoint {
+  const endpoint = new McpEndpoint({
+    identify: () => ({ name: 'test', capabilities: PROXY_CAPABILITIES }),
+    register: () => {},
+    settings: () => ({ sessionIdleTimeoutMs: 60_000, maxSessions: 100 }),
+  });
+  open.push(endpoint);
+  return endpoint;
+}
+
+/**
+ * The headers a 2025 client sends on a session's requests.
+ *
+ * @param [id] - The session, once there is one.
+ * @returns The headers.
+ */
+function headersOf(id?: string): Record<string, string> {
+  const headers: Record<string, string> = {
+    'content-type': 'application/json',
+    accept: 'application/json, text/event-stream',
+    'mcp-protocol-version': PROTOCOL_VERSION,
+  };
+  return id === undefined ? headers : { ...headers, 'mcp-session-id': id };
+}
+
+/**
+ * Opens a 2025 session and finishes its handshake, without opening its GET stream.
+ *
+ * @param endpoint - The endpoint.
+ * @returns The session id.
+ */
+async function startSession(endpoint: McpEndpoint): Promise<string> {
+  const init = await endpoint.fetch(
+    new Request(URL_OF_ENDPOINT, {
+      method: 'POST',
+      headers: headersOf(),
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: { protocolVersion: PROTOCOL_VERSION, capabilities: {}, clientInfo: { name: 'test', version: '1.0.0' } },
+      }),
+    }),
+  );
+  await init.text();
+  const id = init.headers.get('mcp-session-id');
+  if (!id) {
+    throw new Error(`initialize was answered ${init.status} with no session id`);
+  }
+  const initialized = await endpoint.fetch(
+    new Request(URL_OF_ENDPOINT, {
+      method: 'POST',
+      headers: headersOf(id),
+      body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }),
+    }),
+  );
+  await initialized.text();
+  return id;
+}
+
+/**
+ * Opens a session's GET stream and reads it until `text` arrives or the time runs out.
+ *
+ * @param endpoint - The endpoint.
+ * @param id - The session.
+ * @param text - What to wait for.
+ * @returns Whether it arrived; the stream is closed either way.
+ */
+async function streamCarries(endpoint: McpEndpoint, id: string, text: string): Promise<boolean> {
+  const stop = new AbortController();
+  const deadline = setTimeout(() => stop.abort(), READ_MS);
+  try {
+    const res = await endpoint.fetch(
+      new Request(URL_OF_ENDPOINT, {
+        method: 'GET',
+        headers: { accept: 'text/event-stream', 'mcp-protocol-version': PROTOCOL_VERSION, 'mcp-session-id': id },
+        signal: stop.signal,
+      }),
+    );
+    const reader = res.body?.getReader();
+    if (!reader) {
+      return false;
+    }
+    stop.signal.addEventListener('abort', () => void reader.cancel().catch(() => {}));
+    const decoder = new TextDecoder();
+    let received = '';
+    while (!received.includes(text)) {
+      const { done, value } = await reader.read();
+      if (done) {
+        return false;
+      }
+      received += decoder.decode(value, { stream: true });
+    }
+    return true;
+  } catch (cause) {
+    if (stop.signal.aborted) {
+      return false;
+    }
+    throw cause;
+  } finally {
+    clearTimeout(deadline);
+    stop.abort();
+  }
+}
+
+describe('a resource update relayed to a 2025 session', () => {
+  it('reaches a session that opens its GET stream after the update was relayed', async () => {
+    const endpoint = endpointOf();
+    const id = await startSession(endpoint);
+
+    endpoint.relay({ method: McpNotification.ResourcesUpdated, params: { uri: RESOURCE_URI } });
+    await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+
+    expect(await streamCarries(endpoint, id, RESOURCE_URI)).toBe(true);
+  });
+
+  it('reaches a session that already holds its GET stream', async () => {
+    const endpoint = endpointOf();
+    const id = await startSession(endpoint);
+
+    const arrived = streamCarries(endpoint, id, RESOURCE_URI);
+    await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+    endpoint.relay({ method: McpNotification.ResourcesUpdated, params: { uri: RESOURCE_URI } });
+
+    expect(await arrived).toBe(true);
+  });
+
+  it('is dropped quietly for a session that closes while the update waits for its stream', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const endpoint = endpointOf();
+    const id = await startSession(endpoint);
+
+    endpoint.relay({ method: McpNotification.ResourcesUpdated, params: { uri: RESOURCE_URI } });
+    const closed = await endpoint.fetch(new Request(URL_OF_ENDPOINT, { method: 'DELETE', headers: headersOf(id) }));
+    await closed.text();
+    await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+
+    expect(closed.ok).toBe(true);
+    expect(warn).not.toHaveBeenCalled();
+  });
+});

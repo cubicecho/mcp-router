@@ -81,6 +81,8 @@ export interface GatewaySettings {
   maxBufferedEvents: number;
   /** Delay before TCP keepalive probes start on a held GET SSE stream, in ms. */
   streamKeepAliveMs: number;
+  /** How long a resource update for a 2025 session waits for the client to open its GET stream, in ms. */
+  streamWaitMs: number;
 }
 
 /** The fixed gateway settings this build ships with. */
@@ -88,6 +90,7 @@ export const GATEWAY_DEFAULTS: Readonly<GatewaySettings> = Object.freeze({
   crashBackoffMs: 5_000,
   maxBufferedEvents: 256,
   streamKeepAliveMs: 60_000,
+  streamWaitMs: 5_000,
 });
 
 /** Settings for the in-memory activity log. */

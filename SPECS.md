@@ -227,7 +227,9 @@ then as a key (an imported token has no prefix). Two different keys in one reque
   What a 2026-07-28 caller gets, decided rather than left:
   - `list_changed` from any downstream, through `handler.notify`, which reaches
     both eras; `resources/updated` reaches a 2026-07-28 subscriber the same way
-    and every 2025 session by a push
+    and every 2025 session by a push, which waits for that session's GET stream
+    (up to `GATEWAY_DEFAULTS.streamWaitMs`), so an update sent right after a
+    `resources/subscribe` isn't lost to a client still opening it
   - progress and a log line its own call caused, on that call's own response
     stream; a log line no single call caused goes to 2025 sessions only
   - a downstream's elicitation is **declined**: there is no session to ask
