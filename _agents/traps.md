@@ -18,10 +18,16 @@ these are the ones met while working on the code.
   out through `server.projectCallToolResult` with the schema the listing advertised.
 - **Avoid it by:** returning every proxied `tools/call` through
   `server.projectCallToolResult(result, outputSchemas.of(...))`, as both proxies do; a new
-  call path takes the schema from `server/src/gateway/output-schemas.ts::OutputSchemas`.
+  call path takes the schema from `server/src/gateway/output-schemas.ts::OutputSchemas`
+  and gets a test of its own. The tests cover the three endpoints there are: the
+  aggregate and 1:1 in `server/src/gateway/__tests__/proxy.test.ts`, a workspace in
+  `server/src/http/__tests__/app.test.ts`.
+- **Test it with:** a tool that answers an object under a non-object root (an `anyOf`),
+  for a 2025 client. mcp-host wraps an array even when it is handed no schema, so an
+  array alone does not show that the listed schema was used. The 1:1 endpoint has only
+  the array case.
 - **Where:** `server/src/gateway/output-schemas.ts`, `server/src/gateway/direct-proxy.ts`,
-  `server/src/gateway/aggregate-proxy.ts` · Tracked as: cubicecho/mcp-router#155 (the tests
-  cover the aggregate and per-server endpoints, not a workspace)
+  `server/src/gateway/aggregate-proxy.ts`
 
 ## A server mutation in the UI that leaves workspaces stale
 
