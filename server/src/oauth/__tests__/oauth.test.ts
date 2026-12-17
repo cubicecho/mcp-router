@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createMcpHttpHandler, createMcpServer } from '@cubicecho/mcp-host';
-import { ErrorCode, HttpStatus, MS_PER_MINUTE } from '@mcp-router/shared';
+import { ErrorCode, HttpStatus, MS_PER_MINUTE, serverConfigSchema } from '@mcp-router/shared';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestAuth, mintTestKey } from '../../auth/__tests__/test-auth.ts';
@@ -14,6 +14,7 @@ import type { ConfigStore } from '../../config/store.ts';
 import { OAUTH_DEFAULTS } from '../../core/defaults.ts';
 import { createTestDb, createTestStore, resetTestDb } from '../../db/__tests__/test-db.ts';
 import type { Database } from '../../db/client.ts';
+import { UNREACHABLE_URL } from '../../gateway/__tests__/fixtures/gateway-harness.ts';
 import { GatewayManager } from '../../gateway/manager.ts';
 import { type BuiltApp, createApp } from '../../http/app.ts';
 import { applyOAuthClient, dropSignInOnMove, OAuthService } from '../service.ts';
@@ -27,6 +28,8 @@ interface Upstream {
   tokenRequests: Record<string, string>[];
   /** Codes issued, with the PKCE challenge and redirect each was issued for. */
   codes: Map<string, { challenge: string; redirectUri: string; clientId: string }>;
+  /** Paths the login answers with a 500, to play a login that is down. */
+  brokenPaths: Set<string>;
   close(): Promise<void>;
 }
 
@@ -43,7 +46,12 @@ async function readBody(req: IncomingMessage): Promise<string> {
  * resource at /mcp and its own authorization server at the root, taking metadata URLs as client ids.
  */
 async function startUpstream(): Promise<Upstream> {
-  const state: Omit<Upstream, 'url' | 'close'> = { valid: new Set(), tokenRequests: [], codes: new Map() };
+  const state: Omit<Upstream, 'url' | 'close'> = {
+    valid: new Set(),
+    tokenRequests: [],
+    codes: new Map(),
+    brokenPaths: new Set(),
+  };
   let base = '';
   let refreshes = 0;
   const mcp = createMcpHttpHandler(
@@ -62,6 +70,10 @@ async function startUpstream(): Promise<Upstream> {
   };
   const server: Server = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', base);
+    if (state.brokenPaths.has(url.pathname)) {
+      res.writeHead(HttpStatus.InternalServerError).end();
+      return;
+    }
     if (url.pathname.startsWith('/.well-known/oauth-protected-resource')) {
       json(res, HttpStatus.Ok, { resource: `${base}/mcp`, authorization_servers: [base] });
       return;
@@ -388,6 +400,103 @@ describe('remote OAuth sign-in', () => {
 
     expect(res.errors[0].extensions.code).toBe(ErrorCode.BadUserInput);
     expect(res.errors[0].message).toBe('Server "open" did not ask for a sign-in');
+  });
+  /**
+   * Writes a stdio server straight to the store and reconciles the gateway over it: installServer would install it,
+   * and it only has to exist.
+   *
+   * @returns The stored server.
+   */
+  const addStdio = async () => {
+    const stored = await store.saveServer(
+      serverConfigSchema.parse({
+        name: 'local',
+        source: { type: 'npm', package: 'none' },
+        transport: { type: 'stdio', command: process.execPath, args: [] },
+      }),
+    );
+    await manager.reconcile(store.getServers());
+    return stored;
+  };
+
+  it('refuses to start a sign-in for a stdio server', async () => {
+    await addStdio();
+
+    const res = await startSignIn('local', 'http://router.test');
+
+    expect(res.errors[0].extensions.code).toBe(ErrorCode.BadUserInput);
+    expect(res.errors[0].message).toContain('not a remote server');
+  });
+
+  it('answers a sign-in for a server it cannot reach as an upstream failure', async () => {
+    await install('gone', UNREACHABLE_URL);
+
+    const res = await startSignIn('gone', 'http://router.test');
+
+    expect(res.errors[0].extensions.code).toBe(ErrorCode.UpstreamFailed);
+    expect(res.errors[0].message).toContain('Could not reach server "gone"');
+  });
+
+  it('answers a sign-in whose login is down as an upstream failure', async () => {
+    await addRemote();
+    upstream.brokenPaths.add('/.well-known/oauth-authorization-server');
+    upstream.brokenPaths.add('/.well-known/openid-configuration');
+
+    const res = await startSignIn('ha', 'http://router.test');
+
+    expect(res.errors[0].extensions.code).toBe(ErrorCode.UpstreamFailed);
+    expect(res.errors[0].message).toContain('Could not start the sign-in for server "ha"');
+  });
+
+  it('checks a server that answers 401 as needing a sign-in', async () => {
+    await addRemote();
+
+    const needsSignIn = await oauth.check(idOf('ha'));
+
+    expect(needsSignIn).toBe(true);
+  });
+
+  it('checks a server it already holds tokens for as not needing a sign-in', async () => {
+    await addRemote();
+    await signIn();
+
+    const needsSignIn = await oauth.check(idOf('ha'));
+
+    expect(needsSignIn).toBe(false);
+  });
+
+  it('checks a stdio server as not needing a sign-in', async () => {
+    const { id } = await addStdio();
+
+    const needsSignIn = await oauth.check(id);
+
+    expect(needsSignIn).toBe(false);
+  });
+
+  it('checks a server it cannot reach as not needing a sign-in', async () => {
+    await install('gone', UNREACHABLE_URL);
+
+    const needsSignIn = await oauth.check(idOf('gone'));
+
+    expect(needsSignIn).toBe(false);
+  });
+
+  it('checks a server that answers without a 401 as not needing a sign-in', async () => {
+    await install('open', `${new URL(upstream.url).origin}/nothing`);
+
+    const needsSignIn = await oauth.check(idOf('open'));
+
+    expect(needsSignIn).toBe(false);
+  });
+
+  it('refuses the callback of a sign-in started before the server was forgotten', async () => {
+    await addRemote();
+    const started = await startSignIn('ha', 'http://router.test');
+    const { code, state } = login(upstream, started.data.startServerOAuth.authorizationUrl);
+
+    oauth.forget(idOf('ha'));
+
+    expect((await request(app).get('/oauth/callback').query({ code, state })).status).toBe(HttpStatus.BadRequest);
   });
 });
 
