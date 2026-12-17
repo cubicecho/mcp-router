@@ -44,16 +44,17 @@ these are the ones met while working on the code.
   `vitest.config.ts`.
 - **Where:** `vitest.config.ts`
 
-## Server tests on threads
+## PGlite starts in the server tests
 
-- **Symptom:** `server/src/db/__tests__/client.test.ts` and
-  `server/src/db/__tests__/postgres-version.test.ts` time out at 5 s on a busy machine,
-  and the run is slower.
-- **Cause:** each test file starts its own PGlite (WebAssembly); on threads they share
-  one process.
-- **Avoid it by:** keeping `pool: 'forks'` on the server project; only the app's jsdom
-  project runs on threads.
-- **Where:** `vitest.config.ts`
+- **Symptom:** on a busy machine, a server test that starts PGlite times out, or a whole
+  file's tests are skipped because its `beforeAll` did.
+- **Cause:** each database test file starts its own PGlite (WebAssembly), which is
+  CPU-bound: about 1.5 s alone, and more than 10 s on a loaded machine. On threads the
+  files share one process, and the run is slower still.
+- **Avoid it by:** starting PGlite in `beforeAll`, never in a test body, so the server
+  project's `hookTimeout` covers it, and keeping `pool: 'forks'` on that project; only the
+  app's jsdom project runs on threads.
+- **Where:** `vitest.config.ts`, `server/src/db/__tests__/test-db.ts`
 
 ## Type stripping refuses anything under node_modules
 
