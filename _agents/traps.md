@@ -47,8 +47,8 @@ these are the ones met while working on the code.
 ## Server tests on threads
 
 - **Symptom:** `server/src/db/__tests__/client.test.ts` and
-  `server/src/db/__tests__/postgres-version.test.ts` time out at 5 s on a busy machine,
-  and the run is slower.
+  `server/src/db/__tests__/postgres-version.test.ts` run into the server project's
+  `testTimeout` on a busy machine, and the run is slower.
 - **Cause:** each test file starts its own PGlite (WebAssembly); on threads they share
   one process.
 - **Avoid it by:** keeping `pool: 'forks'` on the server project; only the app's jsdom

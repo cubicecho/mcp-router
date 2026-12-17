@@ -21,6 +21,9 @@ export default defineConfig({
           // two files that open one inside a test timed out on a busy machine.
           pool: 'forks',
           sequence: { groupOrder: 0 },
+          // Each file starts its own PGlite, which takes over 10 s under coverage on a busy machine.
+          testTimeout: 30_000,
+          hookTimeout: 30_000,
           include: ['server/src/**/*.test.ts', 'shared/src/**/*.test.ts'],
         },
       },
