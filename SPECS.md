@@ -223,7 +223,8 @@ then as a key (an imported token has no prefix). Two different keys in one reque
   event store (`Last-Event-ID` resumption), the idle timeout and the wait for a
   session's GET stream are mcp-host's. `sessionIdleTimeoutMs` and `maxSessions`
   are fixed per handler, so an edit builds a new one for new sessions and the
-  old one keeps its sessions until they end. The cap is per endpoint.
+  old one keeps its sessions until they end. The cap is per endpoint, and a
+  session past it is refused, not evicted, by design (ADR 0009).
   What a 2026-07-28 caller gets, decided rather than left:
   - `list_changed` from any downstream, through `handler.notify`, which reaches
     both eras; `resources/updated` reaches a 2026-07-28 subscriber the same way

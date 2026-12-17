@@ -73,7 +73,7 @@ export const settingsFileSchema = z
      *  closed. A session holding that stream open is never reclaimed: a reclaimed one answers 404, which the MCP SDK's
      *  client does not recover from. */
     sessionIdleTimeoutMs: z.number().int().positive().default(ROUTER_DEFAULTS.sessionIdleTimeoutMs),
-    /** Hard cap on concurrent live MCP sessions; the least-recently-active are evicted past it. */
+    /** Cap on live 2025 MCP sessions per endpoint; a new session past it is refused 503, and none is evicted. */
     maxSessions: z.number().int().positive().default(ROUTER_DEFAULTS.maxSessions),
     /** How long a downstream connect (spawn plus the MCP initialize handshake) may take before the server is reported
      *  failed, which catches a child that starts and never speaks. Generous, since a first `uvx`/`npx` run may download
