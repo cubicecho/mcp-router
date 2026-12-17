@@ -11,7 +11,16 @@ import {
   SdkError,
   SdkErrorCode,
 } from '@cubicecho/mcp-host';
-import { CallVia, ErrorCode, HttpStatus, ISOLATION_HANDLE, serverConfigSchema } from '@mcp-router/shared';
+import {
+  CallVia,
+  ErrorCode,
+  HttpStatus,
+  ISOLATION_HANDLE,
+  ISOLATION_SHARED,
+  SourceType,
+  serverConfigSchema,
+  TRANSPORT_STREAMABLE_HTTP,
+} from '@mcp-router/shared';
 import {
   Client,
   type ClientCapabilities,
@@ -926,12 +935,12 @@ describe('MCP session lifecycle', () => {
       cleanupRemote = () => remote.close();
       await store.saveServer({
         name: 'github',
-        source: { type: 'remote' },
-        transport: { type: 'streamable-http', url: remote.url, headers: {} },
+        source: { type: SourceType.Remote },
+        transport: { type: TRANSPORT_STREAMABLE_HTTP, url: remote.url, headers: {} },
         enabled: true,
         env: {},
         envMeta: {},
-        isolation: 'shared',
+        isolation: ISOLATION_SHARED,
       });
       await store.saveWorkspace({
         name: 'Team',
@@ -968,7 +977,7 @@ describe('MCP session lifecycle', () => {
         outputSchema: { type: 'object', properties: { result: NULLABLE_SCHEMA }, required: ['result'] },
         structuredContent: { result: { id: 2 } },
       },
-    ])('lists and answers $tool in the shape a $era client can validate', async (expected) => {
+    ])('is listed and answered in the shape a $era client can validate: $tool', async (expected) => {
       const { client } = await open('/mcp/w/team', { era: expected.era });
       try {
         const { tools } = await client.listTools();
