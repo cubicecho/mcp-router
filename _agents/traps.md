@@ -56,6 +56,20 @@ these are the ones met while working on the code.
   app's jsdom project runs on threads.
 - **Where:** `vitest.config.ts`, `server/src/db/__tests__/test-db.ts`
 
+## Stories on a machine without fonts
+
+- **Symptom:** `npm test` stops in the stories with "Browser connection was closed while
+  running tests", each time at the same story (the Settings page and the install dialog
+  are two), and the story files after it never run.
+  `app/src/components/layouts/app-layout.stories.tsx` may fail on a height instead.
+- **Cause:** with no fonts and no fontconfig file, Chromium aborts on some text
+  (`SkFontMgr_FontConfigInterface.cpp: Not implemented`). `npx playwright install chromium`
+  installs neither.
+- **Avoid it by:** installing the system packages too, with
+  `npx playwright install --with-deps chromium` as CI does (it needs root), or pointing
+  `FONTCONFIG_FILE` at a config that names a folder of fonts.
+- **Where:** `app/vitest.stories.config.ts`, `.github/workflows/ci.yml`
+
 ## Type stripping refuses anything under node_modules
 
 - **Symptom:** the server fails at boot with `ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING`
