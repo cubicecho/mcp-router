@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
+  fromJsonSchema,
   LEGACY_PROTOCOL_VERSIONS,
   MODERN_PROTOCOL_VERSION,
   ProtocolEra,
@@ -30,6 +31,7 @@ import { createTestDb, createTestStore, resetTestDb } from '../../db/__tests__/t
 import type { Database } from '../../db/client.ts';
 import { ECHO_INSTRUCTIONS } from '../../gateway/__tests__/fixtures/echo-instructions.ts';
 import { withListRequests } from '../../gateway/__tests__/fixtures/fake-downstream.ts';
+import { serveRemote } from '../../gateway/__tests__/fixtures/remote-server.ts';
 import { serveStateful } from '../../gateway/__tests__/fixtures/stateful-server.ts';
 import { workspaceInstanceKey } from '../../gateway/instance-key.ts';
 import { GatewayManager } from '../../gateway/manager.ts';
@@ -440,6 +442,13 @@ describe('the built web UI', () => {
     }
   });
 });
+
+/** One issue, as the tools below answer it. */
+const ISSUE_SCHEMA = { type: 'object', properties: { id: { type: 'number' } } };
+/** A non-object `outputSchema` root answered with a list. `gateway/__tests__/proxy.test.ts` has its own copy. */
+const LIST_SCHEMA = { type: 'array', items: ISSUE_SCHEMA };
+/** A non-object `outputSchema` root answered with an object. */
+const NULLABLE_SCHEMA = { anyOf: [ISSUE_SCHEMA, { type: 'null' }] };
 
 describe('MCP session lifecycle', () => {
   let dataDir: string;
@@ -900,6 +909,79 @@ describe('MCP session lifecycle', () => {
     } finally {
       await client.close();
     }
+  });
+
+  describe('a workspace tool with a non-object outputSchema', () => {
+    beforeEach(async () => {
+      const remote = await serveRemote((server) => {
+        server.registerTool('issues', { outputSchema: fromJsonSchema(LIST_SCHEMA) }, () => ({
+          content: [],
+          structuredContent: [{ id: 1 }, { id: 2 }],
+        }));
+        server.registerTool('latest_issue', { outputSchema: fromJsonSchema(NULLABLE_SCHEMA) }, () => ({
+          content: [],
+          structuredContent: { id: 2 },
+        }));
+      });
+      cleanupRemote = () => remote.close();
+      await store.saveServer({
+        name: 'github',
+        source: { type: 'remote' },
+        transport: { type: 'streamable-http', url: remote.url, headers: {} },
+        enabled: true,
+        env: {},
+        envMeta: {},
+        isolation: 'shared',
+      });
+      await store.saveWorkspace({
+        name: 'Team',
+        slug: 'team',
+        enabled: true,
+        members: { [serverIdOf(store, 'github')]: { enabled: true } },
+      });
+      await manager.reconcile(store.getServers(), store.getWorkspaces());
+    });
+
+    // mcp-host wraps a list for a 2025 client even without the listed schema; an object it wraps only with it.
+    it.each([
+      {
+        era: ProtocolEra.Modern,
+        tool: 'github__issues',
+        outputSchema: LIST_SCHEMA,
+        structuredContent: [{ id: 1 }, { id: 2 }],
+      },
+      {
+        era: ProtocolEra.Modern,
+        tool: 'github__latest_issue',
+        outputSchema: NULLABLE_SCHEMA,
+        structuredContent: { id: 2 },
+      },
+      {
+        era: ProtocolEra.Legacy,
+        tool: 'github__issues',
+        outputSchema: { type: 'object', properties: { result: LIST_SCHEMA }, required: ['result'] },
+        structuredContent: { result: [{ id: 1 }, { id: 2 }] },
+      },
+      {
+        era: ProtocolEra.Legacy,
+        tool: 'github__latest_issue',
+        outputSchema: { type: 'object', properties: { result: NULLABLE_SCHEMA }, required: ['result'] },
+        structuredContent: { result: { id: 2 } },
+      },
+    ])('lists and answers $tool in the shape a $era client can validate', async (expected) => {
+      const { client } = await open('/mcp/w/team', { era: expected.era });
+      try {
+        const { tools } = await client.listTools();
+        const result = await client.callTool({ name: expected.tool, arguments: {} });
+
+        expect(tools.find((tool) => tool.name === expected.tool)).toMatchObject({
+          outputSchema: expected.outputSchema,
+        });
+        expect(result.structuredContent).toEqual(expected.structuredContent);
+      } finally {
+        await client.close();
+      }
+    });
   });
 
   it('reclaims a session left idle past the configured TTL', async () => {
