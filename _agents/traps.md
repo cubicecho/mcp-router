@@ -55,6 +55,16 @@ these are the ones met while working on the code.
   project runs on threads.
 - **Where:** `vitest.config.ts`
 
+## Stories on a machine with no fonts
+
+- **Symptom:** the stories run dies with "Browser connection was closed while running
+  tests", at the same story every time (`app/src/routes/__root.stories.tsx`, after 3 of 14).
+- **Cause:** the machine has no fontconfig or fonts, so Chromium aborts on its first font
+  fallback. `DEBUG=pw:browser` shows `FATAL` at `SkFontMgr_FontConfigInterface`.
+- **Avoid it by:** installing the browser with
+  `npx playwright install --with-deps chromium`, which adds fontconfig and fonts.
+- **Where:** `app/vitest.stories.config.ts`
+
 ## Type stripping refuses anything under node_modules
 
 - **Symptom:** the server fails at boot with `ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING`
