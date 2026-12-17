@@ -242,6 +242,23 @@ describe('remote OAuth sign-in', () => {
   const addRemote = () => install('ha', upstream.url);
 
   /**
+   * Writes a stdio server straight to the store and reconciles the gateway over it.
+   *
+   * @returns The stored server.
+   */
+  const addStdio = async () => {
+    const stored = await store.saveServer(
+      serverConfigSchema.parse({
+        name: 'local',
+        source: { type: 'npm', package: 'none' },
+        transport: { type: 'stdio', command: process.execPath, args: [] },
+      }),
+    );
+    await manager.reconcile(store.getServers());
+    return stored;
+  };
+
+  /**
    * Finds a server's id by its name.
    *
    * @param name - The server's name.
@@ -401,23 +418,6 @@ describe('remote OAuth sign-in', () => {
     expect(res.errors[0].extensions.code).toBe(ErrorCode.BadUserInput);
     expect(res.errors[0].message).toBe('Server "open" did not ask for a sign-in');
   });
-  /**
-   * Writes a stdio server straight to the store and reconciles the gateway over it: installServer would install it,
-   * and it only has to exist.
-   *
-   * @returns The stored server.
-   */
-  const addStdio = async () => {
-    const stored = await store.saveServer(
-      serverConfigSchema.parse({
-        name: 'local',
-        source: { type: 'npm', package: 'none' },
-        transport: { type: 'stdio', command: process.execPath, args: [] },
-      }),
-    );
-    await manager.reconcile(store.getServers());
-    return stored;
-  };
 
   it('refuses to start a sign-in for a stdio server', async () => {
     await addStdio();
