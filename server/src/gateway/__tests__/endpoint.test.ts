@@ -107,9 +107,15 @@ async function startSession(endpoint: McpEndpoint): Promise<string> {
  * @param endpoint - The endpoint.
  * @param id - The session.
  * @param text - What to wait for.
+ * @param [onOpen] - Runs once the GET response is in hand, which is when mcp-host counts the stream as held.
  * @returns Whether it arrived; the stream is closed either way.
  */
-async function streamCarries(endpoint: McpEndpoint, id: string, text: string): Promise<boolean> {
+async function streamCarries(
+  endpoint: McpEndpoint,
+  id: string,
+  text: string,
+  onOpen: () => void = () => {},
+): Promise<boolean> {
   const stop = new AbortController();
   const deadline = setTimeout(() => stop.abort(), READ_MS);
   try {
@@ -120,6 +126,7 @@ async function streamCarries(endpoint: McpEndpoint, id: string, text: string): P
         signal: stop.signal,
       }),
     );
+    onOpen();
     const reader = res.body?.getReader();
     if (!reader) {
       return false;
@@ -161,11 +168,10 @@ describe('a resource update relayed to a 2025 session', () => {
     const endpoint = endpointOf();
     const id = await startSession(endpoint);
 
-    const arrived = streamCarries(endpoint, id, RESOURCE_URI);
-    await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
-    endpoint.relay({ method: McpNotification.ResourcesUpdated, params: { uri: RESOURCE_URI } });
+    const relayOnceHeld = () =>
+      endpoint.relay({ method: McpNotification.ResourcesUpdated, params: { uri: RESOURCE_URI } });
 
-    expect(await arrived).toBe(true);
+    expect(await streamCarries(endpoint, id, RESOURCE_URI, relayOnceHeld)).toBe(true);
   });
 
   it('is dropped quietly for a session that closes while the update waits for its stream', async () => {

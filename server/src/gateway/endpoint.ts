@@ -154,8 +154,8 @@ export class McpEndpoint {
    * A list change goes through mcp-host's `notify`, which reaches the 2025 sessions and the 2026-07-28
    * `subscriptions/listen` streams alike. A resource update reaches the listen streams the same way and is pushed to
    * each 2025 session itself, since a 2025 client subscribes per session; that push waits for the session's GET stream,
-   * so an update sent right after a `resources/subscribe` isn't lost to a client still opening it. Anything else — an unpinned log line — is a
-   * 2025 session's alone: a 2026-07-28 client has no stream outside its requests.
+   * so an update sent right after a `resources/subscribe` isn't lost to a client still opening it. Anything else — an
+   * unpinned log line — is a 2025 session's alone: a 2026-07-28 client has no stream outside its requests.
    */
   relay(notification: UpstreamNotification): void {
     for (const { handler } of this.generations) {
