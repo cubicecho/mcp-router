@@ -1,10 +1,33 @@
 import { createRequire } from 'node:module';
 import { defineConfig } from 'vitest/config';
+import biomeConfig from './biome.json' with { type: 'json' };
 
 const resolve = createRequire(import.meta.url).resolve;
 
+/** The files copied from shadcn/ui and cubeui: the ones biome.json turns the linter off for. */
+const VENDORED_FILES = biomeConfig.overrides.flatMap(({ includes, linter }) =>
+  'enabled' in linter && !linter.enabled ? includes : [],
+);
+
 export default defineConfig({
   test: {
+    coverage: {
+      provider: 'v8',
+      // Files no test imports are listed too, at 0%.
+      include: ['server/src/**/*.ts', 'shared/src/**/*.ts', 'app/src/**/*.{ts,tsx}'],
+      exclude: [
+        '**/__generated__/**',
+        '**/*.gen.ts',
+        ...VENDORED_FILES,
+        '**/__tests__/**',
+        '**/*.test.{ts,tsx}',
+        '**/*.stories.tsx',
+        'app/src/storybook/**',
+        'app/src/render-with-providers.tsx',
+        'app/src/test-setup.ts',
+      ],
+      reporter: ['text', 'html', 'json-summary'],
+    },
     projects: [
       {
         resolve: {

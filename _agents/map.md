@@ -158,6 +158,7 @@ not marked `linguist-generated`.
 | `server/drizzle/` | `npm run db:generate` (drizzle-kit) after a table change | yes: the migrations run on boot; a released one is never regenerated |
 | `app/dist/` | `npm run build` | no |
 | `app/storybook-static/` | `npm run build-storybook` | no |
+| `coverage/` | `npm run test:coverage` | no |
 | `site/_site/` | the Eleventy build in `.github/workflows/pages.yml` | no |
 | `app/src/components/ui/` | the shadcn/ui CLI (vendored, then owned) | yes |
 
