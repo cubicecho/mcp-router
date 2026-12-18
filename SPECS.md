@@ -223,11 +223,14 @@ then as a key (an imported token has no prefix). Two different keys in one reque
   event store (`Last-Event-ID` resumption), the idle timeout and the wait for a
   session's GET stream are mcp-host's. `sessionIdleTimeoutMs` and `maxSessions`
   are fixed per handler, so an edit builds a new one for new sessions and the
-  old one keeps its sessions until they end. The cap is per endpoint.
+  old one keeps its sessions until they end. The cap is per endpoint, and a
+  session past it is refused, not evicted, by design (ADR 0009).
   What a 2026-07-28 caller gets, decided rather than left:
   - `list_changed` from any downstream, through `handler.notify`, which reaches
     both eras; `resources/updated` reaches a 2026-07-28 subscriber the same way
-    and every 2025 session by a push
+    and every 2025 session by a push, which waits for that session's GET stream
+    (up to `GATEWAY_DEFAULTS.streamWaitMs`), so an update sent right after a
+    `resources/subscribe` isn't lost to a client still opening it
   - progress and a log line its own call caused, on that call's own response
     stream; a log line no single call caused goes to 2025 sessions only
   - a downstream's elicitation is **declined**: there is no session to ask
@@ -713,11 +716,13 @@ notifications, DELETE termination. These are the remaining items.
   while no request and no GET stream is open, and past the cap a new session is
   refused 503 rather than an old one evicted.
 - [x] H2 **Origin validation / DNS-rebinding protection.** `createOriginMiddleware`
-  (`auth.ts`) now fronts `/mcp` (before the credential check, so it applies whatever a request carries): requests with no `Origin` (native clients) or a
+  from `@cubicecho/server-kit/http` (since kit 0.21.0) now fronts `/mcp` and `/admin/mcp` (before the credential
+  check, so it applies whatever a request carries): requests with no `Origin` (native clients) or a
   loopback origin pass, plus any `settings.allowedOrigins`; a foreign origin — what
-  a DNS-rebound browser page carries — gets 403. A `HOST` env / `settings.host`
+  a DNS-rebound browser page carries — gets 403 in the app's error envelope. A `HOST` env / `settings.host`
   lets operators bind `127.0.0.1` (default still binds all interfaces for
-  Docker/LAN). Covered by `isLoopbackOrigin` + middleware tests in `auth.test.ts`;
+  Docker/LAN). The guard's unit cases live in the kit's own tests; the app-level 403s, including the
+  origin-before-key ordering, are covered in `http/__tests__/app.test.ts`;
   README settings block updated. Spec: servers SHOULD validate `Origin` and SHOULD
   bind localhost when local.
 - [x] H3 **SSE resumability (`EventStore` / `Last-Event-ID`).** Done — each

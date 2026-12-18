@@ -153,8 +153,9 @@ export class McpEndpoint {
    * @remarks
    * A list change goes through mcp-host's `notify`, which reaches the 2025 sessions and the 2026-07-28
    * `subscriptions/listen` streams alike. A resource update reaches the listen streams the same way and is pushed to
-   * each 2025 session itself, since a 2025 client subscribes per session. Anything else — an unpinned log line — is a
-   * 2025 session's alone: a 2026-07-28 client has no stream outside its requests.
+   * each 2025 session itself, since a 2025 client subscribes per session; that push waits for the session's GET stream,
+   * so an update sent right after a `resources/subscribe` isn't lost to a client still opening it. Anything else — an
+   * unpinned log line — is a 2025 session's alone: a 2026-07-28 client has no stream outside its requests.
    */
   relay(notification: UpstreamNotification): void {
     for (const { handler } of this.generations) {
@@ -173,7 +174,7 @@ export class McpEndpoint {
           if (typeof uri === 'string') {
             handler.notify.resourceUpdated(uri);
           }
-          this.pushToSessions(handler, notification);
+          this.pushWhenStreamHeld(handler, notification);
           break;
         }
         default:
@@ -205,6 +206,27 @@ export class McpEndpoint {
       if (instance) {
         pushNotification(instance.server, notification);
       }
+    }
+  }
+
+  /**
+   * Pushes a notification to each 2025 session a handler holds, once that session's client holds its GET stream.
+   *
+   * @param handler - The handler.
+   * @param notification - What to send.
+   *
+   * @remarks
+   * Each session waits on its own, and nothing waits on them: a session that already holds its stream is sent to at
+   * once. One that doesn't open it within `GATEWAY_DEFAULTS.streamWaitMs`, or closes first, is sent nothing.
+   */
+  private pushWhenStreamHeld(handler: McpHostHandler, notification: UpstreamNotification): void {
+    for (const id of handler.sessions.ids()) {
+      void handler.sessions.waitForStream(id, GATEWAY_DEFAULTS.streamWaitMs).then((isStreamHeld) => {
+        const instance = isStreamHeld ? handler.sessions.server(id) : undefined;
+        if (instance) {
+          pushNotification(instance.server, notification);
+        }
+      });
     }
   }
 

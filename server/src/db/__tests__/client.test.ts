@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { openDatabase } from '../client.ts';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { type Database, openDatabase } from '../client.ts';
 import { settings } from '../tables/settings.ts';
 import { openTestDatabase } from './test-db.ts';
 
@@ -13,12 +13,18 @@ describe('openDatabase', () => {
 });
 
 describe('openTestDatabase', () => {
-  it('migrates an in-memory PGlite that the tables can be written to', async () => {
-    const database = openTestDatabase();
+  let database: Database;
+
+  beforeAll(async () => {
+    database = openTestDatabase();
     await database.ensureSchema();
+  });
+
+  afterAll(() => database.close());
+
+  it('migrates an in-memory PGlite that the tables can be written to', async () => {
     await database.db.insert(settings).values({ instanceId: 'kept' });
     const [row] = await database.db.select().from(settings);
     expect(row?.instanceId).toBe('kept');
-    await database.close();
   });
 });

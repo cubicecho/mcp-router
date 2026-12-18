@@ -444,5 +444,6 @@ To build and run the image from your checkout instead, `docker compose up -d --b
 npm run dev      # server (watch, :3001) + Vite dev server (:3000)
 npm run check    # biome + tsc for all packages
 npm test         # vitest: server, app, then the stories in Chromium
+npm run test:coverage   # the same run, with coverage per file (HTML report in coverage/)
 npm run build    # the web UI (the server has no build step)
 ```

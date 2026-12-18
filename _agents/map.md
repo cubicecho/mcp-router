@@ -57,7 +57,7 @@ At its root only the two entry points, `server/src/index.ts` and
 | `server/src/config/` | env flags and the config store (cached over the config tables; first-boot import of old config files) |
 | `server/src/db/` | the Drizzle tables, the postgres-js client; server-kit's `prepareDatabase` waits for it and refuses one older than 18 |
 | `server/src/http/` | the Express app (`server/src/http/app.ts::createApp`), the JSON error middleware, server timeouts |
-| `server/src/auth/` | better-auth sign-in, API keys, the caller, the credential and origin guards |
+| `server/src/auth/` | better-auth sign-in, API keys, the caller, the credential guards |
 | `server/src/sso/` | pairing an OIDC provider from a setup URL |
 | `server/src/oauth/` | signing the router in to a remote server that needs a login: the OAuth client, its metadata and callback routes |
 | `server/src/gateway/` | downstream MCP connections, the `/mcp*` endpoints, sessions, activity log, the UI's try-it calls, reconciling to the config |
@@ -158,6 +158,7 @@ not marked `linguist-generated`.
 | `server/drizzle/` | `npm run db:generate` (drizzle-kit) after a table change | yes: the migrations run on boot; a released one is never regenerated |
 | `app/dist/` | `npm run build` | no |
 | `app/storybook-static/` | `npm run build-storybook` | no |
+| `coverage/` | `npm run test:coverage` | no |
 | `site/_site/` | the Eleventy build in `.github/workflows/pages.yml` | no |
 | `app/src/components/ui/` | the shadcn/ui CLI (vendored, then owned) | yes |
 

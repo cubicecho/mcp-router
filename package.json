@@ -31,6 +31,7 @@
     "check:types": "tsc --noEmit -p shared/tsconfig.json && tsc --noEmit -p server/tsconfig.json && tsc --noEmit -p app/tsconfig.json",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
     "db:generate": "npm run db:generate -w server",
     "db:migrate": "npm run db:migrate -w server",
     "db:up": "docker compose -f docker-compose.dev.yml up -d --wait",
@@ -42,6 +43,7 @@
   "devDependencies": {
     "@biomejs/biome": "2.5.11",
     "@types/node": "^26.6.11",
+    "@vitest/coverage-v8": "^5.1.2",
     "concurrently": "^9.1.2",
     "typescript": "^7.0.2",
     "vitest": "^5.1.0"

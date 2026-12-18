@@ -30,8 +30,8 @@ Every folder is listed in [`_agents/map.md`](_agents/map.md).
 - [Decisions](_agents/decisions/): why things are the way they are.
 - [Conventions](_agents/conventions.md): which library does each job, and house rules beyond the ones below.
   These override the shared coding standards.
-- [Traps](_agents/traps.md): read before changing the gateway's call path, the app's server mutations, the test
-  config, how the server runs, or discovery in Docker.
+- [Traps](_agents/traps.md): read before changing the gateway's call path, the test config, how the server runs, or
+  discovery in Docker.
 
 ## Commands
 
@@ -51,9 +51,10 @@ npm run check:fix        # biome with auto-fix
 npm run lint / lint:fix  # biome lint only
 npm test                 # vitest run: server (node), app (jsdom), then the stories in Chromium
 npm run test:watch       # vitest watch
+npm run test:coverage    # the whole suite with coverage per file; the HTML report is coverage/index.html
 npm run storybook        # Storybook dev server (port 6006)
 npm run build-storybook  # static Storybook into app/storybook-static
-npx playwright install chromium   # once per machine — the stories project needs it
+npx playwright install --with-deps chromium   # once per machine — the stories need it, and its fonts
 
 # Build / deploy
 npm run build            # codegen → app vite build (the server has no build step)

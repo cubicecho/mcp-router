@@ -4,13 +4,23 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
+  fromJsonSchema,
   LEGACY_PROTOCOL_VERSIONS,
   MODERN_PROTOCOL_VERSION,
   ProtocolEra,
   SdkError,
   SdkErrorCode,
 } from '@cubicecho/mcp-host';
-import { CallVia, ErrorCode, HttpStatus, ISOLATION_HANDLE, serverConfigSchema } from '@mcp-router/shared';
+import {
+  CallVia,
+  ErrorCode,
+  HttpStatus,
+  ISOLATION_HANDLE,
+  ISOLATION_SHARED,
+  SourceType,
+  serverConfigSchema,
+  TRANSPORT_STREAMABLE_HTTP,
+} from '@mcp-router/shared';
 import {
   Client,
   type ClientCapabilities,
@@ -30,6 +40,7 @@ import { createTestDb, createTestStore, resetTestDb } from '../../db/__tests__/t
 import type { Database } from '../../db/client.ts';
 import { ECHO_INSTRUCTIONS } from '../../gateway/__tests__/fixtures/echo-instructions.ts';
 import { withListRequests } from '../../gateway/__tests__/fixtures/fake-downstream.ts';
+import { serveRemote } from '../../gateway/__tests__/fixtures/remote-server.ts';
 import { serveStateful } from '../../gateway/__tests__/fixtures/stateful-server.ts';
 import { workspaceInstanceKey } from '../../gateway/instance-key.ts';
 import { GatewayManager } from '../../gateway/manager.ts';
@@ -402,6 +413,91 @@ describe('the management API over /graphql', () => {
   });
 });
 
+describe('the origin guard', () => {
+  let dataDir: string;
+  let store: ConfigStore;
+  let database: Database;
+  let manager: GatewayManager;
+  let token: string;
+  let auth: Auth;
+  let app: BuiltApp['app'];
+
+  beforeAll(async () => {
+    database = await createTestDb();
+  });
+
+  afterAll(() => database.close());
+
+  beforeEach(async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    dataDir = await mkdtemp(path.join(tmpdir(), 'mcp-router-origin-'));
+    await resetTestDb(database);
+    store = await createTestStore(database, dataDir);
+    auth = createTestAuth(database.db);
+    token = await mintTestKey(database.db, auth);
+    manager = new GatewayManager(() => store.getSettings());
+    ({ app } = createApp({
+      db: database.db,
+      auth,
+      store,
+      manager,
+      appDistDir: path.join(dataDir, 'no-such-dist'),
+    }));
+  });
+
+  afterEach(async () => {
+    await manager.stopAll();
+    await rm(dataDir, { recursive: true, force: true });
+    vi.restoreAllMocks();
+  });
+
+  it('refuses a foreign origin on both MCP doors, before any credential is read', async () => {
+    for (const door of ['/mcp', '/admin/mcp']) {
+      // With a valid key: the guard answers first, so this is a 403, never the door's own answer.
+      const withKey = await request(app)
+        .post(door)
+        .set('Origin', 'http://evil.com')
+        .set('Authorization', `Bearer ${token}`)
+        .send({});
+      expect(withKey.status, door).toBe(HttpStatus.Forbidden);
+      expect(withKey.body.code, door).toBe(ErrorCode.Forbidden);
+      expect(withKey.body.error, door).toContain('evil.com');
+      // Without one: a 401 here would mean the key check ran first.
+      const anonymous = await request(app).post(door).set('Origin', 'http://evil.com').send({});
+      expect(anonymous.status, door).toBe(HttpStatus.Forbidden);
+      expect(anonymous.body.code, door).toBe(ErrorCode.Forbidden);
+    }
+  });
+
+  it('passes a loopback origin through to the door', async () => {
+    for (const door of ['/mcp', '/admin/mcp']) {
+      const res = await request(app)
+        .post(door)
+        .set('Origin', 'http://localhost:6274')
+        .set('Authorization', `Bearer ${token}`)
+        .send({});
+      // Whatever the door answers to an empty body is its business; the guard must not be the one answering.
+      expect(res.status, door).not.toBe(HttpStatus.Forbidden);
+    }
+  });
+
+  it('reads the allowlist on every request', async () => {
+    await store.updateSettings({ allowedOrigins: ['https://mcp.example.com'] });
+    const allowed = await request(app)
+      .post('/mcp')
+      .set('Origin', 'https://mcp.example.com')
+      .set('Authorization', `Bearer ${token}`)
+      .send({});
+    expect(allowed.status).not.toBe(HttpStatus.Forbidden);
+    const foreign = await request(app)
+      .post('/mcp')
+      .set('Origin', 'http://evil.com')
+      .set('Authorization', `Bearer ${token}`)
+      .send({});
+    expect(foreign.status).toBe(HttpStatus.Forbidden);
+  });
+});
+
 describe('the built web UI', () => {
   let dataDir: string;
   let database: Database;
@@ -440,6 +536,13 @@ describe('the built web UI', () => {
     }
   });
 });
+
+/** One issue, as the tools below answer it. */
+const ISSUE_SCHEMA = { type: 'object', properties: { id: { type: 'number' } } };
+/** A non-object `outputSchema` root answered with a list. `gateway/__tests__/proxy.test.ts` has its own copy. */
+const LIST_SCHEMA = { type: 'array', items: ISSUE_SCHEMA };
+/** A non-object `outputSchema` root answered with an object. */
+const NULLABLE_SCHEMA = { anyOf: [ISSUE_SCHEMA, { type: 'null' }] };
 
 describe('MCP session lifecycle', () => {
   let dataDir: string;
@@ -900,6 +1003,79 @@ describe('MCP session lifecycle', () => {
     } finally {
       await client.close();
     }
+  });
+
+  describe('a workspace tool with a non-object outputSchema', () => {
+    beforeEach(async () => {
+      const remote = await serveRemote((server) => {
+        server.registerTool('issues', { outputSchema: fromJsonSchema(LIST_SCHEMA) }, () => ({
+          content: [],
+          structuredContent: [{ id: 1 }, { id: 2 }],
+        }));
+        server.registerTool('latest_issue', { outputSchema: fromJsonSchema(NULLABLE_SCHEMA) }, () => ({
+          content: [],
+          structuredContent: { id: 2 },
+        }));
+      });
+      cleanupRemote = () => remote.close();
+      await store.saveServer({
+        name: 'github',
+        source: { type: SourceType.Remote },
+        transport: { type: TRANSPORT_STREAMABLE_HTTP, url: remote.url, headers: {} },
+        enabled: true,
+        env: {},
+        envMeta: {},
+        isolation: ISOLATION_SHARED,
+      });
+      await store.saveWorkspace({
+        name: 'Team',
+        slug: 'team',
+        enabled: true,
+        members: { [serverIdOf(store, 'github')]: { enabled: true } },
+      });
+      await manager.reconcile(store.getServers(), store.getWorkspaces());
+    });
+
+    // mcp-host wraps a list for a 2025 client even without the listed schema; an object it wraps only with it.
+    it.each([
+      {
+        era: ProtocolEra.Modern,
+        tool: 'github__issues',
+        outputSchema: LIST_SCHEMA,
+        structuredContent: [{ id: 1 }, { id: 2 }],
+      },
+      {
+        era: ProtocolEra.Modern,
+        tool: 'github__latest_issue',
+        outputSchema: NULLABLE_SCHEMA,
+        structuredContent: { id: 2 },
+      },
+      {
+        era: ProtocolEra.Legacy,
+        tool: 'github__issues',
+        outputSchema: { type: 'object', properties: { result: LIST_SCHEMA }, required: ['result'] },
+        structuredContent: { result: [{ id: 1 }, { id: 2 }] },
+      },
+      {
+        era: ProtocolEra.Legacy,
+        tool: 'github__latest_issue',
+        outputSchema: { type: 'object', properties: { result: NULLABLE_SCHEMA }, required: ['result'] },
+        structuredContent: { result: { id: 2 } },
+      },
+    ])('is listed and answered in the shape a $era client can validate: $tool', async (expected) => {
+      const { client } = await open('/mcp/w/team', { era: expected.era });
+      try {
+        const { tools } = await client.listTools();
+        const result = await client.callTool({ name: expected.tool, arguments: {} });
+
+        expect(tools.find((tool) => tool.name === expected.tool)).toMatchObject({
+          outputSchema: expected.outputSchema,
+        });
+        expect(result.structuredContent).toEqual(expected.structuredContent);
+      } finally {
+        await client.close();
+      }
+    });
   });
 
   it('reclaims a session left idle past the configured TTL', async () => {

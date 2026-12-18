@@ -18,21 +18,16 @@ these are the ones met while working on the code.
   out through `server.projectCallToolResult` with the schema the listing advertised.
 - **Avoid it by:** returning every proxied `tools/call` through
   `server.projectCallToolResult(result, outputSchemas.of(...))`, as both proxies do; a new
-  call path takes the schema from `server/src/gateway/output-schemas.ts::OutputSchemas`.
+  call path takes the schema from `server/src/gateway/output-schemas.ts::OutputSchemas`
+  and gets a test of its own. The tests cover the three endpoints there are: the
+  aggregate and 1:1 in `server/src/gateway/__tests__/proxy.test.ts`, a workspace in
+  `server/src/http/__tests__/app.test.ts`.
+- **Test it with:** a tool that answers an object under a non-object root (an `anyOf`),
+  for a 2025 client. mcp-host wraps an array even when it is handed no schema, so an
+  array alone does not show that the listed schema was used. The 1:1 endpoint has only
+  the array case.
 - **Where:** `server/src/gateway/output-schemas.ts`, `server/src/gateway/direct-proxy.ts`,
-  `server/src/gateway/aggregate-proxy.ts` · Tracked as: cubicecho/mcp-router#155 (the tests
-  cover the aggregate and per-server endpoints, not a workspace)
-
-## A server mutation in the UI that leaves workspaces stale
-
-- **Symptom:** after a server is installed, changed, restarted or deleted, a workspace
-  page keeps listing the old server's tools, resources and prompts for up to a minute.
-- **Cause:** a workspace lists its members' capabilities under its own query key, which
-  invalidating only the server keys does not touch.
-- **Avoid it by:** having every mutation that changes a server invalidate
-  `app/src/lib/queries.ts::SERVER_CHANGE_KEYS`, never a hand-picked subset.
-- **Where:** `app/src/lib/queries.ts` · Tracked as: cubicecho/mcp-router#156 (one
-  mutation is tested today)
+  `server/src/gateway/aggregate-proxy.ts`
 
 ## Two copies of graphql in the server tests
 
@@ -44,16 +39,31 @@ these are the ones met while working on the code.
   `vitest.config.ts`.
 - **Where:** `vitest.config.ts`
 
-## Server tests on threads
+## PGlite starts in the server tests
 
-- **Symptom:** `server/src/db/__tests__/client.test.ts` and
-  `server/src/db/__tests__/postgres-version.test.ts` time out at 5 s on a busy machine,
-  and the run is slower.
-- **Cause:** each test file starts its own PGlite (WebAssembly); on threads they share
-  one process.
-- **Avoid it by:** keeping `pool: 'forks'` on the server project; only the app's jsdom
-  project runs on threads.
-- **Where:** `vitest.config.ts`
+- **Symptom:** on a busy machine, a server test that starts PGlite times out, or a whole
+  file's tests are skipped because its `beforeAll` did.
+- **Cause:** each database test file starts its own PGlite (WebAssembly), which is
+  CPU-bound: about 1.5 s alone, and more than 10 s on a loaded machine. On threads the
+  files share one process, and the run is slower still.
+- **Avoid it by:** starting PGlite in `beforeAll`, never in a test body, so the server
+  project's `hookTimeout` covers it, and keeping `pool: 'forks'` on that project; only the
+  app's jsdom project runs on threads.
+- **Where:** `vitest.config.ts`, `server/src/db/__tests__/test-db.ts`
+
+## Stories on a machine without fonts
+
+- **Symptom:** `npm test` stops in the stories with "Browser connection was closed while
+  running tests", each time at the same story (the Settings page and the install dialog
+  are two), and the story files after it never run.
+  `app/src/components/layouts/app-layout.stories.tsx` may fail on a height instead.
+- **Cause:** with no fonts and no fontconfig file, Chromium aborts on some text
+  (`SkFontMgr_FontConfigInterface.cpp: Not implemented`). `npx playwright install chromium`
+  installs neither.
+- **Avoid it by:** installing the system packages too, with
+  `npx playwright install --with-deps chromium` as CI does (it needs root), or pointing
+  `FONTCONFIG_FILE` at a config that names a folder of fonts.
+- **Where:** `app/vitest.stories.config.ts`, `.github/workflows/ci.yml`
 
 ## Type stripping refuses anything under node_modules
 

@@ -339,8 +339,8 @@ export function useRestartServer() {
 /**
  * Health-checks a server by connecting (spawning it if needed) and listing its tools.
  *
- * @returns The mutation; takes the server's id and name, yields the tools listing, and invalidates everything a server change
- * makes stale, so state and tool count refresh.
+ * @returns The mutation; takes the server's id and name, yields the tools listing, and invalidates every server query
+ * and the router status, so state and tool count refresh.
  */
 export function useTestServerConnection() {
   const invalidate = useInvalidate();
