@@ -9,7 +9,7 @@ export interface RouterSettings {
   idleTimeoutMs: number;
   /** How long an MCP session may go unused before the router reclaims it, in ms. */
   sessionIdleTimeoutMs: number;
-  /** Live MCP sessions kept at once. The least recently active are dropped past it. */
+  /** Live 2025 MCP sessions per endpoint. A new session past it is refused, and none is evicted. */
   maxSessions: number;
   /** How long a spawn plus the MCP handshake may take, in ms. Long, because a first `uvx` or `npx` run downloads the package. */
   connectTimeoutMs: number;
