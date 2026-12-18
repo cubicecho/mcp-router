@@ -29,17 +29,6 @@ these are the ones met while working on the code.
 - **Where:** `server/src/gateway/output-schemas.ts`, `server/src/gateway/direct-proxy.ts`,
   `server/src/gateway/aggregate-proxy.ts`
 
-## A server mutation in the UI that leaves workspaces stale
-
-- **Symptom:** after a server is installed, changed, restarted or deleted, a workspace
-  page keeps listing the old server's tools, resources and prompts for up to a minute.
-- **Cause:** a workspace lists its members' capabilities under its own query key, which
-  invalidating only the server keys does not touch.
-- **Avoid it by:** having every mutation that changes a server invalidate
-  `app/src/lib/queries.ts::SERVER_CHANGE_KEYS`, never a hand-picked subset.
-- **Where:** `app/src/lib/queries.ts` · Tracked as: cubicecho/mcp-router#156 (one
-  mutation is tested today)
-
 ## Two copies of graphql in the server tests
 
 - **Symptom:** server tests fail with graphql's "from another module or realm" error,
