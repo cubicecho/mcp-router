@@ -6,12 +6,7 @@ import { createTestDb, resetTestDb } from '../../db/__tests__/test-db.ts';
 import type { Database } from '../../db/client.ts';
 import type { Auth } from '../better-auth.ts';
 import { listKeys, revokeKey } from '../keys.ts';
-import {
-  createApiKeyMiddleware,
-  createCallerMiddleware,
-  createOriginMiddleware,
-  isLoopbackOrigin,
-} from '../middleware.ts';
+import { createApiKeyMiddleware, createCallerMiddleware } from '../middleware.ts';
 import { createTestAuth, mintTestKey, signInTestOperator } from './test-auth.ts';
 
 /** An admin's access to keys. */
@@ -95,51 +90,5 @@ describe('the credential guards', () => {
     // Read on every request: turning it off closes it at once.
     isOpen = false;
     expect((await request(app).post('/mcp')).status).toBe(HttpStatus.Unauthorized);
-  });
-});
-
-describe('isLoopbackOrigin', () => {
-  it('recognizes loopback hosts on any port', () => {
-    for (const origin of ['http://localhost', 'http://localhost:6274', 'http://127.0.0.1:3001', 'http://[::1]:80']) {
-      expect(isLoopbackOrigin(origin)).toBe(true);
-    }
-  });
-
-  it('rejects non-loopback and malformed origins', () => {
-    for (const origin of ['http://evil.com', 'https://mcp.example.com', 'not-a-url', '']) {
-      expect(isLoopbackOrigin(origin)).toBe(false);
-    }
-  });
-});
-
-describe('origin middleware', () => {
-  function appWith(allowed: string[]) {
-    const app = express();
-    app.use(createOriginMiddleware(() => allowed));
-    app.post('/mcp', (_req, res) => res.json({ ok: true }));
-    return app;
-  }
-
-  it('allows requests with no Origin (native MCP clients, curl)', async () => {
-    const res = await request(appWith([])).post('/mcp');
-    expect(res.status).toBe(HttpStatus.Ok);
-  });
-
-  it('allows loopback origins without configuration', async () => {
-    const res = await request(appWith([])).post('/mcp').set('Origin', 'http://localhost:6274');
-    expect(res.status).toBe(HttpStatus.Ok);
-  });
-
-  it('rejects a foreign origin with 403 (DNS-rebinding guard)', async () => {
-    const res = await request(appWith([])).post('/mcp').set('Origin', 'http://evil.com');
-    expect(res.status).toBe(HttpStatus.Forbidden);
-    expect(res.body.error).toContain('evil.com');
-  });
-
-  it('allows a configured foreign origin', async () => {
-    const res = await request(appWith(['https://mcp.example.com']))
-      .post('/mcp')
-      .set('Origin', 'https://mcp.example.com');
-    expect(res.status).toBe(HttpStatus.Ok);
   });
 });

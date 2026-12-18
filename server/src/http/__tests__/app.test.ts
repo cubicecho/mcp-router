@@ -402,6 +402,91 @@ describe('the management API over /graphql', () => {
   });
 });
 
+describe('the origin guard', () => {
+  let dataDir: string;
+  let store: ConfigStore;
+  let database: Database;
+  let manager: GatewayManager;
+  let token: string;
+  let auth: Auth;
+  let app: BuiltApp['app'];
+
+  beforeAll(async () => {
+    database = await createTestDb();
+  });
+
+  afterAll(() => database.close());
+
+  beforeEach(async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    dataDir = await mkdtemp(path.join(tmpdir(), 'mcp-router-origin-'));
+    await resetTestDb(database);
+    store = await createTestStore(database, dataDir);
+    auth = createTestAuth(database.db);
+    token = await mintTestKey(database.db, auth);
+    manager = new GatewayManager(() => store.getSettings());
+    ({ app } = createApp({
+      db: database.db,
+      auth,
+      store,
+      manager,
+      appDistDir: path.join(dataDir, 'no-such-dist'),
+    }));
+  });
+
+  afterEach(async () => {
+    await manager.stopAll();
+    await rm(dataDir, { recursive: true, force: true });
+    vi.restoreAllMocks();
+  });
+
+  it('refuses a foreign origin on both MCP doors, before any credential is read', async () => {
+    for (const door of ['/mcp', '/admin/mcp']) {
+      // With a valid key: the guard answers first, so this is a 403, never the door's own answer.
+      const withKey = await request(app)
+        .post(door)
+        .set('Origin', 'http://evil.com')
+        .set('Authorization', `Bearer ${token}`)
+        .send({});
+      expect(withKey.status, door).toBe(HttpStatus.Forbidden);
+      expect(withKey.body.code, door).toBe(ErrorCode.Forbidden);
+      expect(withKey.body.error, door).toContain('evil.com');
+      // Without one: a 401 here would mean the key check ran first.
+      const anonymous = await request(app).post(door).set('Origin', 'http://evil.com').send({});
+      expect(anonymous.status, door).toBe(HttpStatus.Forbidden);
+      expect(anonymous.body.code, door).toBe(ErrorCode.Forbidden);
+    }
+  });
+
+  it('passes a loopback origin through to the door', async () => {
+    for (const door of ['/mcp', '/admin/mcp']) {
+      const res = await request(app)
+        .post(door)
+        .set('Origin', 'http://localhost:6274')
+        .set('Authorization', `Bearer ${token}`)
+        .send({});
+      // Whatever the door answers to an empty body is its business; the guard must not be the one answering.
+      expect(res.status, door).not.toBe(HttpStatus.Forbidden);
+    }
+  });
+
+  it('reads the allowlist on every request', async () => {
+    await store.updateSettings({ allowedOrigins: ['https://mcp.example.com'] });
+    const allowed = await request(app)
+      .post('/mcp')
+      .set('Origin', 'https://mcp.example.com')
+      .set('Authorization', `Bearer ${token}`)
+      .send({});
+    expect(allowed.status).not.toBe(HttpStatus.Forbidden);
+    const foreign = await request(app)
+      .post('/mcp')
+      .set('Origin', 'http://evil.com')
+      .set('Authorization', `Bearer ${token}`)
+      .send({});
+    expect(foreign.status).toBe(HttpStatus.Forbidden);
+  });
+});
+
 describe('the built web UI', () => {
   let dataDir: string;
   let database: Database;

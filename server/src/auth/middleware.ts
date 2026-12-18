@@ -1,52 +1,14 @@
 import { errorMessage } from '@cubicecho/server-kit/graphql';
 import { toHeaders } from '@cubicecho/server-kit/http';
 import type { RequestHandler } from 'express';
-import { isLoopbackHost } from '../config/env.ts';
 import type { Identity } from '../core/context.ts';
-import { httpBadInput, httpForbidden, httpUnauthenticated, sendError } from '../core/errors.ts';
+import { httpBadInput, httpUnauthenticated, sendError } from '../core/errors.ts';
 import { ownerOf, setRequestOwner } from '../core/request-owner.ts';
 import type { Auth } from './better-auth.ts';
 import { ConflictingKeysError, readCaller, readKeyCaller } from './caller.ts';
 
 /** What a request to the proxied MCP endpoints without a live key is told. */
 const NEEDS_KEY = 'Send an API key as Authorization: Bearer <key>, or x-api-key. Create one in Settings.';
-
-/**
- * Tells whether an origin is a loopback one, which a remote attacker cannot forge.
- *
- * @param origin - An `Origin` header value.
- * @returns True for localhost, 127.0.0.1 or ::1 on any port; false for anything else, an unparsable value included.
- */
-export function isLoopbackOrigin(origin: string): boolean {
-  try {
-    return isLoopbackHost(new URL(origin).hostname);
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Builds the DNS-rebinding guard for /mcp, which rejects a disallowed `Origin` with 403.
- *
- * @param getAllowedOrigins - The operator-configured origins, read on every request.
- * @returns Middleware that passes requests with no Origin, a loopback one or an allowed one.
- *
- * @remarks
- * Browsers attach an `Origin` header a page cannot spoof, so a rebound request from a malicious site carries that
- * site's origin. Native MCP clients send no Origin at all.
- */
-export function createOriginMiddleware(getAllowedOrigins: () => string[]): RequestHandler {
-  return (req, res, next) => {
-    const header = req.headers.origin;
-    const origin = Array.isArray(header) ? header[0] : header;
-    const isTrusted = !origin || isLoopbackOrigin(origin) || getAllowedOrigins().includes(origin);
-    if (isTrusted) {
-      next();
-      return;
-    }
-    sendError(res, httpForbidden(`Origin "${origin}" is not allowed`));
-  };
-}
 
 /** Reads who a request is from, for a guard. */
 type ReadIdentity = (auth: Auth, headers: Headers) => Promise<Identity>;

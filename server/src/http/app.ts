@@ -1,15 +1,21 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { createRateLimiter, type RateLimiter } from '@cubicecho/server-kit/auth';
-import { checkHealth, createStaticHandler, mountAuthRedirects } from '@cubicecho/server-kit/http';
+import {
+  checkHealth,
+  createOriginMiddleware,
+  createStaticHandler,
+  mountAuthRedirects,
+} from '@cubicecho/server-kit/http';
 import { HttpStatus } from '@mcp-router/shared';
 import express, { type Express } from 'express';
 import type { Auth } from '../auth/better-auth.ts';
-import { createApiKeyMiddleware, createCallerMiddleware, createOriginMiddleware } from '../auth/middleware.ts';
+import { createApiKeyMiddleware, createCallerMiddleware } from '../auth/middleware.ts';
 import { isMcpOpen, trustProxy } from '../config/env.ts';
 import type { ConfigStore } from '../config/store.ts';
 import { createContextFactory } from '../core/context.ts';
 import { CONNECTION_DEFAULTS } from '../core/defaults.ts';
+import { httpForbidden, sendError } from '../core/errors.ts';
 import { SERVER_VERSION } from '../core/version.ts';
 import type { DB } from '../db/client.ts';
 import { idleLanServers, type LanServers } from '../discovery/lan-servers.ts';
@@ -102,7 +108,10 @@ export function createApp(deps: AppDeps): BuiltApp {
   app.use(express.json({ limit: CONNECTION_DEFAULTS.bodyLimit }));
 
   // Origin check first, so a DNS-rebound browser request is rejected whatever credential it carries.
-  const originGuard = createOriginMiddleware(() => store.getSettings().allowedOrigins);
+  const originGuard = createOriginMiddleware(
+    () => store.getSettings().allowedOrigins,
+    (res, message) => sendError(res, httpForbidden(message)),
+  );
 
   // Before any credential check: Docker's healthcheck and a load balancer carry no key. 503 while Postgres does not
   // answer; why it did not is in the log, never in the answer.
