@@ -958,7 +958,10 @@ describe('instructions', () => {
   });
 });
 
-/** The shape of a tool that answers a list: a non-object `outputSchema` root, as the GitHub MCP server lists some. */
+/**
+ * The shape of a tool that answers a list: a non-object `outputSchema` root, as the GitHub MCP server lists some.
+ * `http/__tests__/app.test.ts` has its own copy.
+ */
 const LIST_SCHEMA = { type: 'array', items: { type: 'object', properties: { id: { type: 'number' } } } };
 /** What it answers. */
 const LISTED = [{ id: 1 }, { id: 2 }];
