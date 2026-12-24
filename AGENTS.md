@@ -1,8 +1,7 @@
 # AGENTS.md — MCP Router
 
-MCP Router is an MCP gateway: it installs MCP servers from registries (default:
-the official registry at registry.modelcontextprotocol.io) or directly from
-npm, runs stdio servers as lazily-spawned child processes (or proxies remote
+MCP Router is an MCP gateway: it installs MCP servers from npm or PyPI, runs
+stdio servers as lazily-spawned child processes (or proxies remote
 streamable-HTTP servers), and re-exposes each one over streamable HTTP at
 `/mcp/<name>` plus a merged aggregate at `/mcp` with `<server>__`-namespaced
 tools. **Workspaces** are custom aggregates — a chosen subset of servers at
@@ -10,7 +9,7 @@ tools. **Workspaces** are custom aggregates — a chosen subset of servers at
 as an isolated instance independent of the server's global state. Configuration
 lives in Postgres (Drizzle, `DATABASE_URL`, required; PGlite only in tests), managed through
 GraphQL at `/graphql` (and as MCP tools at `/admin/mcp`); there is no REST API. A React web UI over it
-manages registries, installs, workspaces, and per-server env vars/API keys.
+manages installs, workspaces, and per-server env vars/API keys.
 
 **Read [`SPECS.md`](SPECS.md) first** — it holds the locked design decisions,
 config-file/API contracts, and the itemized work list.
@@ -77,11 +76,11 @@ docker compose up        # the container beside its Postgres (postgres:18); name
 
 ## Key Conventions
 
-**The `shared/` package is the contract.** Config shapes, registry API
-responses, and the rules the GraphQL inputs are checked against are zod schemas in `shared/src/`. Server
-validates with them at every boundary (config load, GraphQL inputs, registry responses);
-the app imports the inferred types via `@mcp-router/shared`. Never duplicate
-these shapes — extend the schema and let types flow.
+**The `shared/` package is the contract.** Config shapes and the rules the GraphQL
+inputs are checked against are zod schemas in `shared/src/`. Server validates with
+them at every boundary (config load, GraphQL inputs); the app imports the inferred
+types via `@mcp-router/shared`. Never duplicate these shapes — extend the schema and
+let types flow.
 
 **Type inference — never hand-write types zod can infer:**
 ```typescript

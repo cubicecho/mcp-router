@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { UsersRoleEnum } from '@/__generated__/graphql';
 import * as api from './api.ts';
 import {
@@ -9,7 +9,7 @@ import {
   type SettingsChanges,
   type WorkspaceSave,
 } from './api.ts';
-import { PAGE_DEFAULTS, POLLING_DEFAULTS } from './defaults.ts';
+import { POLLING_DEFAULTS } from './defaults.ts';
 import { forgetSession, keepSession } from './session.ts';
 
 /**
@@ -31,8 +31,6 @@ export const queryKeys = {
   capabilityResources: (scope: CapabilityScope) => [...scopeKey(scope), 'resources'] as const,
   capabilityPrompts: (scope: CapabilityScope) => [...scopeKey(scope), 'prompts'] as const,
   capabilityActivity: (scope: CapabilityScope) => [...scopeKey(scope), 'activity'] as const,
-  registries: ['registries'] as const,
-  registrySearch: (registry: string, search: string) => ['registries', registry, 'search', search] as const,
   workspaces: ['workspaces'] as const,
   workspace: (slug: string) => ['workspaces', slug] as const,
   discovery: ['discovery'] as const,
@@ -156,40 +154,6 @@ export function useWorkspace(slug: string) {
     queryKey: queryKeys.workspace(slug),
     queryFn: () => api.getWorkspace(slug),
     refetchInterval: POLLING_DEFAULTS.detailMs,
-  });
-}
-
-/**
- * Lists the configured registries.
- *
- * @returns The query; `data` is each registry's name and URL.
- */
-export function useRegistries() {
-  return useQuery({
-    queryKey: queryKeys.registries,
-    queryFn: api.listRegistries,
-  });
-}
-
-/**
- * Searches one registry's servers, a page at a time.
- *
- * @param registry - The registry's name; the query stays idle while it is empty.
- * @param search - Search text; empty lists everything.
- * @returns The infinite query; each page is one cursor's worth of entries.
- */
-export function useRegistrySearch(registry: string, search: string) {
-  return useInfiniteQuery({
-    queryKey: queryKeys.registrySearch(registry, search),
-    queryFn: ({ pageParam }) =>
-      api.searchRegistryServers(registry, {
-        search: search || undefined,
-        cursor: pageParam,
-        limit: PAGE_DEFAULTS.registrySearchPerPage,
-      }),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
-    enabled: registry.length > 0,
   });
 }
 
@@ -409,32 +373,6 @@ export function useClearActivity(scope: CapabilityScope) {
   return useMutation({
     mutationFn: () => api.clearActivity(scope),
     onSuccess: () => invalidate(queryKeys.capabilityActivity(scope)),
-  });
-}
-
-/**
- * Adds a registry.
- *
- * @returns The mutation; takes the registry to add, yields it as saved, and invalidates the registry list.
- */
-export function useCreateRegistry() {
-  const invalidate = useInvalidate();
-  return useMutation({
-    mutationFn: (registry: { name: string; url: string }) => api.createRegistry(registry),
-    onSuccess: () => invalidate(queryKeys.registries),
-  });
-}
-
-/**
- * Removes a registry.
- *
- * @returns The mutation; takes the registry's id and invalidates the registry list and its searches.
- */
-export function useDeleteRegistry() {
-  const invalidate = useInvalidate();
-  return useMutation({
-    mutationFn: (id: string) => api.deleteRegistry(id),
-    onSuccess: () => invalidate(queryKeys.registries),
   });
 }
 

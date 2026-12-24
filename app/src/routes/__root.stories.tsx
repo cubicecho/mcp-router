@@ -35,7 +35,7 @@ export const ShowsTheAppFrame: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByRole('navigation', { name: 'Main' })).toBeVisible();
-    for (const name of ['Servers', 'Browse', 'Workspaces', 'Registries', 'Settings']) {
+    for (const name of ['Servers', 'Browse', 'Workspaces', 'Settings']) {
       await expect(canvas.getByRole('link', { name })).toBeVisible();
     }
     // The status is drawn in the sidebar and in the narrow-screen bar; one of the two is on screen.
@@ -85,7 +85,7 @@ export const PutsSettingsAtTheFootOfTheSidebar: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const nav = within(await canvas.findByRole('navigation', { name: 'Main' }));
-    await expect(nav.getByRole('link', { name: 'Registries' })).toBeVisible();
+    await expect(nav.getByRole('link', { name: 'Workspaces' })).toBeVisible();
     // As in the other cubeui apps, Settings sits with the theme picker at the foot, not with the places.
     await expect(nav.queryByRole('link', { name: 'Settings' })).not.toBeInTheDocument();
     await expect(canvas.getByRole('link', { name: 'Settings' })).toBeVisible();
@@ -203,7 +203,6 @@ export const ShowsAUserOnlyWhatTheyMayUse: Story = {
     const canvas = within(canvasElement);
     await expect(await canvas.findByRole('link', { name: 'Workspaces' })).toBeVisible();
     await waitFor(() => expect(canvas.queryByRole('link', { name: 'Browse' })).not.toBeInTheDocument());
-    await expect(canvas.queryByRole('link', { name: 'Registries' })).not.toBeInTheDocument();
     await expect(canvas.queryByRole('button', { name: 'Add server' })).not.toBeInTheDocument();
     for (const toggle of await canvas.findAllByRole('switch')) {
       await expect(toggle).toBeDisabled();

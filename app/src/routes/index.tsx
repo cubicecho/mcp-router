@@ -60,7 +60,7 @@ function ServersPage() {
               <EmptyState
                 iconSlot={<Server />}
                 title="No servers installed yet"
-                description={canManage ? 'Add one by hand, or install one from a registry.' : 'An admin adds them.'}
+                description={canManage ? 'Add one by hand, or install one from npm or PyPI.' : 'An admin adds them.'}
                 actionSlot={
                   canManage && (
                     <div className="flex flex-wrap justify-center gap-2">
@@ -69,7 +69,7 @@ function ServersPage() {
                         variant="outline"
                         linkSlot={<Link to="/browse" />}
                         iconSlot={<CompassIcon />}
-                        content="Browse registries"
+                        content="Install a server"
                       />
                     </div>
                   )

@@ -96,12 +96,9 @@ export type OAuthResultMessage = z.infer<typeof oauthResultMessageSchema>;
 
 /** What `installServer` takes. */
 export const installRequestSchema = z.object({
-  /** Local name; also the endpoint's path segment. Derived from the package/server name when omitted. */
+  /** Local name; also the endpoint's path segment. Derived from the package's name when omitted. */
   name: serverNameSchema.optional(),
   source: serverSourceSchema,
-  /** For source.type === 'registry': which package/remote of the registry entry to use.
-   *  Index into packages[] (or 'remote:<index>'). Defaults to the first npm package, else first remote. */
-  packageSelector: z.string().optional(),
   /** For source.type === 'remote': the URL to proxy to. */
   transport: serverTransportSchema.optional(),
   env: stringMapSchema.default({}),
@@ -266,13 +263,6 @@ export const setDismissedRequestSchema = z.object({
   dismissed: z.boolean(),
 });
 
-/** A registry search, as `registryServers` passes it through to the registry. */
-export interface RegistrySearchParams {
-  search?: string;
-  cursor?: string;
-  limit?: number;
-}
-
 /** The JSON error envelope of a refused HTTP request: /mcp*, the auth and origin guards, a malformed body. */
 export const apiErrorSchema = z.object({
   error: z.string(),
@@ -288,7 +278,7 @@ export const createApiKeyRequestSchema = z.object({
   name: z.string().trim().min(1, 'Name the key.').max(API_KEY_DEFAULTS.nameMaxChars),
   /** Days until it stops working; null or absent for never. */
   expiresInDays: z.number().int().min(1).max(API_KEY_DEFAULTS.maxExpiresInDays).nullable().default(null),
-  /** Whether it may manage servers, workspaces and registries. Only an admin may ask for it. */
+  /** Whether it may manage servers and workspaces. Only an admin may ask for it. */
   canManage: z.boolean().default(false),
 });
 /** One API key the operator asks for. */

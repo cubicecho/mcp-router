@@ -10,7 +10,7 @@ permalink: /get-started/
     <p class="eyebrow">Get started</p>
     <h1>From zero to a working gateway.</h1>
     <p class="lede">
-      Eight short steps: run the router, install your first MCP server from the registry, confirm it's live,
+      Eight short steps: run the router, install your first MCP server from npm, confirm it's live,
       test its tools in the UI, and point your client at it. No config spelunking — every step has a screenshot.
     </p>
     <div class="cta">
@@ -102,35 +102,24 @@ DATABASE_URL=postgres://mcp_router:mcp_router@localhost:5433/mcp_router \
 
       <div class="step" id="install">
         <h2>Install your first server</h2>
-        <p>Open <strong>Browse</strong> and search the official MCP registry (or switch to the <em>From npm</em> /
-          <em>From PyPI</em> tabs to install a package directly). For a first run, grab the
+        <p>Open <strong>Browse</strong> and name a package under <em>From npm</em> or <em>From PyPI</em>. For a first
+          run, install <code>@modelcontextprotocol/server-everything</code> from npm, the
           <strong>Everything</strong> reference server — it's purpose-built for testing a client, with tools like
           <code>echo</code> and <code>get-sum</code>.</p>
 
         <figure class="shot">
           <div class="browser">
             <div class="browser-bar"><span></span><span></span><span></span><em>/browse</em></div>
-            <img class="zoomable" src="{{ '/assets/screenshots/browse.png' | url }}" alt="Browse page — searching the official MCP registry, each result card with an Install button" loading="lazy" width="1440" height="2194" />
+            <img class="zoomable" src="{{ '/assets/screenshots/browse.png' | url }}" alt="Browse page — the From npm form with a package, a version, a local name and environment variables" loading="lazy" width="1440" height="900" />
           </div>
-          <figcaption><strong>Search, then Install.</strong> Every result shows its package source and version.
-            Hit <em>Install</em> on the one you want.</figcaption>
+          <figcaption><strong>Name it, then Install.</strong> Leave the version empty for the latest one.</figcaption>
         </figure>
 
-        <p>The install dialog lets you pick a <strong>local name</strong> (the route segment, e.g.
-          <code>/mcp/everything</code>) and fill in any environment variables the server needs — API keys go here,
-          stored with file mode <code>0600</code>.</p>
-
-        <figure class="shot">
-          <div class="browser">
-            <div class="browser-bar"><span></span><span></span><span></span><em>install</em></div>
-            <img class="zoomable" src="{{ '/assets/screenshots/browse-install.png' | url }}" alt="Install dialog — local name field and required environment variables" loading="lazy" width="1440" height="900" />
-          </div>
-          <figcaption><strong>Name it, key it, done.</strong> Required env vars are surfaced up front so the server
-            starts correctly on first spawn.</figcaption>
-        </figure>
+        <p>The form lets you pick a <strong>local name</strong> (the route segment, e.g.
+          <code>/mcp/everything</code>) and fill in any environment variables the server needs — API keys go here.</p>
 
         <div class="gs-callout">
-          <strong>Not in a registry?</strong> Use <strong>Add server</strong> on the Servers page to paste a
+          <strong>Not on npm or PyPI?</strong> Use <strong>Add server</strong> on the Servers page to paste a
           command config (<code>npx …</code>) or point at a remote streamable-HTTP URL to proxy.
         </div>
       </div>
@@ -176,7 +165,7 @@ DATABASE_URL=postgres://mcp_router:mcp_router@localhost:5433/mcp_router \
         <figure class="shot">
           <div class="browser">
             <div class="browser-bar"><span></span><span></span><span></span><em>connect a client</em></div>
-            <img class="zoomable" src="{{ '/assets/screenshots/connect.png' | url }}" alt="Connect a client tab — copyable Claude Code, .mcp.json, and curl snippets" loading="lazy" width="1440" height="1016" />
+            <img class="zoomable" src="{{ '/assets/screenshots/connect.png' | url }}" alt="Connect a client tab — copyable Claude Code, .mcp.json, and curl snippets" loading="lazy" width="1440" height="1180" />
           </div>
           <figcaption><strong>Copy, paste, connected.</strong> One command wires Claude Code straight to the
             server.</figcaption>
@@ -210,7 +199,7 @@ DATABASE_URL=postgres://mcp_router:mcp_router@localhost:5433/mcp_router \
         <figure class="shot">
           <div class="browser">
             <div class="browser-bar"><span></span><span></span><span></span><em>/mcp/w/coding-assistant</em></div>
-            <img class="zoomable" src="{{ '/assets/screenshots/workspace-detail.png' | url }}" alt="Workspace detail — endpoint, member servers, and namespaced tools" loading="lazy" width="1440" height="2548" />
+            <img class="zoomable" src="{{ '/assets/screenshots/workspace-detail.png' | url }}" alt="Workspace detail — endpoint, member servers, and namespaced tools" loading="lazy" width="1440" height="1736" />
           </div>
           <figcaption><strong>A tailored endpoint per client.</strong> Give your coding client filesystem + memory,
             and nothing else.</figcaption>
@@ -225,7 +214,7 @@ DATABASE_URL=postgres://mcp_router:mcp_router@localhost:5433/mcp_router \
         <p>You've gone from an empty install to a tested, connected MCP server (and optionally a workspace). From
           here:</p>
         <ul>
-          <li>Install more servers from the registry, npm, or PyPI — or proxy remote HTTP servers.</li>
+          <li>Install more servers from npm or PyPI — or proxy remote HTTP servers.</li>
           <li>Script the router through <code>/graphql</code>, or let an agent use <code>/admin/mcp</code>; config lives in its database, not in files.</li>
           <li>Tune the idle timeout, public URL and network discovery in <strong>Settings</strong>.</li>
         </ul>

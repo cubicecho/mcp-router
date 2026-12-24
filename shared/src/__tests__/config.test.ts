@@ -1,13 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  DEFAULT_REGISTRY,
-  instanceIdSchema,
-  registrySchema,
-  serverNameSchema,
-  settingsFileSchema,
-  slugify,
-  suggestServerName,
-} from '../config.ts';
+import { instanceIdSchema, serverNameSchema, settingsFileSchema, slugify, suggestServerName } from '../config.ts';
 import { ROUTER_DEFAULTS } from '../defaults.ts';
 
 describe('suggestServerName', () => {
@@ -29,12 +21,6 @@ describe('suggestServerName', () => {
 describe('the settings contract', () => {
   it('parses an empty settings object to the router defaults', () => {
     expect(settingsFileSchema.parse({})).toMatchObject(ROUTER_DEFAULTS);
-  });
-});
-
-describe('the seeded registry', () => {
-  it('is a registry the schema accepts as it is', () => {
-    expect(registrySchema.parse(DEFAULT_REGISTRY)).toEqual(DEFAULT_REGISTRY);
   });
 });
 

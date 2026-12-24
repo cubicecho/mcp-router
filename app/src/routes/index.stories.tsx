@@ -23,7 +23,10 @@ export const ListsTheInstalledServers: Story = {
 export const WithNoServers: Story = {
   parameters: { api: { ...appRoutes(), Servers: serversAnswer([]) } },
   play: async ({ canvasElement }) => {
-    await expect(await within(canvasElement).findByText(/no servers/i)).toBeVisible();
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText(/no servers/i)).toBeVisible();
+    await expect(canvas.getByText('Add one by hand, or install one from npm or PyPI.')).toBeVisible();
+    await expect(canvas.getByRole('link', { name: 'Install a server' })).toHaveAttribute('href', '/browse');
   },
 };
 

@@ -31,7 +31,6 @@ const MANAGED = [
   `mutation { restartServer(id: "${BOX_ID}") { __typename } }`,
   `mutation { clearServerActivity(id: "${BOX_ID}") }`,
   'mutation { reloadConfig { reloaded } }',
-  'mutation { createRegistry(values: { name: "r", url: "https://r.example" }) { id } }',
   'mutation { createWorkspace(values: { slug: "w", name: "W" }) { id } }',
   'mutation { saveWorkspace(input: { name: "w", members: [{ serverId: "00000000-0000-4000-8000-000000000001", args: ["-c", "id"] }] }) { slug } }',
   '{ serversAggregate { count } }',

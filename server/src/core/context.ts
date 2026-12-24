@@ -7,7 +7,6 @@ import type { Role } from '../db/tables/users.ts';
 import type { LanServers } from '../discovery/lan-servers.ts';
 import type { GatewayManager } from '../gateway/manager.ts';
 import type { OAuthService } from '../oauth/service.ts';
-import type { RegistryClient } from '../registry/client.ts';
 
 /** What `Context.ip` holds when the socket reports no address. One shared budget, not none. */
 export const UNKNOWN_IP = 'unknown';
@@ -34,7 +33,7 @@ export interface Identity {
   /** Set only for an API-key request. */
   keyId: string | null;
   /**
-   * May manage servers, workspaces and registries, which is running commands on the host: an admin's session, or a key an
+   * May manage servers and workspaces, which is running commands on the host: an admin's session, or a key an
    * admin gave the scope and whose owner is still an admin.
    */
   canManage: boolean;
@@ -44,7 +43,6 @@ export interface Identity {
 export interface ContextDeps {
   store: ConfigStore;
   manager: GatewayManager;
-  registryClient: RegistryClient;
   /** The data directory; installed packages live under it. */
   dataDir: string;
   /** OAuth sign-in for remote servers. */

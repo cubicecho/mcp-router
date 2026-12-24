@@ -3,7 +3,7 @@ import { ErrorCode, serverConfigSchema } from '@mcp-router/shared';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestDb, resetTestDb } from '../../db/__tests__/test-db.ts';
 import type { Database, DB } from '../../db/client.ts';
-import { registries } from '../../db/tables/registries.ts';
+import { workspaces as workspacesTable } from '../../db/tables/workspaces.ts';
 import { workspaceInstanceKey } from '../../gateway/instance-key.ts';
 import { createHarness, type Harness } from './harness.ts';
 
@@ -39,9 +39,9 @@ describe('generated CRUD', () => {
   });
 
   it('reads rows through a generated query', async () => {
-    await db.insert(registries).values({ name: 'extra', url: 'https://registry.example.com' });
-    const data = await harness.expectOk('{ registries { name url } }');
-    expect(data.registries).toContainEqual({ name: 'extra', url: 'https://registry.example.com' });
+    await db.insert(workspacesTable).values({ name: 'Extra', slug: 'extra' });
+    const data = await harness.expectOk('{ workspaces { name slug } }');
+    expect(data.workspaces).toEqual([{ name: 'Extra', slug: 'extra' }]);
   });
 
   it('round-trips a generated single-row update', async () => {
@@ -94,13 +94,6 @@ describe('generated CRUD', () => {
     expect(code).toBe(ErrorCode.Conflict);
   });
 
-  it('refuses a registry whose URL is not one', async () => {
-    const { code } = await harness.expectError(
-      `mutation { createRegistry(values: { name: "bad", url: "nope" }) { id } }`,
-    );
-    expect(code).toBe(ErrorCode.BadUserInput);
-  });
-
   it('edits the settings the UI edits, and refuses the ones it does not', async () => {
     // The store's first boot seeded the settings row, so the update has a row to change.
     const edit = `mutation { updateSetting(where: { id: { eq: 1 } }, set: { lanAdvertise: true }) { lanAdvertise } }`;
@@ -131,7 +124,7 @@ describe('permissions', () => {
   });
 
   it('refuses a bulk update as FORBIDDEN', async () => {
-    const bulk = `mutation { updateRegistries(where: { name: { eq: "x" } }, set: { url: "https://x.test" }) { id } }`;
+    const bulk = `mutation { updateWorkspaces(where: { slug: { eq: "x" } }, set: { name: "X" }) { id } }`;
     const { code } = await harness.expectError(bulk);
     expect(code).toBe(ErrorCode.Forbidden);
   });

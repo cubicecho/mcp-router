@@ -15,8 +15,8 @@ import {
   type GraphQLType,
 } from 'graphql';
 
-// The types the hand-written fields answer with and take: what the gateway, the installer, the registries and the
-// network report, which no table holds. They mirror the shared DTOs in `@mcp-router/shared` (api.ts).
+// The types the hand-written fields answer with and take: what the gateway, the installer and the network
+// report, which no table holds. They mirror the shared DTOs in `@mcp-router/shared` (api.ts).
 
 /**
  * Wraps a type as non-null.
@@ -304,15 +304,6 @@ export const LanDiscoveryType = new GraphQLObjectType({
   },
 });
 
-export const RegistryServerPageType = new GraphQLObjectType({
-  name: 'RegistryServerPage',
-  description: "A page of a registry's servers.",
-  fields: {
-    servers: { type: listOf(GraphQLJSON), description: 'Registry entries, as the registry API returns them.' },
-    nextCursor: { type: GraphQLString, description: 'Pass it back as `cursor` for the next page. Null on the last.' },
-  },
-});
-
 export const OAuthClientInputType = new GraphQLInputObjectType({
   name: 'OAuthClientInput',
   description: 'A client registered in advance with a remote server whose login only accepts known clients.',
@@ -331,9 +322,8 @@ export const InstallServerInputType = new GraphQLInputObjectType({
     source: {
       type: required(GraphQLJSON),
       description:
-        'Where it comes from: `{ type: "registry", registry, serverName }`, `{ type: "npm", package }`, `{ type: "pypi", package }` or `{ type: "remote" }`.',
+        'Where it comes from: `{ type: "npm", package }`, `{ type: "pypi", package }` or `{ type: "remote" }`.',
     },
-    packageSelector: { type: GraphQLString, description: 'For a registry entry: which package or remote of it.' },
     transport: { type: GraphQLJSON, description: 'For a remote: `{ type: "streamable-http", url, headers }`.' },
     env: { type: GraphQLJSON, description: 'Env vars for a stdio child, as an object of strings.' },
     enabled: { type: GraphQLBoolean },

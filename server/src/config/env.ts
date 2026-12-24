@@ -272,7 +272,7 @@ export function envToken(env: NodeJS.ProcessEnv = process.env): string | undefin
 
 /**
  * The key an orchestrator such as ai-router manages the router with, from `MCP_ROUTER_API_KEY`. Boot makes it an API
- * key that may manage servers, workspaces and registries with no one signed in, and removes it when the variable is
+ * key that may manage servers and workspaces with no one signed in, and removes it when the variable is
  * unset.
  *
  * @param [env] - The process environment.

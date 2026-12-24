@@ -2,8 +2,6 @@
 // zod schemas the files used, so a row written by hand or by a later GraphQL mutation is checked like a file was.
 import {
   type DiscoveredFrom,
-  type Registry,
-  registrySchema,
   type ServerConfig,
   type SettingsFile,
   type StoredServer,
@@ -14,7 +12,6 @@ import {
   type WorkspaceConfig,
   type WorkspaceMember,
 } from '@mcp-router/shared';
-import type { RegistryRow, registries } from '../db/tables/registries.ts';
 import type { ServerRow, servers } from '../db/tables/servers.ts';
 import type { SettingsRow, settings } from '../db/tables/settings.ts';
 import type { WorkspaceMemberRow, workspaceMembers } from '../db/tables/workspace-members.ts';
@@ -22,8 +19,6 @@ import type { WorkspaceRow, workspaces } from '../db/tables/workspaces.ts';
 
 /** The columns a settings write sets: every one but the id and the timestamps. */
 export type SettingsValues = Omit<typeof settings.$inferInsert, 'id' | 'createdAt' | 'updatedAt'>;
-/** The columns a registry write sets. */
-export type RegistryValues = Omit<typeof registries.$inferInsert, 'id' | 'createdAt' | 'updatedAt'>;
 /** The columns a server write sets. */
 export type ServerValues = Omit<typeof servers.$inferInsert, 'id' | 'createdAt' | 'updatedAt'>;
 /** The columns a workspace write sets. */
@@ -80,27 +75,6 @@ export function settingsToRow(value: SettingsFile): SettingsValues {
     lanDiscovery: value.lanDiscovery,
     lanDismissed: value.lanDismissed,
   };
-}
-
-/**
- * Reads a registry row.
- *
- * @param row - The registry row.
- * @returns The registry.
- * @throws When the row fails `registrySchema`.
- */
-export function registryFromRow(row: RegistryRow): Registry {
-  return registrySchema.parse({ name: row.name, url: row.url });
-}
-
-/**
- * Writes a registry as a row's columns.
- *
- * @param value - A validated registry.
- * @returns The columns.
- */
-export function registryToRow(value: Registry): RegistryValues {
-  return { name: value.name, url: value.url };
 }
 
 /**

@@ -1,6 +1,6 @@
 # SPECS.md — MCP Router
 
-An MCP gateway/router: install MCP servers from registries or npm, run them
+An MCP gateway/router: install MCP servers from npm or PyPI, run them
 locally (stdio) or point at remote ones (streamable HTTP), and re-expose every
 one of them over streamable HTTP — per-server routes, one merged aggregate, and
 per-**workspace** custom aggregates. Managed through a React web UI; state lives
@@ -12,12 +12,11 @@ in Postgres (`DATABASE_URL`, required).
 | --- | --- |
 | Exposure | Per-server routes `/mcp/<name>` **and** aggregate `/mcp` with namespaced tools (`<server>__<tool>`) **and** per-workspace custom aggregates `/mcp/w/<slug>` |
 | Workspaces | Custom aggregates: a named subset of servers at `/mcp/w/<slug>` (slug auto-derived from name); per-member `env`/`args`/`headers`/`url` overrides; each member runs as an isolated downstream instance (key `w:<workspace id>:<server id>`), so a workspace scope is fully independent of a server's global enabled state; effective enabled = `workspace.enabled && member.enabled` |
-| Auth | better-auth ^1.7 over the same Postgres (`server/src/auth/`), as ai-router does it. **People** sign in to the UI through an OIDC provider (server-kit's `authPreset` and `signInPlugins`: `@better-auth/sso` with `@cubicecho/better-auth-oidc-pairing`; the environment's `OIDC_*` provider and several paired from setup URLs by Dynamic Client Registration, side by side, as rows of `sso_providers`); the callback hands the UI a one-time token it swaps for a bearer session over GraphQL (`verifyOidcSignIn`); sessions live in Postgres. A router with no account is set up from its sign-in page (`setUp(email, code)`): whoever gives the setup code gets the first account, the admin. The code is `SETUP_CODE` (16+ characters), or one the router makes up at each start and logs on a `[setup]` line; `OPEN_SETUP=true` drops the code for 15 minutes after start, and boot refuses it at a public `PUBLIC_URL`. Both do nothing once an account exists. Pairing a provider before setup takes the code too (`pairSso(setupUrl, setupCode)`), and a provider sign-in on a router with no account also makes the first account. `authConfig.setup` (`{ needsCode, codeIsInLog, endsAt }`, null once set up) never holds the code. A person signs in another device with a one-time link (`createSignInLink`, from a session only; `spendSignInLink`, throttled; `<router>/auth/link#token=…`, 15 minutes), and changes an unverified address with `changeEmail`. `server/src/recover.ts` prints such a link for the oldest admin and makes no account. **Machines** (agents, MCP clients) send an `@better-auth/api-key` key as `Authorization: Bearer` or `x-api-key`. The caller role comes from the credential, read once in `createContextFactory`: a session is `operator`, a key `agent`, neither nobody. The proxied `/mcp*` take a key only, unless an admin turns on the `openMcp` setting, which opens them without one while the router's address (`PUBLIC_URL`, or localhost) is private: turning it on at a public address is refused, a router moved to one closes it by itself, and `routerStatus.mcpOpen` says whether it is in effect. `canManage` (`core/context.ts`) is an admin's session, a key with the `manage-servers` scope whose owner is an admin now, or the key `MCP_ROUTER_API_KEY` sets; it gates every write to servers, workspaces and registries, which run commands on the host. Anyone else reads servers with their credentials masked and may not filter or sort by them (`graphql/secrets.ts`). Settings, providers and people are an admin's session only. A key belongs to a person. Who may pair a provider: the admin (the first account), or anyone while there are no accounts. Spending a one-time token and pairing are throttled per address (server-kit's `throttle`, which counts every attempt). `createAuth` builds the instance once, at `PUBLIC_URL` (an env var; it is not stored), and it travels on the context as `ctx.auth`; pairing is a row, read at each sign-in. better-auth's REST routes are not mounted: its endpoints are GraphQL fields (`@cubicecho/graphql-better-auth`), and only the OIDC start and callback are Express routes. The old router token (`settings.authToken`, `MCP_ROUTER_TOKEN`) is imported on boot as an API key with the same value; `authEnabled` is ignored. **Headless:** `MCP_ROUTER_API_KEY` (32+ characters, not `MCP_ROUTER_TOKEN`'s value) is made on every boot into a key owned by the router itself (`referenceId: 'router'`, metadata `imported: 'admin-env'` with the `manage-servers` scope) that is `canManage` with no admin behind it, so a service such as ai-router manages servers, workspaces and registries with no account set up. The variable is its only source: a new value replaces it, unset removes it, `revokeApiKey` refuses it (`CONFLICT`), and `ApiKey.fromEnvironment` marks it. It stays an `agent`: settings, people and keys are still a person's |
+| Auth | better-auth ^1.7 over the same Postgres (`server/src/auth/`), as ai-router does it. **People** sign in to the UI through an OIDC provider (server-kit's `authPreset` and `signInPlugins`: `@better-auth/sso` with `@cubicecho/better-auth-oidc-pairing`; the environment's `OIDC_*` provider and several paired from setup URLs by Dynamic Client Registration, side by side, as rows of `sso_providers`); the callback hands the UI a one-time token it swaps for a bearer session over GraphQL (`verifyOidcSignIn`); sessions live in Postgres. A router with no account is set up from its sign-in page (`setUp(email, code)`): whoever gives the setup code gets the first account, the admin. The code is `SETUP_CODE` (16+ characters), or one the router makes up at each start and logs on a `[setup]` line; `OPEN_SETUP=true` drops the code for 15 minutes after start, and boot refuses it at a public `PUBLIC_URL`. Both do nothing once an account exists. Pairing a provider before setup takes the code too (`pairSso(setupUrl, setupCode)`), and a provider sign-in on a router with no account also makes the first account. `authConfig.setup` (`{ needsCode, codeIsInLog, endsAt }`, null once set up) never holds the code. A person signs in another device with a one-time link (`createSignInLink`, from a session only; `spendSignInLink`, throttled; `<router>/auth/link#token=…`, 15 minutes), and changes an unverified address with `changeEmail`. `server/src/recover.ts` prints such a link for the oldest admin and makes no account. **Machines** (agents, MCP clients) send an `@better-auth/api-key` key as `Authorization: Bearer` or `x-api-key`. The caller role comes from the credential, read once in `createContextFactory`: a session is `operator`, a key `agent`, neither nobody. The proxied `/mcp*` take a key only, unless an admin turns on the `openMcp` setting, which opens them without one while the router's address (`PUBLIC_URL`, or localhost) is private: turning it on at a public address is refused, a router moved to one closes it by itself, and `routerStatus.mcpOpen` says whether it is in effect. `canManage` (`core/context.ts`) is an admin's session, a key with the `manage-servers` scope whose owner is an admin now, or the key `MCP_ROUTER_API_KEY` sets; it gates every write to servers and workspaces, which run commands on the host. Anyone else reads servers with their credentials masked and may not filter or sort by them (`graphql/secrets.ts`). Settings, providers and people are an admin's session only. A key belongs to a person. Who may pair a provider: the admin (the first account), or anyone while there are no accounts. Spending a one-time token and pairing are throttled per address (server-kit's `throttle`, which counts every attempt). `createAuth` builds the instance once, at `PUBLIC_URL` (an env var; it is not stored), and it travels on the context as `ctx.auth`; pairing is a row, read at each sign-in. better-auth's REST routes are not mounted: its endpoints are GraphQL fields (`@cubicecho/graphql-better-auth`), and only the OIDC start and callback are Express routes. The old router token (`settings.authToken`, `MCP_ROUTER_TOKEN`) is imported on boot as an API key with the same value; `authEnabled` is ignored. **Headless:** `MCP_ROUTER_API_KEY` (32+ characters, not `MCP_ROUTER_TOKEN`'s value) is made on every boot into a key owned by the router itself (`referenceId: 'router'`, metadata `imported: 'admin-env'` with the `manage-servers` scope) that is `canManage` with no admin behind it, so a service such as ai-router manages servers and workspaces with no account set up. The variable is its only source: a new value replaces it, unset removes it, `revokeApiKey` refuses it (`CONFLICT`), and `ApiKey.fromEnvironment` marks it. It stays an `agent`: settings, people and keys are still a person's |
 | stdio lifecycle | Lazy spawn on first request, kept warm, killed after idle timeout (default 5 min, per-server override) |
 | Secrets | Plaintext values in the database (the servers' `env`, headers and `oauth` columns, the OIDC pairing's client secret). API keys are stored as hashes; sessions as better-auth's random tokens |
 | Remote OAuth | A remote server that asks for an MCP OAuth login (401 + `WWW-Authenticate`) is signed in from the UI: the router is the OAuth client (PKCE, Client ID Metadata Document or dynamic registration, or a typed-in client), tokens live in the server's row, and the SDK refreshes them. See [Remote OAuth sign-in](#remote-oauth-sign-in) |
 | Config | Drizzle tables (`server/src/db/tables/`), migrations committed in `server/drizzle/` and run on boot. Postgres only: boot refuses to start, with a `[db]` message, unless `DATABASE_URL` is a `postgres://` or `postgresql://` URL, always waits for it (server-kit's `prepareDatabase`, which creates a missing database and refuses one older than Postgres 18), and in production forces TLS for a host the internet could reach (`connectionOptions`: not for private/LAN hosts or an explicit `sslmode`). PGlite is for tests only (an in-memory database per test file). The compose files run `postgres:18` beside the router. `ConfigStore` caches it in memory and emits `change` after every write; anything else that writes the tables calls `store.reload()`, as the `reloadConfig` mutation does. On first boot with an empty database the old `DATA_DIR/config` files are imported once and renamed `*.imported` |
-| First registry | `https://registry.modelcontextprotocol.io` (API `GET /v0/servers`, server.json schema 2025-12-11), seeded as `official` |
 | Stack | TypeScript everywhere, npm workspaces (`shared`, `server`, `app`), Express 5, MCP TS SDK, React 19 + Vite + Tailwind + shadcn/ui + TanStack Router/Query, Biome, Vitest |
 | Server runtime | Node 26 type stripping everywhere: `node --watch src/index.ts` in dev, `node server/src/index.ts` in prod/Docker. No server build; `tsc --noEmit` only checks |
 | Deploy | Single `node:26-slim` image running as `USER node`: build the app, copy the server and shared sources, Express serves `app/dist` statically; `docker-compose.yml` with a named volume at `/data` |
@@ -28,8 +27,7 @@ in Postgres (`DATABASE_URL`, required).
 ```
 mcp-router/
 ├── shared/          # zod schemas + types (DONE — the contract, see shared/src/)
-│   ├── config.ts    #   settings / registry / server / workspace config schemas (validated on every row read)
-│   ├── registry.ts  #   MCP registry API response schemas
+│   ├── config.ts    #   settings / server / workspace config schemas (validated on every row read)
 │   └── api.ts       #   what /graphql checks inputs against, gateway status, the HTTP error envelope
 ├── server/          # Express + MCP SDK backend        [Track A]
 ├── app/             # Vite + React + shadcn web UI     [Track B]
@@ -48,11 +46,9 @@ mcp-router/
   maker's user id, or `router` for an imported token), and `sso_providers` (the OIDC providers, the environment's and the paired ones). `oidc_settings`, where 3.x kept its
   pairing, was moved to `sso_providers` on boot through 6.x and is dropped in 7.0.
   None is in the generated GraphQL schema
-- `registries` — `{ name, url }`, seeded with `official`
 - `servers` — one row per installed server (`serverConfigSchema`):
-  name, enabled, source (registry | npm | pypi | remote), transport (stdio
-  command/args | streamable-http url/headers), env (plaintext), envMeta (UI hints
-  from the registry), idleTimeoutMs, callTimeoutMs, isolation (`shared`, the default, or `handle`: see
+  name, enabled, source (npm | pypi | remote), transport (stdio
+  command/args | streamable-http url/headers), env (plaintext), envMeta (UI hints), idleTimeoutMs, callTimeoutMs, isolation (`shared`, the default, or `handle`: see
   "Session handles" below), oauth (a remote's sign-in: typed-in
   clientId/clientSecret/scope, and the router-written clientInformation,
   redirectUri, tokens, tokensSavedAt — plaintext, never sent to the UI). npm packages install into
@@ -99,8 +95,6 @@ other method is a 404. Each route's replacement:
 | Was | Now |
 | --- | --- |
 | `GET /api/status` | `routerStatus` |
-| `GET` / `POST /api/registries`, `DELETE /api/registries/:name` | `registries`, `createRegistry`, `deleteRegistry` |
-| `GET /api/registries/:name/servers`, `…/servers/:serverName` | `registryServers(registry, search, cursor)`, `registryServer(registry, name)` |
 | `GET /api/servers`, `GET /api/servers/:name` | `servers`, `server(where)`, with `serverRuntimes` / `serverRuntime(id)` for the live state |
 | `POST /api/servers`, `PATCH` / `DELETE /api/servers/:name` | `installServer`, `updateServer(id)`, `deleteServer(id)` |
 | `POST /api/servers/:name/restart` | `restartServer(name)` |
@@ -142,7 +136,7 @@ then as a key (an imported token has no prefix). Two different keys in one reque
   `settings.authToken` and `settings.authEnabled` are never readable, and better-auth's tables are not served. `features.nestedWrites` is off: a workspace's members can't be replaced through a nested
   update (the NOT NULL `workspace_id` leaves only `create`/`connect`), so `saveWorkspace` does it.
 - **Generated writes** (single-row forms only; every bulk `createXs`/`updateXs`/`deleteXs`/`…Many`
-  is FORBIDDEN): `createRegistry`/`updateRegistry`/`deleteRegistry`, `createWorkspace`/`updateWorkspace`/
+  is FORBIDDEN): `createWorkspace`/`updateWorkspace`/
   `deleteWorkspace`, `createWorkspaceMember`/`updateWorkspaceMember`/`deleteWorkspaceMember`,
   `updateSetting` (an admin's session only; only the settings the UI edits; the port, host, `instanceId` and
   `allowedOrigins` are refused, and so is `openMcp` at a public `PUBLIC_URL`). `createServer` exists but is FORBIDDEN: servers come from
@@ -153,7 +147,7 @@ then as a key (an imported token has no prefix). Two different keys in one reque
 - **Hand-written queries:** `routerStatus`, `serverRuntimes`, `serverRuntime(id)`,
   `serverTools`/`serverResources`/`serverPrompts`/`serverActivity(id)`,
   `workspaceTools`/`workspaceResources`/`workspacePrompts`/`workspaceActivity(id)`,
-  `registryServers(registry, search, cursor)`, `registryServer(registry, name)`, `lanServers`.
+  `lanServers`.
   Every list takes `limit` (default `defaultPageSize`, capped at `maxPageSize`) and is priced as a page.
 - **Hand-written mutations:** `installServer`, `updateServer(id)`, `deleteServer(id)`,
   `restartServer`, `clearServerActivity`, `startServerOAuth(id, origin)`, `checkServerOAuth`,
@@ -559,36 +553,33 @@ pool leaves `naming.ts` untouched, as predicted.
 ### Phase 0 — Foundation (done inline)
 
 - [x] 0.1 npm workspace root: `package.json`, `tsconfig.base.json`, `biome.json`, `.gitignore`
-- [x] 0.2 `shared/` package: config-file schemas, registry API schemas, REST DTOs
+- [x] 0.2 `shared/` package: config-file schemas, REST DTOs
 - [x] 0.3 SPECS.md, AGENTS.md, initial commit
 
 ### Track A — Server (`server/`)
 
 - [x] A1 Package scaffold: `server/package.json` (deps: express@5, @modelcontextprotocol/sdk, zod, chokidar), `tsconfig.json` (`noEmit`: Node 26 runs the sources, no build), `src/index.ts` entry
-- [x] A2 Config store (`src/config/`): load/validate/write `settings.json`, `registries.json`, `servers/*.json` via shared schemas; atomic writes (tmp+rename, mode 0600); seed defaults on first run (official registry, generated auth token → log it once); chokidar watcher (debounced) emitting typed change events; `reload()` for the API
+- [x] A2 Config store (`src/config/`): load/validate/write `settings.json`, `servers/*.json` via shared schemas; atomic writes (tmp+rename, mode 0600); seed defaults on first run (generated auth token → log it once); chokidar watcher (debounced) emitting typed change events; `reload()` for the API
 - [x] A2b Database (#91, step 1): the config store reads and writes Drizzle tables (Postgres via `DATABASE_URL`, required; `waitForDatabase` at boot, migrations run on boot; PGlite in tests only), emits `change` after its writes and on `reload()`; the watcher and chokidar are gone; first boot on an empty database imports `DATA_DIR/config` in one transaction and renames the files `*.imported`
 - [x] A3 Auth middleware: bearer check for `/api` and `/mcp`; constant-time compare; skipped when `authEnabled: false`; `GET /api/status` reports authEnabled
-- [x] A4 Registry client (`src/registry/`): fetch + zod-parse `GET {url}/v0/servers` (search, cursor, version=latest) and single-server detail; per-registry base URL; friendly errors for unreachable/invalid registries
-- [x] A5 Installer (`src/installer/`): `npm install --prefix data/servers/<name> <pkg>@<ver>` via execFile (no shell); derive stdio transport: resolve installed package `bin` → `node <binPath>` (+ registry runtimeArguments/packageArguments where value is fixed); map registry `environmentVariables` → `envMeta`; build `ServerConfig` from an `InstallRequest` for all three source types; uninstall = rm install dir
+- [x] A5 Installer (`src/installer/`): `npm install --prefix data/servers/<name> <pkg>@<ver>` via execFile (no shell); derive stdio transport: resolve installed package `bin` → `node <binPath>`; build `ServerConfig` from an `InstallRequest` for all three source types; uninstall = rm install dir
 - [x] A6 Process/connection manager (`src/gateway/manager.ts`): per-server downstream MCP `Client` — stdio: lazy spawn (`StdioClientTransport`, env = process env allowlist + config env), idle timer, restart-on-crash backoff, capture stderr tail for `lastError`; remote: `StreamableHTTPClientTransport` with headers; expose `getClient(name)`, `status(name)`, `stop(name)`, `reconcile(configs)` for reload
 - [x] A7 Per-server MCP endpoint (`src/gateway/route.ts`): `StreamableHTTPServerTransport` per session at `/mcp/:name`; proxy tools/resources/prompts list + call/read/get to the downstream client; propagate downstream errors as MCP errors
 - [x] A8 Aggregate MCP endpoint (`/mcp`): merged capability lists with `<server>__` prefix; route calls by prefix; skip (and log) servers that fail to connect rather than failing the whole list
 - [x] A9 Management REST API (`src/api/`, removed in G3: see "No REST API"): every route, zod-validated, wired to config store + installer + manager; JSON error envelope
 - [x] A10 Static serving: in production serve `app/dist` with SPA fallback (exclude `/api`, `/mcp`); dev uses Vite proxy
-- [x] A11 Server tests (Vitest): config store round-trip + validation, auth middleware, installer transport derivation (mock execFile), registry client parsing (fixture from the real API), aggregate namespacing/routing logic
+- [x] A11 Server tests (Vitest): config store round-trip + validation, auth middleware, installer transport derivation (mock execFile), aggregate namespacing/routing logic
 
 ### Track B — Web UI (`app/`)
 
 - [x] B1 Package scaffold: Vite + React 19 + TS, Tailwind, shadcn/ui (`components.json`, `src/components/ui/`), TanStack Router (file-based, `src/routes/`) + TanStack Query; `@/` alias; dev proxy `/api` + `/mcp` → `localhost:3001`
 - [x] B2 API client (`src/lib/api.ts`): typed fetch wrapper using `@mcp-router/shared` DTOs; bearer token from localStorage; 401 → token prompt screen (token entry stored locally)
-- [x] B3 Layout: sidebar nav (Servers, Browse, Registries, Settings), header with router status (running/total from `GET /api/status`), toast feedback (sonner)
+- [x] B3 Layout: sidebar nav (Servers, Browse, Settings), header with router status (running/total from `GET /api/status`), toast feedback (sonner)
 - [x] B4 Servers page (`/`): list installed servers — state badge (stopped/starting/running/error), transport type, tool count; enable/disable toggle; restart + delete (confirm dialog) actions
 - [x] B5 Server detail (`/servers/$name`): config overview incl. endpoint URL with copy button; **env var editor** — table of vars from `envMeta` ∪ `env`, secret values masked with reveal, add/remove arbitrary vars; save → PATCH then offer restart; show `lastError` when state is error; tools list (from `GET /api/servers/:name/tools`)
-- [x] B6 Browse/install page (`/browse`): registry picker, search box (debounced), cursor-paginated results; install dialog: local name (prefilled, validated against `serverNameSchema`), package/remote selector when multiple, required env vars (from `environmentVariables`, secrets masked) → `POST /api/servers`
 - [x] B7 Direct npm install (on `/browse`): "Install from npm" form — package name, version (default latest), local name, env vars → `InstallRequest` with `source.type: 'npm'`
-- [x] B8 Registries page (`/registries`): list/add/remove registries (`createRegistryRequestSchema` validation); official registry undeletable-by-default hint
 - [x] B9 Settings page (`/settings`): show auth status + port; **Reload config** button (`POST /api/reload`) with result toast; link to config dir docs
-- [x] B10 UI tests: api-client 401 handling, env editor add/edit/mask behavior, install dialog validation (Vitest + Testing Library)
+- [x] B10 UI tests: api-client 401 handling, env editor add/edit/mask behavior (Vitest + Testing Library)
 
 ### Track C — Deploy & docs
 
@@ -689,7 +680,7 @@ blocked by the shared-downstream-client architecture and is documented below.
 ### Phase 2 — Integration (after tracks merge)
 
 - [x] I1 `npm run check` (biome + tsc all packages) and `npm test` green
-- [x] I2 End-to-end smoke: install a real server from the official registry (e.g. `@modelcontextprotocol/server-everything`), set an env var in the UI, connect an MCP client to `/mcp/<name>` and `/mcp`, call a tool through both
+- [x] I2 End-to-end smoke: install a real server from npm (e.g. `@modelcontextprotocol/server-everything`), set an env var in the UI, connect an MCP client to `/mcp/<name>` and `/mcp`, call a tool through both
 - [x] I3 Config reload smoke: hand-edit a server JSON, `POST /api/reload`, verify reconcile
 - [x] I4 Docker smoke: `docker compose up`, repeat I2 against the container
 

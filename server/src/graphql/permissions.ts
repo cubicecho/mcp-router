@@ -6,10 +6,10 @@ import { readsNoSecrets } from './secrets.ts';
 
 // Who may call what on /graphql and /admin/mcp, by the caller the credential makes (core/context.ts).
 //
-// Managing servers, workspaces (whose overrides replace a server's arguments) and registries runs commands on the
-// host, so it takes `canManage`: an admin's session, or a key an admin gave that scope. Everyone else reads without
-// credentials (secrets.ts) and calls tools; only an admin edits the settings, the people and sign-in, and only a person
-// manages keys. Mutations are a whitelist, so a new table's generated writes and every bulk form arrive shut.
+// Managing servers and workspaces (whose overrides replace a server's arguments) runs commands on the host, so it takes
+// `canManage`: an admin's session, or a key an admin gave that scope. Everyone else reads without credentials
+// (secrets.ts) and calls tools; only an admin edits the settings, the people and sign-in, and only a person manages
+// keys. Mutations are a whitelist, so a new table's generated writes and every bulk form arrive shut.
 
 /** What someone who is no admin is told. */
 const ADMIN_ONLY = 'Only an admin can do this.';
@@ -71,7 +71,7 @@ function refuse(message: string): Rule {
  * The generated writes a caller may call, for one table: the single-row forms. The plural (bulk) forms stay denied by
  * the Mutation wildcard.
  *
- * @param singular - The table's singular type name in camelCase: `workspace`, `registry`.
+ * @param singular - The table's singular type name in camelCase: `workspace`, `workspaceMember`.
  * @param writes - Which single-row writes the table offers.
  * @param allowed - Who may call them.
  * @returns Rules keyed by field name.
@@ -127,7 +127,6 @@ export const permissions: PermissionsMap = {
   WorkspaceMember: { '*': readsNoSecrets },
   Mutation: {
     '*': deny,
-    ...singleRowWrites('registry', ALL_WRITES, isManager),
     ...singleRowWrites('workspace', ALL_WRITES, isManager),
     ...singleRowWrites('workspaceMember', ALL_WRITES, isManager),
     // The one settings row exists from first boot; it is only ever edited, and only by an admin.

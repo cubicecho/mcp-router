@@ -136,7 +136,7 @@ export function CreateApiKeyDialog({ open, onOpenChange }: CreateApiKeyDialogPro
               form={form}
               name="canManage"
               label="Can manage servers"
-              description="Installs and edits servers, workspaces and registries through /admin/mcp, which runs commands on this machine. Most clients don't need it."
+              description="Installs and edits servers and workspaces through /admin/mcp, which runs commands on this machine. Most clients don't need it."
             />
           )}
           {create.isError && (
