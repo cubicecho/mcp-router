@@ -119,7 +119,7 @@ For a folder instead of a volume (QNAP), put its path in place of the volume's n
 18 or later too. The development database can be started empty: `docker compose -f docker-compose.dev.yml down -v`,
 which deletes its data.
 
-### Upgrading from 7.2: servers are told who is calling
+### Upgrading from 8.0: servers are told who is calling
 
 - **Every server is now told who makes each request**, third-party remotes included: the API key's id and name, the id
   of the person who owns it, the workspace's slug, a trace id, and the client's `x-agent-id` and `x-run-id` headers. The
