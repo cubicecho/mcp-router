@@ -256,6 +256,15 @@ describe('roles', () => {
       expect(keyOwners.map(({ owner }) => owner).sort()).toEqual([adminId, IMPORTED_KEY_OWNER].sort());
     });
 
+    it('takes the person’s keys when their id is written in uppercase', async () => {
+      const theirKey = await makeKey(user, false);
+      const uppercaseId = (await idOf(user)).toUpperCase();
+
+      expect((await gql(deletes(uppercaseId), admin)).data.deleteUser).toBe(true);
+
+      expect(await codeOf('{ servers { id } }', theirKey)).toBe(ErrorCode.Unauthenticated);
+    });
+
     it('refuses the last admin and changes nothing', async () => {
       const scoped = await makeKey(admin, true);
       expect(await codeOf(deletes(await idOf(admin)), admin)).toBe(ErrorCode.Conflict);

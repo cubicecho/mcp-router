@@ -200,15 +200,16 @@ export async function setUserRole(db: DB, userId: string, role: Role): Promise<U
 export async function deleteUser(db: DB, userId: string): Promise<void> {
   await db.transaction(async (tx) => {
     await lockAdmin(tx);
-    const [user] = await tx.select({ role: users.role }).from(users).where(eq(users.id, userId));
+    const [user] = await tx.select({ id: users.id, role: users.role }).from(users).where(eq(users.id, userId));
     if (user === undefined) {
       throw notFound(`No user with id "${userId}".`);
     }
     if (user.role === Role.Admin) {
       await requireOtherAdmin(tx, userId);
     }
-    // Sessions and provider links cascade from the account. A key's `reference_id` is no foreign key.
-    await tx.delete(apikeys).where(eq(apikeys.referenceId, userId));
+    // Sessions and provider links cascade from the account. A key's `reference_id` is no foreign key,
+    // but text that holds the id as the account's row prints it.
+    await tx.delete(apikeys).where(eq(apikeys.referenceId, user.id));
     await tx.delete(users).where(eq(users.id, userId));
   });
 }
