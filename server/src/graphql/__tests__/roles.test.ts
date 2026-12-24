@@ -271,8 +271,11 @@ describe('roles', () => {
       expect(await codeOf(deletes(userId), user)).toBe(ErrorCode.Conflict);
     });
 
-    it('answers for an id with no account, and refuses a caller who is signed out', async () => {
+    it('answers NOT_FOUND for an id with no account', async () => {
       expect(await codeOf(deletes(NOBODY), admin)).toBe(ErrorCode.NotFound);
+    });
+
+    it('refuses a caller who is signed out', async () => {
       expect(await codeOf(deletes(await idOf(user)))).toBe(ErrorCode.Unauthenticated);
     });
   });
