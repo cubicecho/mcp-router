@@ -99,7 +99,7 @@ Ready-made files are in [`deploy/`](deploy/README.md):
 - **QNAP Container Station:** a compose file to paste in as an Application, and a custom App Template
 - **A fuller compose file**, with the port, data folder, database password and image tag set from `.env`
 
-### Upgrading from 7.x: activity
+### Upgrading from 8.x: activity
 
 - **Only an admin, or a key that manages servers, reads the activity log.** Everyone else loses the Activity tab, and
   `serverActivity` and `workspaceActivity` answer them `FORBIDDEN`. A script that reads activity needs a key made by an
@@ -398,9 +398,8 @@ endpoints are in [docs/api.md](docs/api.md).
 - **The Activity tab keeps recent request and response bodies in memory.** For debugging, the router keeps
   the newest 200 proxied calls per server, including tool arguments and results, which may contain sensitive
   data. They are bounded, never written to disk, cleared when the server is removed or the process exits, and
-  clearable from the UI. Only
-  an admin, or an API key that may manage servers, can read them, in the UI or through GraphQL's `serverActivity`
-  and `workspaceActivity`.
+  clearable from the UI. Only an admin, or an API key that may manage servers, can read them, in the UI or
+  through GraphQL's `serverActivity` and `workspaceActivity`.
 
 ## Limitations
 
