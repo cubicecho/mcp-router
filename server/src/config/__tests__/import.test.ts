@@ -62,6 +62,7 @@ describe('first-boot import of the config files', () => {
       url: 'https://mcp.context7.com/mcp',
       headers: { CONTEXT7_API_KEY: 'ctx7-secret' },
     });
+    expect(store.getServerByName('context7')?.source).toEqual({ type: 'remote' });
     const serverId = (name: string) => store.getServerByName(name)?.id ?? name;
     expect(store.getWorkspaceBySlug('team')).toEqual({
       id: expect.any(String),

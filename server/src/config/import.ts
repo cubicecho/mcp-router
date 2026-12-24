@@ -19,6 +19,7 @@ import {
 import type { DB } from '../db/client.ts';
 import { registries } from '../db/tables/registries.ts';
 import { settings } from '../db/tables/settings.ts';
+import { convertRegistrySource } from './registry-source.ts';
 import { registryToRow, settingsToRow } from './rows.ts';
 import { importWorkspace, upsertServer } from './writes.ts';
 
@@ -167,7 +168,7 @@ async function readConfigDir(configDir: string): Promise<ConfigFiles> {
         })
       : undefined,
     servers: await readConfigFolder(path.join(configDir, 'servers'), (json) => ({
-      value: serverConfigSchema.parse(json),
+      value: serverConfigSchema.parse(convertRegistrySource(json)),
       hasUnknownKeys: hasKeysBeyond(json, SERVER_KEYS),
     })),
     workspaces: await readConfigFolder(path.join(configDir, 'workspaces'), (json) => {
