@@ -107,7 +107,8 @@ export function serverQueries(): GraphQLFieldConfigMap<unknown, Context> {
     }),
     serverActivity: handField<ServerArgs & PageArgs>({
       type: listOf(ActivityEntryType),
-      description: 'The calls recorded for a server since the router started, kept in memory only.',
+      description:
+        'The calls recorded for a server since the router started, kept in memory only. For a caller who may manage servers.',
       args: ID_ARG,
       paged: true,
       resolve: ({ id, limit }, ctx) => page(ctx.manager.getActivity(requireServer(ctx, id).id), limit),

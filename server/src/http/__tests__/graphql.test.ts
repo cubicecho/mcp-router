@@ -9,8 +9,9 @@ import { checkMcpBudget } from '@cubicecho/server-kit/testing';
 import { ErrorCode, HttpStatus } from '@mcp-router/shared';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { createTestAuth, mintTestKey } from '../../auth/__tests__/test-auth.ts';
+import { createTestAuth, mintTestKey, signInTestOperator } from '../../auth/__tests__/test-auth.ts';
 import type { Auth } from '../../auth/better-auth.ts';
+import { createKey } from '../../auth/keys.ts';
 import type { ConfigStore } from '../../config/store.ts';
 import { createTestDb, createTestStore } from '../../db/__tests__/test-db.ts';
 import type { Database } from '../../db/client.ts';
@@ -18,6 +19,9 @@ import { GatewayManager } from '../../gateway/manager.ts';
 import { reconcileOnChange } from '../../gateway/reconcile.ts';
 import { ADMIN_TOOLS } from '../../graphql/admin-mcp.ts';
 import { ADMIN_MCP_PATH, type BuiltApp, createApp } from '../app.ts';
+
+/** A well-formed id no server has. */
+const UNKNOWN_SERVER_ID = '00000000-0000-4000-8000-000000000001';
 
 const { maxDepth, maxAliases, maxPageSize } = OPERATION_LIMIT_DEFAULTS;
 
@@ -109,14 +113,19 @@ describe('/graphql and /admin/mcp', () => {
       let httpServer: Server;
       let client: Client;
 
+      /** Connects to /admin/mcp with a key. */
+      const connectWith = (key: string): Promise<Client> => {
+        const { port } = httpServer.address() as AddressInfo;
+        return connect(
+          { fetch: (request) => fetch(request) },
+          { url: `http://127.0.0.1:${port}${ADMIN_MCP_PATH}`, headers: { Authorization: `Bearer ${key}` } },
+        );
+      };
+
       beforeAll(async () => {
         httpServer = createServer(app);
         await new Promise<void>((resolve) => httpServer.listen(0, '127.0.0.1', resolve));
-        const { port } = httpServer.address() as AddressInfo;
-        client = await connect(
-          { fetch: (request) => fetch(request) },
-          { url: `http://127.0.0.1:${port}${ADMIN_MCP_PATH}`, headers: { Authorization: `Bearer ${token}` } },
-        );
+        client = await connectWith(token);
       });
 
       afterAll(async () => {
@@ -137,6 +146,27 @@ describe('/graphql and /admin/mcp', () => {
         const result = await client.callTool({ name: 'router_status', arguments: {} });
         expect(result.isError).toBeFalsy();
         expect(JSON.stringify(result.content)).toContain('serverCount');
+      });
+
+      it('refuses the activity log to a key that may not manage servers', async () => {
+        const { userId } = await signInTestOperator(database.db, auth);
+        const { key } = await createKey(database.db, auth, {
+          userId,
+          name: 'plain',
+          expiresInDays: null,
+          canManage: false,
+        });
+        const plain = await connectWith(key);
+        const call = { name: 'server_activity', arguments: { id: UNKNOWN_SERVER_ID } };
+
+        const refused = await plain.callTool(call);
+        const allowed = await client.callTool(call);
+        await plain.close();
+
+        expect(refused.isError).toBe(true);
+        expect(JSON.stringify(refused.content)).toContain(ErrorCode.Forbidden);
+        // The managing key gets past the permission, to a server that isn't there.
+        expect(JSON.stringify(allowed.content)).toContain(ErrorCode.NotFound);
       });
     });
   }

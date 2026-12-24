@@ -73,7 +73,8 @@ export function workspaceQueries(): GraphQLFieldConfigMap<unknown, Context> {
     }),
     workspaceActivity: handField<WorkspaceArgs & PageArgs>({
       type: listOf(ActivityEntryType),
-      description: 'The calls recorded for every member of a workspace, newest first, kept in memory only.',
+      description:
+        'The calls recorded for every member of a workspace, newest first, kept in memory only. For a caller who may manage servers.',
       args: ID_ARG,
       paged: true,
       resolve: ({ id, limit }, ctx) =>
