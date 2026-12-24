@@ -1,0 +1,55 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "457ddeec-7d8c-4daa-8f9c-eec89da9f12b",
+  "prevIds": ["a2204ed5-74ee-4138-a7ba-b082f53657a5"],
+  "footprints": [
+    {
+      "statementType": "drop_table",
+      "statementTarget": ["table", "public", "registries"],
+      "writes": [
+        "s|tbl|public.registries",
+        "n|tbl|public.registries",
+        "e|tbl|public.registries",
+        "n|rel|public.registries",
+        "n|type|public.registries"
+      ],
+      "reads": ["n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"registries\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"registries\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"registries\",\"name\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"registries\",\"url\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"registries\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"registries\",\"updated_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"uq_registries_name\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"registries\",\"registries_pkey\"]"
+    }
+  ]
+}

@@ -137,6 +137,7 @@ describe('/graphql and /admin/mcp', () => {
       it('offers the listed tools', async () => {
         const { tools } = await client.listTools();
         expect(tools.length).toBe(ADMIN_TOOLS.length);
+        expect(tools.filter(({ name }) => name.includes('regist'))).toEqual([]);
         expect(tools.find(({ name }) => name === 'servers')?.description).toMatch(/^Every installed MCP server/);
       });
 

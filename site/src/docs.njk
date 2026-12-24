@@ -13,7 +13,6 @@ permalink: /docs/
         <nav>
           <a href="#config">Configuration</a>
           <a href="#settings">Settings</a>
-          <a href="#registries">Registries</a>
           <a href="#servers">Servers</a>
           <a href="#workspaces">Workspaces</a>
           <a href="#upgrading">Upgrading from 2.x</a>
@@ -65,33 +64,26 @@ permalink: /docs/
           <code>allowedOrigins</code>) fronts <code>/mcp</code> to block DNS-rebinding — it applies even when auth is
           disabled.</p>
 
-        <h3 id="registries">Registries</h3>
-        <pre class="code"><code>[
-  { "name": "official", "url": "https://registry.modelcontextprotocol.io" }
-]</code></pre>
-        <p>Any MCP-registry-API-compatible service (<code>GET {url}/v0/servers</code>) works. The official
-          registry is seeded on first run.</p>
-
         <h3 id="servers">Servers</h3>
         <p>One row per installed server. The name doubles as the route segment (<code>/mcp/&lt;name&gt;</code>)
           and the install directory (<code>data/servers/&lt;name&gt;</code>). Names must match
-          <code>^[a-z0-9][a-z0-9._-]*$</code> (max 64 chars). A local stdio server installed from a registry:</p>
+          <code>^[a-z0-9][a-z0-9._-]*$</code> (max 64 chars). A local stdio server installed from npm:</p>
         <pre class="code"><code>{
   "name": "github",
   "enabled": true,
   "source": {
-    "type": "registry",
-    "registry": "official",
-    "serverName": "io.github.github/github-mcp-server"
+    "type": "npm",
+    "package": "github-mcp-server"
   },
   "transport": {
     "type": "stdio",
     "command": "node",
-    "args": ["/data/servers/github/node_modules/.bin/github-mcp-server"]
+    "args": ["/data/servers/github/node_modules/github-mcp-server/dist/index.js"]
   },
   "env": { "GITHUB_TOKEN": "ghp_..." }
 }</code></pre>
-        <p>Use <code>"source": { "type": "npm", "package": "@scope/pkg" }</code> to install straight from npm, or
+        <p>Use <code>"source": { "type": "pypi", "package": "mcp-server-fetch" }</code> to run a PyPI package with
+          <code>uvx</code>, or
           <code>"source": { "type": "remote" }</code> with a <code>streamable-http</code> transport to proxy a
           remote server without installing anything.</p>
 
@@ -137,7 +129,6 @@ permalink: /docs/
             <thead><tr><th>To</th><th>Use</th></tr></thead>
             <tbody>
               <tr><td>Router status</td><td><code>routerStatus</code></td></tr>
-              <tr><td>Registries</td><td><code>registries</code>, <code>createRegistry</code>, <code>deleteRegistry</code>, <code>registryServers</code></td></tr>
               <tr><td>Servers and their live state</td><td><code>servers</code>, <code>serverRuntimes</code></td></tr>
               <tr><td>Install, edit, remove a server</td><td><code>installServer</code>, <code>updateServer</code>, <code>deleteServer</code></td></tr>
               <tr><td>Restart a server (after env edits)</td><td><code>restartServer</code></td></tr>

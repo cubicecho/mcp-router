@@ -8,8 +8,8 @@ title: false
     <p class="eyebrow">MCP gateway &amp; router</p>
     <h1>{{ site.tagline }}</h1>
     <p class="lede">
-      Install <a href="https://modelcontextprotocol.io">Model Context Protocol</a> servers from registries
-      or npm, run them locally as lazily-spawned child processes (or proxy remote ones), and re-expose every
+      Install <a href="https://modelcontextprotocol.io">Model Context Protocol</a> servers from npm
+      or PyPI, run them locally as lazily-spawned child processes (or proxy remote ones), and re-expose every
       one over streamable HTTP. Point a single client at the router instead of configuring N servers everywhere.
     </p>
     <div class="cta">
@@ -39,7 +39,7 @@ title: false
       <div class="feature">
         <div class="feature-icon">🧩</div>
         <h3>Install from anywhere</h3>
-        <p>Browse the official MCP registry (or any compatible one), install directly from npm, or proxy a
+        <p>Install any npm or PyPI package that provides an MCP server, or proxy a
           remote streamable-HTTP server. Every install is a row in the router's database.</p>
       </div>
       <div class="feature">
@@ -70,7 +70,7 @@ title: false
       <div class="feature">
         <div class="feature-icon">🖥️</div>
         <h3>Web UI or API</h3>
-        <p>Manage registries, installs, and per-server env/API keys from the built-in React UI — or script it
+        <p>Manage installs, workspaces, and per-server env/API keys from the built-in React UI — or script it
           through <code>/graphql</code>, or hand it to an agent at <code>/admin/mcp</code>. Config lives in Postgres.</p>
       </div>
       <div class="feature">
@@ -129,19 +129,10 @@ title: false
       <figure class="shot">
         <div class="browser">
           <div class="browser-bar"><span></span><span></span><span></span><em>/browse</em></div>
-          <img class="zoomable" src="{{ '/assets/screenshots/browse.png' | url }}" alt="Browse the official MCP registry with search and one-click install" loading="lazy" width="1440" height="1000" />
+          <img class="zoomable" src="{{ '/assets/screenshots/browse.png' | url }}" alt="Browse page: install a server from npm or PyPI by its package name" loading="lazy" width="1440" height="900" />
         </div>
-        <figcaption><strong>Browse &amp; install.</strong> Search the official registry (or npm / PyPI) and install
-          with one click.</figcaption>
-      </figure>
-
-      <figure class="shot">
-        <div class="browser">
-          <div class="browser-bar"><span></span><span></span><span></span><em>install</em></div>
-          <img class="zoomable" src="{{ '/assets/screenshots/browse-install.png' | url }}" alt="Install dialog: pick a local name, package, and required environment variables" loading="lazy" width="1440" height="900" />
-        </div>
-        <figcaption><strong>Name it, key it, done.</strong> Pick a local name and fill any required env vars right
-          in the install dialog.</figcaption>
+        <figcaption><strong>Name a package, done.</strong> Install from npm or PyPI by package name, with a local name and any
+          env vars it needs.</figcaption>
       </figure>
 
       <figure class="shot">
@@ -159,14 +150,14 @@ title: false
           <img class="zoomable" src="{{ '/assets/screenshots/add-server.png' | url }}" alt="Add a server manually by pasting a command config or an HTTP URL" loading="lazy" width="1440" height="900" />
         </div>
         <figcaption><strong>Or add it by hand.</strong> Paste a <code>claude_desktop_config</code> entry, a command,
-          or a remote URL — nothing downloaded from a registry.</figcaption>
+          or a remote URL — nothing is installed.</figcaption>
       </figure>
     </div>
 
     <figure class="shot shot-wide">
       <div class="browser">
         <div class="browser-bar"><span></span><span></span><span></span><em>/workspaces</em></div>
-        <img class="zoomable" src="{{ '/assets/screenshots/workspaces.png' | url }}" alt="Workspaces page — custom aggregates, each exposing a chosen subset of servers at its own /mcp/w/<slug> URL" loading="lazy" width="1440" height="620" />
+        <img class="zoomable" src="{{ '/assets/screenshots/workspaces.png' | url }}" alt="Workspaces page — custom aggregates, each exposing a chosen subset of servers at its own /mcp/w/<slug> URL" loading="lazy" width="1440" height="900" />
       </div>
       <figcaption><strong>Workspaces: aggregates you shape.</strong> Bundle a chosen subset of servers into a
         custom aggregate at its own <code>/mcp/w/&lt;slug&gt;</code> URL — with per-workspace env, args, and header

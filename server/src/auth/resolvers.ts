@@ -142,7 +142,7 @@ const ApiKeyType = new GraphQLObjectType<ApiKeySummary>({
     canManage: {
       type: required(GraphQLBoolean),
       description:
-        'Whether it may manage servers, workspaces and registries. Counts only while its owner is an admin, or for the ' +
+        'Whether it may manage servers and workspaces. Counts only while its owner is an admin, or for the ' +
         'key `MCP_ROUTER_API_KEY` sets.',
     },
     ownerEmail: { type: GraphQLString, description: 'Whose it is. Null for one carried over from the router token.' },
@@ -324,7 +324,7 @@ export function authMutations(): GraphQLFieldConfigMap<unknown, Context> {
         expiresInDays: { type: GraphQLInt, description: 'Days until it stops working. Left out, it never expires.' },
         canManage: {
           type: GraphQLBoolean,
-          description: 'Lets it manage servers, workspaces and registries. Only an admin may ask for it.',
+          description: 'Lets it manage servers and workspaces. Only an admin may ask for it.',
         },
       },
       resolve: async (args, ctx) => {

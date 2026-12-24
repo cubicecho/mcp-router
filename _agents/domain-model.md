@@ -45,11 +45,11 @@ Who can change things, and through what.
 
 | Actor | Is | Reaches the system through | May change |
 |---|---|---|---|
-| Admin | the first account, then accounts others make admins; a signed-in person with role `admin` | the web UI (a better-auth session over GraphQL) | everything: settings, people, keys, providers, servers, workspaces, registries |
+| Admin | the first account, then accounts others make admins; a signed-in person with role `admin` | the web UI (a better-auth session over GraphQL) | everything: settings, people, keys, providers, servers, workspaces |
 | User | a signed-in person who is not an admin | the web UI (session) | their own keys and sign-in details; reads servers with their credentials masked, and never the activity log |
-| Agent | an API key, optionally with the `manage-servers` scope while its owner is an admin | `Authorization: Bearer` or `x-api-key` on `/graphql`, `/admin/mcp`, `/mcp*` | reads and uses; manages servers, workspaces and registries, and reads the activity log, only with the scope |
+| Agent | an API key, optionally with the `manage-servers` scope while its owner is an admin | `Authorization: Bearer` or `x-api-key` on `/graphql`, `/admin/mcp`, `/mcp*` | reads and uses; manages servers and workspaces, and reads the activity log, only with the scope |
 | MCP client | any streamable-HTTP client — with a key, or without one while `openMcp` is on at a private address | `/mcp`, `/mcp/<name>`, `/mcp/w/<slug>` | nothing persisted: calls, reads, subscriptions |
-| The router itself | the key `MCP_ROUTER_API_KEY` sets, owned by `router` with the manage scope | `/graphql`, `/admin/mcp` | manages servers, workspaces and registries with no account behind it; never settings, people or keys |
+| The router itself | the key `MCP_ROUTER_API_KEY` sets, owned by `router` with the manage scope | `/graphql`, `/admin/mcp` | manages servers and workspaces with no account behind it; never settings, people or keys |
 | OIDC provider | an identity provider outside the router (the environment's, or one paired by Dynamic Client Registration) | the sign-in callback | its own `sso_providers` row; pairing and disconnecting are the admin's |
 | Downstream servers | the installed and proxied MCP servers | the connections the gateway dials | their own runtime state: `status`, `lastError`, tool listings |
 | The LAN | mDNS announcements from other machines | LAN discovery | nothing until an admin adds a found server |
@@ -157,17 +157,11 @@ reads without code; everything about the code comes after `Owner:`.
 
 #### Server
 
-An MCP server the router runs or proxies: installed from a registry, npm or PyPI, or
+An MCP server the router runs or proxies: installed from npm or PyPI, or
 added by URL as a remote. It runs as a stdio child process or as a remote
 streamable-HTTP connection, and is served at its own endpoint, in aggregates and in
 workspaces. Owner: `shared/src/config.ts::serverConfigSchema`; the row in
 `server/src/db/tables/servers.ts`.
-
-#### Registry
-
-A catalog of MCP servers to browse and install from. The official registry
-(registry.modelcontextprotocol.io) is seeded as `official`. Owner:
-`shared/src/config.ts::registrySchema`; the client in `server/src/registry/`.
 
 #### Installer
 
@@ -262,7 +256,7 @@ headers, calls their tools, and keeps keys of their own. Owner: the `users` tabl
 
 A machine credential: shown once, stored as a hash, sent as `Authorization: Bearer` or
 `x-api-key`. A key belongs to a person; with the `manage-servers` scope it may manage
-servers, workspaces and registries. Owner: `server/src/auth/keys.ts`; better-auth's
+servers and workspaces. Owner: `server/src/auth/keys.ts`; better-auth's
 `apikeys` table.
 
 #### Setup
@@ -379,6 +373,7 @@ Words nobody should write any more, and the glossary word to use instead.
 | `authEnabled` | Nothing — ignored; `openMcp` opens `/mcp*` at a private address |
 | AI Catalog, Server Card | Nothing — removed; endpoints are mDNS announcements ([0011](decisions/0011-mdns-without-catalog-or-server-cards.md)) |
 | Project (custom project aggregates) | Workspace |
+| Registry, MCP registry | Nothing — removed; servers are installed from npm or PyPI ([0013](decisions/0013-no-mcp-registries.md)) |
 
 ## Explain test
 
@@ -391,4 +386,4 @@ dialed for a remote one. A workspace member runs as its own instance, with its o
 overrides; a server set to `handle` isolation gives each caller a private instance
 behind a session handle. The configuration lives in Postgres behind the ConfigStore:
 every change reconciles the gateway, and the GraphQL API and the web UI manage
-servers, workspaces, registries, settings, people and keys.
+servers, workspaces, settings, people and keys.

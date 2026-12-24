@@ -7,8 +7,8 @@ project is made of is in [domain-model.md](domain-model.md); where its code is, 
 
 ## Purpose
 
-MCP Router is one endpoint for every MCP server: it installs servers from registries,
-npm or PyPI, runs stdio servers as lazily-spawned children or proxies remote ones, and
+MCP Router is one endpoint for every MCP server: it installs servers from npm
+or PyPI, runs stdio servers as lazily-spawned children or proxies remote ones, and
 re-exposes them all over streamable HTTP — per server, as one merged aggregate, and as
 per-workspace custom aggregates. It is self-hosted: configuration lives in Postgres and
 is managed from a web UI, a GraphQL API, and an MCP management door.
@@ -23,8 +23,7 @@ is managed from a web UI, a GraphQL API, and an MCP management door.
 
 ## Goals
 
-- Install MCP servers from registries (default: the official registry at
-  registry.modelcontextprotocol.io), npm and PyPI; run stdio servers as lazily-spawned
+- Install MCP servers from npm and PyPI; run stdio servers as lazily-spawned
   children and proxy remote streamable-HTTP servers.
 - Full MCP passthrough on both protocol eras (2026-07-28 stateless, 2025 sessions):
   tools, resources, resource templates, prompts, completions, logging and resource

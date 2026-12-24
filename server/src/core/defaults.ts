@@ -107,20 +107,6 @@ export const ACTIVITY_DEFAULTS: Readonly<ActivitySettings> = Object.freeze({
   valueMaxChars: 8_000,
 });
 
-/** Settings for calls to a registry. */
-export interface RegistrySettings {
-  /** How long a registry may take to answer before the request is abandoned, in ms. */
-  fetchTimeoutMs: number;
-  /** How much of a registry's error body is passed on as detail, in characters. */
-  errorBodyMaxChars: number;
-}
-
-/** The fixed registry settings this build ships with. */
-export const REGISTRY_DEFAULTS: Readonly<RegistrySettings> = Object.freeze({
-  fetchTimeoutMs: 30_000,
-  errorBodyMaxChars: 500,
-});
-
 /** Settings for installing a server's package. */
 export interface InstallSettings {
   /** How long one `npm install` may run before it is killed, in seconds. */

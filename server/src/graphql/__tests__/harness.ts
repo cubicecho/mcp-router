@@ -24,7 +24,6 @@ import { idleLanServers } from '../../discovery/lan-servers.ts';
 import { GatewayManager } from '../../gateway/manager.ts';
 import { reconcileOnChange } from '../../gateway/reconcile.ts';
 import { OAuthService } from '../../oauth/service.ts';
-import { RegistryClient } from '../../registry/client.ts';
 import { createSchema } from '../build-schema.ts';
 
 /** A GraphQL response's `data`, shaped by the caller. */
@@ -32,11 +31,6 @@ import { createSchema } from '../build-schema.ts';
 type AnyData = any;
 /** Variables for one operation. */
 type Variables = Record<string, unknown>;
-
-/** A registry fetch that reaches nothing, for tests that don't browse registries. */
-const NO_REGISTRY: typeof fetch = async (input) => {
-  throw new Error(`No registry is reachable in this test (${String(input)}).`);
-};
 
 /** One schema per database: building it is most of what a harness costs, and only `db` shapes it. */
 const schemas = new WeakMap<object, GraphQLSchema>();
@@ -95,13 +89,13 @@ export interface Harness {
 }
 
 /** What a test may swap. */
-export type HarnessOverrides = Partial<Pick<ContextDeps, 'registryClient' | 'lanServers' | 'auth'>>;
+export type HarnessOverrides = Partial<Pick<ContextDeps, 'lanServers' | 'auth'>>;
 
 /**
  * Builds the collaborators every resolver is handed, over a test database and a temp data dir.
  *
  * @param database - The test database, usually just reset: the store's first boot seeds its settings row.
- * @param [overrides] - Collaborators to swap: a registry client over a fake fetch, found network servers.
+ * @param [overrides] - Collaborators to swap: found network servers, an auth instance.
  * @returns The harness.
  */
 export async function createHarness(database: Database, overrides: HarnessOverrides = {}): Promise<Harness> {
@@ -125,7 +119,6 @@ export async function createHarness(database: Database, overrides: HarnessOverri
     manager,
     oauth,
     dataDir,
-    registryClient: overrides.registryClient ?? new RegistryClient(NO_REGISTRY),
     lanServers: overrides.lanServers ?? idleLanServers(),
     startedAt: Date.now(),
     auth,

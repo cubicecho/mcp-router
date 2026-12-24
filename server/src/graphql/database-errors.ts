@@ -11,7 +11,6 @@ const PG_FOREIGN_KEY_VIOLATION = '23503';
 const UNIQUE_MESSAGES: Readonly<Record<string, string>> = {
   uq_servers_name: 'A server with that name already exists.',
   uq_workspaces_slug: 'A workspace with that slug already exists.',
-  uq_registries_name: 'A registry with that name already exists.',
   uq_workspace_members_workspace_id_server_id: 'That server is already a member of the workspace.',
 };
 

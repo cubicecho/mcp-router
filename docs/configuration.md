@@ -1,14 +1,13 @@
 # Configuration
 
 MCP Router is configured through a few environment variables and a database that it manages itself. Settings,
-registries, installed servers and workspaces are rows in that database, edited from the web UI, `/graphql`
+installed servers and workspaces are rows in that database, edited from the web UI, `/graphql`
 or the `/admin/mcp` MCP endpoint over it. There are no config files to edit.
 
 - [Environment variables](#environment-variables)
 - [Where config is stored](#where-config-is-stored)
 - [What the config holds](#what-the-config-holds)
   - [Settings](#settings)
-  - [Registries](#registries)
   - [Servers](#servers--one-row-per-installed-server)
   - [Workspaces](#workspaces--one-row-per-workspace-custom-aggregate)
 - [Upgrading from the config files](#upgrading-from-the-config-files)
@@ -27,7 +26,7 @@ or the `/admin/mcp` MCP endpoint over it. There are no config files to edit.
 | `OIDC_CLIENT_AUTH` | `client_secret_basic` | How the secret is sent: `client_secret_basic` or `client_secret_post`. The provider must expect the same |
 | `OIDC_NAME` | `SSO` | What the login page's button calls the provider |
 | `TRUST_PROXY` | off | How far to believe `X-Forwarded-For`, as Express's `trust proxy` takes it: a hop count (`1`), `true`, or `loopback` / a subnet. Sign-in attempts are throttled per client address, so behind a reverse proxy set it, or every client shares the proxy's budget |
-| `MCP_ROUTER_API_KEY` | unset | A key that manages the router with no one signed in, for ai-router or another service that runs it headless. Made on boot into an API key (named `MCP_ROUTER_API_KEY`) that manages servers, workspaces and registries, with no account behind it, so the router needs no setup first. It can't change settings, people or keys. The variable decides: a new value replaces the key, and unsetting it removes it; it can't be revoked in Settings. At least 32 characters (`openssl rand -hex 32`), and not the same as `MCP_ROUTER_TOKEN` |
+| `MCP_ROUTER_API_KEY` | unset | A key that manages the router with no one signed in, for ai-router or another service that runs it headless. Made on boot into an API key (named `MCP_ROUTER_API_KEY`) that manages servers and workspaces, with no account behind it, so the router needs no setup first. It can't change settings, people or keys. The variable decides: a new value replaces the key, and unsetting it removes it; it can't be revoked in Settings. At least 32 characters (`openssl rand -hex 32`), and not the same as `MCP_ROUTER_TOKEN` |
 | `MCP_ROUTER_TOKEN` | unset | The old router token. Imported on boot as an API key with this value (named `MCP_ROUTER_TOKEN`), so clients configured with it keep working. The placeholder `change-me` is refused. A revoked one comes back on the next boot while the variable is set |
 | `PUBLIC_URL` | `http://localhost:<port>` | The router's address as your browser and a remote server's login reach it, e.g. `https://mcp.example.com`. The OIDC sign-in starts, returns and lands here (redirect URI `<PUBLIC_URL>/api/auth/sso/callback/oidc`), and a remote server's OAuth sign-in comes back to `<PUBLIC_URL>/oauth/callback`. Unset, sign-in uses localhost and a remote server's login the address the UI is open at. `OPEN_SETUP` and `openMcp` work only while it is a private address. Boot refuses one that is not an http(s) URL |
 | `PORT` | `3000` | HTTP port. Wins over the stored `port` |
@@ -148,24 +147,12 @@ restarting.
 }
 ```
 
-### Registries
-
-Managed from the **Registries** page, or GraphQL's `createRegistry` and `deleteRegistry`.
-
-```jsonc
-[
-  // Any MCP-registry-API-compatible service (GET {url}/v0/servers).
-  // Seeded with the official registry on first run.
-  { "name": "official", "url": "https://registry.modelcontextprotocol.io" }
-]
-```
-
 ### Servers — one row per installed server
 
 The server name doubles as the route segment (`/mcp/<name>`) and the install directory
 (`data/servers/<name>`). Names must match `^[a-z0-9][a-z0-9._-]*$` (max 64 chars).
 
-A local stdio server installed from a registry:
+A local stdio server installed from npm:
 
 ```jsonc
 {
@@ -175,15 +162,14 @@ A local stdio server installed from a registry:
   "enabled": true,                          // disabled servers 404 and are
                                             // excluded from the aggregate
   "source": {
-    "type": "registry",                     // "registry" | "npm" | "remote"
-    "registry": "official",                 // name of a configured registry
-    "serverName": "io.github.github/github-mcp-server",
+    "type": "npm",                          // "npm" | "pypi" | "remote"
+    "package": "github-mcp-server",
     "version": "1.2.3"                      // optional, defaults to latest
   },
   "transport": {
     "type": "stdio",
     "command": "node",                      // executable or absolute bin path
-    "args": ["/data/servers/github/node_modules/.bin/github-mcp-server"],
+    "args": ["/data/servers/github/node_modules/github-mcp-server/dist/index.js"],
     "cwd": "/data/servers/github"           // optional
   },
   // Env vars passed to the child process. Values are PLAINTEXT — see
@@ -191,7 +177,7 @@ A local stdio server installed from a registry:
   "env": {
     "GITHUB_TOKEN": "ghp_..."
   },
-  // UI hints for known env vars (sourced from the registry); keys are var names.
+  // UI hints for known env vars; keys are var names.
   "envMeta": {
     "GITHUB_TOKEN": {
       "description": "GitHub personal access token",
@@ -207,9 +193,13 @@ A local stdio server installed from a registry:
 }
 ```
 
-A server installed directly from npm uses
-`"source": { "type": "npm", "package": "@scope/pkg", "version": "1.0.0" }`
-(version optional) with the same stdio transport shape.
+A server installed from PyPI uses
+`"source": { "type": "pypi", "package": "mcp-server-fetch", "version": "1.0.0" }`
+(version optional) with the same stdio transport shape, and runs with `uvx`.
+
+A server that routers up to 7.x installed from an MCP registry is recorded as the npm or PyPI package it runs, or as
+a remote. The upgrade changes nothing else about it, but it deletes the list of registries: going back to 7.x needs a
+database backup from before.
 
 A remote server that is merely proxied (nothing installed):
 
@@ -259,16 +249,17 @@ installed server, and deleting a server removes it from every workspace. Manage 
 ## Upgrading from the config files
 
 Routers before the database (2.x) kept their config as JSON files under `DATA_DIR/config`: `settings.json`,
-`registries.json`, `servers/<name>.json` and `workspaces/<slug>.json`. A newer router needs a Postgres: add
+`servers/<name>.json` and `workspaces/<slug>.json`. A newer router needs a Postgres: add
 the `postgres` service from [`deploy/docker-compose.yml`](../deploy/docker-compose.yml) beside it, or use one
 you already run, and set `DATABASE_URL`. Keep the same data folder mounted at `/data`. On the first boot of the
 newer router, while the database is still empty, it imports them all in one transaction and renames each imported file
 `*.imported`, so they are kept but never read again. After that the database is the only source of truth, and
 the files are not read again.
 
-- An invalid `settings.json` or `registries.json` stops the import and nothing is stored: fix the file and
+- An invalid `settings.json` stops the import and nothing is stored: fix the file and
   restart. An invalid server or workspace file is logged and left in place, not renamed, and the rest is
   imported; add that one again from the UI.
+- A `registries.json` is ignored and left in place.
 - Keys the tables have no column for are dropped, and the log names the files that had them.
 - The image now runs as uid 1000 (the `node` user) rather than root. A data folder an older image wrote to is
   owned by root, so hand it over before starting the new one:

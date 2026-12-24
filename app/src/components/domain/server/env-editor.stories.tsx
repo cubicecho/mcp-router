@@ -3,7 +3,7 @@ import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import { stdioServer } from '@/storybook/fixtures';
 import { EnvEditor } from './env-editor.tsx';
 
-// A server with a secret the registry declared, a declared variable left unset, and one added by hand.
+// A server with a described secret, a described variable left unset, and one added by hand.
 const { env, envMeta } = stdioServer({
   config: {
     ...stdioServer().config,

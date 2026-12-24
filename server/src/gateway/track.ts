@@ -3,7 +3,6 @@ import type { Isolation } from '@mcp-router/shared';
 import { errorDetailMessage } from '../core/errors.ts';
 import type { ActivityRecord } from './activity-log.ts';
 import type { WithClient } from './downstream.ts';
-import type { OutputSchemas } from './output-schemas.ts';
 import { type RecordedCallContext, recordedCall } from './recorded-call.ts';
 import type { HandleDeps } from './session-handles.ts';
 
@@ -51,8 +50,6 @@ export interface ProxyDeps extends HandleDeps {
   holdSubscription: (name: string, uri: string, session: string) => void;
   /** Lets go of one; true when nobody holds `uri` any longer, which is when the downstream should be told. */
   releaseSubscription: (name: string, uri: string, session: string) => boolean;
-  /** What the endpoint's tools said they answer, for a call's result to be projected against. */
-  outputSchemas: OutputSchemas;
 }
 
 /**

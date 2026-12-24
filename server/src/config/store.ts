@@ -4,7 +4,6 @@ import path from 'node:path';
 import { hostSlug } from '@cubicecho/mcp-discovery';
 import { errorMessage } from '@cubicecho/server-kit/graphql';
 import {
-  type Registry,
   type ServerConfig,
   type SettingsFile,
   type StoredServer,
@@ -16,14 +15,13 @@ import {
 } from '@mcp-router/shared';
 import { asc, eq } from 'drizzle-orm';
 import type { DB } from '../db/client.ts';
-import { registries } from '../db/tables/registries.ts';
 import { servers } from '../db/tables/servers.ts';
 import { SETTINGS_ROW_ID, type SettingsRow, settings } from '../db/tables/settings.ts';
 import type { WorkspaceMemberRow } from '../db/tables/workspace-members.ts';
 import { workspaceMembers } from '../db/tables/workspace-members.ts';
 import { workspaces } from '../db/tables/workspaces.ts';
 import { seedDatabase } from './import.ts';
-import { registryFromRow, serverFromRow, settingsFromRow, settingsToRow, workspaceFromRows } from './rows.ts';
+import { serverFromRow, settingsFromRow, settingsToRow, workspaceFromRows } from './rows.ts';
 import { upsertServer, upsertWorkspace } from './writes.ts';
 
 /** The instance id written when the hostname has nothing usable in it. */
@@ -47,7 +45,6 @@ function storedOrThrow<T>(stored: T | undefined, what: string): T {
 /** Everything the database holds, as last loaded. */
 export interface ConfigState {
   settings: SettingsFile;
-  registries: Registry[];
   servers: StoredServer[];
   workspaces: StoredWorkspace[];
 }
@@ -60,7 +57,7 @@ export interface ConfigStoreDeps {
 }
 
 /**
- * Owns the router's config: the settings row and the registries, servers, workspaces and workspace_members tables.
+ * Owns the router's config: the settings row and the servers, workspaces and workspace_members tables.
  *
  * @remarks
  * Reads are served from memory, loaded by `init` and `reload`. Every write goes to the database first, then reloads
@@ -74,7 +71,6 @@ export class ConfigStore extends EventEmitter<{ change: [ConfigState] }> {
 
   private readonly db: DB;
   private settings: SettingsFile = settingsFileSchema.parse({});
-  private registries: Registry[] = [];
   /** By id. */
   private servers = new Map<string, StoredServer>();
   /** By id. */
@@ -123,7 +119,6 @@ export class ConfigStore extends EventEmitter<{ change: [ConfigState] }> {
   snapshot(): ConfigState {
     return {
       settings: this.settings,
-      registries: this.registries,
       servers: this.getServers(),
       workspaces: this.getWorkspaces(),
     };
@@ -136,25 +131,6 @@ export class ConfigStore extends EventEmitter<{ change: [ConfigState] }> {
    */
   getSettings(): SettingsFile {
     return this.settings;
-  }
-
-  /**
-   * Lists the registries.
-   *
-   * @returns The registries in the order they were added.
-   */
-  getRegistries(): Registry[] {
-    return this.registries;
-  }
-
-  /**
-   * Finds a registry.
-   *
-   * @param name - The registry's name.
-   * @returns The registry, or undefined when there is none by that name.
-   */
-  getRegistry(name: string): Registry | undefined {
-    return this.registries.find((r) => r.name === name);
   }
 
   /**
@@ -304,7 +280,6 @@ export class ConfigStore extends EventEmitter<{ change: [ConfigState] }> {
   /** Replaces everything in memory with what the database holds. */
   private async loadAll(): Promise<void> {
     this.settings = await this.loadSettings();
-    this.registries = await this.loadRegistries();
     this.servers = await this.loadServers();
     this.workspaces = await this.loadWorkspaces();
   }
@@ -333,17 +308,6 @@ export class ConfigStore extends EventEmitter<{ change: [ConfigState] }> {
       await this.writeSettings(next);
     }
     return next;
-  }
-
-  /**
-   * Reads the registries.
-   *
-   * @returns The registries, oldest first.
-   * @throws When a row fails validation.
-   */
-  private async loadRegistries(): Promise<Registry[]> {
-    const rows = await this.db.select().from(registries).orderBy(asc(registries.createdAt), asc(registries.name));
-    return rows.map(registryFromRow);
   }
 
   /**

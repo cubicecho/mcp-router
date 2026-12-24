@@ -8,26 +8,26 @@ Traps an operator meets when deploying or upgrading (Postgres 17 to 18, the data
 folder's owner, the router token, OIDC from 3.x) are in `README.md` under Quickstart;
 these are the ones met while working on the code.
 
-## A proxied tool result that skips the listed schema
+## A proxied tool result for a tool the session never listed
 
-- **Symptom:** an SDK v2 client rejects the whole `tools/list`, or a 2025 client gets a
-  tool's result unwrapped, when a downstream tool's `outputSchema` root is not an object
-  (the GitHub MCP server lists some).
-- **Cause:** mcp-host wraps such a schema for 2025 clients, and the call's
-  `structuredContent` must be wrapped to match. That happens only when the result goes
-  out through `server.projectCallToolResult` with the schema the listing advertised.
-- **Avoid it by:** returning every proxied `tools/call` through
-  `server.projectCallToolResult(result, outputSchemas.of(...))`, as both proxies do; a new
-  call path takes the schema from `server/src/gateway/output-schemas.ts::OutputSchemas`
+- **Symptom:** a 2025 client gets a tool's object result unwrapped, `{ id: 2 }` instead of
+  `{ result: { id: 2 } }`, when the downstream tool's `outputSchema` root is not an object
+  (the GitHub MCP server lists some). The same call is right in another session.
+- **Cause:** mcp-host wraps such a schema in a 2025 client's listing and wraps the call's
+  `structuredContent` to match, but it knows only the schemas that session's own
+  `tools/list` answered. A tool called before it is listed has none. A 2026-07-28 client
+  is never wrapped for, so it is not affected.
+- **Avoid it by:** listing the tools in the session before calling one, in a client or a
+  test. A new call path returns the downstream's result from a `tools/call` handler and
+  leaves the wrapping to mcp-host, under the tool name its `tools/list` handler answered,
   and gets a test of its own. The tests cover the three endpoints there are: the
   aggregate and 1:1 in `server/src/gateway/__tests__/proxy.test.ts`, a workspace in
   `server/src/http/__tests__/app.test.ts`.
 - **Test it with:** a tool that answers an object under a non-object root (an `anyOf`),
-  for a 2025 client. mcp-host wraps an array even when it is handed no schema, so an
-  array alone does not show that the listed schema was used. The 1:1 endpoint has only
-  the array case.
-- **Where:** `server/src/gateway/output-schemas.ts`, `server/src/gateway/direct-proxy.ts`,
-  `server/src/gateway/aggregate-proxy.ts`
+  for a 2025 client. mcp-host wraps an array even when it knows no schema, so an array
+  alone does not show that the listed schema was used. The aggregate and 1:1 tests in
+  `proxy.test.ts` have only the array case.
+- **Where:** `server/src/gateway/direct-proxy.ts`, `server/src/gateway/aggregate-proxy.ts`
 
 ## Two copies of graphql in the server tests
 
@@ -54,8 +54,8 @@ these are the ones met while working on the code.
 ## Stories on a machine without fonts
 
 - **Symptom:** `npm test` stops in the stories with "Browser connection was closed while
-  running tests", each time at the same story (the Settings page and the install dialog
-  are two), and the story files after it never run.
+  running tests", each time at the same story (the Settings page is
+  one), and the story files after it never run.
   `app/src/components/layouts/app-layout.stories.tsx` may fail on a height instead.
 - **Cause:** with no fonts and no fontconfig file, Chromium aborts on some text
   (`SkFontMgr_FontConfigInterface.cpp: Not implemented`). `npx playwright install chromium`

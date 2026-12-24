@@ -25,8 +25,6 @@ curl -s http://localhost:3000/graphql \
 | To | Use |
 | --- | --- |
 | Read the router's status | `routerStatus` |
-| List, add, remove registries | `registries`, `createRegistry`, `deleteRegistry` |
-| Search a registry | `registryServers(registry, search, cursor, limit)`, `registryServer(registry, name)` |
 | List servers, and their live state | `servers`, `server(where)`, `serverRuntimes`, `serverRuntime(id)` |
 | Install, edit, remove a server | `installServer(input)`, `updateServer(id, input)`, `deleteServer(id)` |
 | Restart a server (after env edits) | `restartServer(id)` |
@@ -69,8 +67,8 @@ that is left out `expiresInDays` never expires. `apiKeys` lists the key `MCP_ROU
 **Who may call what.** The caller comes from the credential: a session is the operator, an API key an agent, neither
 nobody. An agent reads and uses what is there, without the servers' credentials, as a user does. An admin, or a key an
 admin made with `canManage`, or the key `MCP_ROUTER_API_KEY` sets (for a service such as ai-router that runs the
-router headless), manages servers, workspaces and registries, and reads the activity log (`serverActivity`,
-`workspaceActivity`), which holds what every caller sent and got back. Only an admin, signed in, edits settings,
+router headless), manages servers and workspaces, and reads the activity log (`serverActivity`, `workspaceActivity`),
+which holds what every caller sent and got back. Only an admin, signed in, edits settings,
 providers and people (`people`, `setUserRole`); only a person manages keys, their own or, for an admin, everyone's.
 
 A workspace's try-it calls take the name its aggregate shows (`<server>__<tool>`) and run on that member's own

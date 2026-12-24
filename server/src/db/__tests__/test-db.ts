@@ -17,16 +17,17 @@ const TABLE_LIST = Object.values(dbSchema)
 /**
  * Opens PGlite in memory: nothing on disk, gone when it closes.
  *
+ * @param [migrationsFolder] - What `ensureSchema` applies; the committed migrations when left out.
  * @returns The database, not yet migrated.
  */
-export function openTestDatabase(): Database {
+export function openTestDatabase(migrationsFolder: string = MIGRATIONS_FOLDER): Database {
   const client = new PGlite('memory://');
   const db = drizzle({ client, relations });
   return {
     db,
     location: 'PGlite memory://',
     ensureSchema: async () => {
-      await migrate(db, { migrationsFolder: MIGRATIONS_FOLDER });
+      await migrate(db, { migrationsFolder });
     },
     close: () => client.close(),
   };

@@ -1,16 +1,9 @@
-import {
-  type RegistryServer,
-  registryServerEntrySchema,
-  registryServerSchema,
-  serverConfigSchema,
-  workspaceMemberSchema,
-} from '@mcp-router/shared';
+import { serverConfigSchema, workspaceMemberSchema } from '@mcp-router/shared';
 import {
   CallVia,
   LanServerState,
   type LanServersQuery,
   type McpToolFieldsFragment,
-  type RegistryServersQuery,
   type ServerQuery,
   type ServerRowFieldsFragment,
   type ServerRuntimeFieldsFragment,
@@ -35,7 +28,6 @@ import type {
   McpTool,
   OAuthStartResult,
   PromptGetResult,
-  RegistryView,
   ReloadOutcome,
   ResourceReadResult,
   RouterStatus,
@@ -512,70 +504,6 @@ export function workspaceAnswer(view: WorkspaceView | null): WorkspaceQuery {
 }
 
 /**
- * Builds the official registry.
- *
- * @param [overrides] - Any part of the registry to replace.
- * @returns The registry.
- */
-export function registry(overrides: Partial<RegistryView> = {}): RegistryView {
-  return {
-    id: '00000000-0000-4000-8000-0000000000b1',
-    name: 'official',
-    url: 'https://registry.modelcontextprotocol.io',
-    ...overrides,
-  };
-}
-
-/**
- * Builds one page of a registry search.
- *
- * @returns Two entries, an npm package with an env var to fill in and a remote, and no next cursor.
- */
-export function registryPage(): RegistryServersQuery['registryServers'] {
-  const entries = [
-    {
-      server: {
-        name: 'io.github.example/weather',
-        title: 'Weather',
-        description: 'Forecasts for any city.',
-        version: '1.2.0',
-        repository: { url: 'https://github.com/example/weather', source: 'github' },
-        packages: [
-          {
-            registryType: 'npm',
-            identifier: '@example/weather-mcp',
-            version: '1.2.0',
-            transport: { type: 'stdio' },
-            environmentVariables: [
-              { name: 'WEATHER_API_KEY', description: 'Key for the forecast API.', isRequired: true, isSecret: true },
-            ],
-          },
-        ],
-      },
-    },
-    {
-      server: {
-        name: 'io.github.example/notes',
-        title: 'Notes',
-        description: 'A hosted notebook.',
-        version: '0.4.0',
-        remotes: [{ type: 'streamable-http', url: 'https://notes.example.test/mcp' }],
-      },
-    },
-  ];
-  return { servers: entries.map((entry) => registryServerEntrySchema.parse(entry)), nextCursor: null };
-}
-
-/**
- * Builds a registry search that matched nothing.
- *
- * @returns A page with no entries and no next cursor.
- */
-export function emptyRegistryPage(): RegistryServersQuery['registryServers'] {
-  return { servers: [], nextCursor: null };
-}
-
-/**
  * Builds one recorded call.
  *
  * @param [overrides] - Any part of the entry to replace.
@@ -735,7 +663,7 @@ export function variable(request: AnswerRequest, name: string): string {
 }
 
 /**
- * Builds the answers of a router with the two fixture servers, one workspace and one registry.
+ * Builds the answers of a router with the two fixture servers and one workspace.
  *
  * @returns A fresh answer map, enough for any page to load.
  *
@@ -754,8 +682,6 @@ export function appRoutes(): ApiRoutes {
     Workspaces: workspacesAnswer(workspaces),
     Workspace: (request: AnswerRequest) =>
       workspaceAnswer(workspaces.find((view) => view.slug === variable(request, 'slug')) ?? null),
-    Registries: { registries: [registry()] },
-    RegistryServers: { registryServers: registryPage() },
     LanServers: { lanServers: discovery({ servers: [] }) },
     AuthConfig: authConfig(),
     SsoSetup: { ssoSetup: ssoSetup() },
@@ -834,34 +760,6 @@ export function settingsResult(overrides: Partial<SavedSettings> = {}): SavedSet
  */
 export function reloadResult(overrides: Partial<ReloadOutcome> = {}): ReloadOutcome {
   return { reloaded: true, serverCount: 2, ...overrides };
-}
-
-/**
- * Builds one registry entry.
- *
- * @param [overrides] - Any part of the entry to replace; the result must still pass the shared schema.
- * @returns The npm package of `registryPage`, with an env var to fill in.
- */
-export function registryServer(overrides: Partial<RegistryServer> = {}): RegistryServer {
-  return registryServerSchema.parse({
-    name: 'io.github.example/weather',
-    title: 'Weather',
-    description: 'Forecasts for any city.',
-    version: '1.2.0',
-    repository: { url: 'https://github.com/example/weather', source: 'github' },
-    packages: [
-      {
-        registryType: 'npm',
-        identifier: '@example/weather-mcp',
-        version: '1.2.0',
-        transport: { type: 'stdio' },
-        environmentVariables: [
-          { name: 'WEATHER_API_KEY', description: 'Key for the forecast API.', isRequired: true, isSecret: true },
-        ],
-      },
-    ],
-    ...overrides,
-  });
 }
 
 /**
