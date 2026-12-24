@@ -58,10 +58,6 @@ export interface PageSettings {
   workspacesPerPage: number;
   /** Workspace members, across every workspace on the workspaces page, or in one workspace. */
   workspaceMembersPerPage: number;
-  /** Configured registries. */
-  registriesPerPage: number;
-  /** One registry search page. */
-  registrySearchPerPage: number;
   /** Tools, resources or prompts of one server or workspace. */
   capabilitiesPerPage: number;
   /** Recorded calls of one server or workspace. */
@@ -75,8 +71,6 @@ export const PAGE_DEFAULTS: Readonly<PageSettings> = Object.freeze({
   serversPerPage: 200,
   workspacesPerPage: 100,
   workspaceMembersPerPage: 300,
-  registriesPerPage: 100,
-  registrySearchPerPage: 20,
   capabilitiesPerPage: 500,
   activityPerPage: 200,
   lanServersPerPage: 100,

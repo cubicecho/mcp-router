@@ -7,7 +7,7 @@ const CanManageContext = createContext(true);
 export const CanManageProvider = CanManageContext.Provider;
 
 /**
- * Reads whether whoever is signed in may manage servers, workspaces, registries and settings: an admin.
+ * Reads whether whoever is signed in may manage servers, workspaces and settings: an admin.
  *
  * @returns False hides what the server would refuse. It is a convenience: the server decides.
  */

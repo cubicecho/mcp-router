@@ -8,7 +8,7 @@ import { recordToRows, rowsToRecord } from '@/lib/key-value';
 interface EnvEditorProps {
   /** The current values, by variable name. */
   env: Record<string, string>;
-  /** The variables the registry declared, by name; each is a fixed, described field. */
+  /** The variables the server is known to read, by name; each is a fixed, described field. */
   envMeta: Record<string, EnvVarMeta>;
   /** A returned promise keeps Save showing progress until it settles. */
   onSave: (env: Record<string, string>) => void | Promise<void>;
@@ -20,7 +20,7 @@ interface EnvEditorProps {
  * Form over a server's env vars.
  *
  * @remarks
- * Declared variables are masked with a reveal toggle when secret; everything else in `env` is a free row that can be
+ * Known variables are masked with a reveal toggle when secret; everything else in `env` is a free row that can be
  * renamed, added and removed. Entries with an empty key or value are dropped on save.
  */
 export function EnvEditor({ env, envMeta, onSave, loading = false }: EnvEditorProps) {
