@@ -301,7 +301,7 @@ export type StoredServer = z.infer<typeof storedServerSchema>;
 /**
  * A server's place in a workspace, with optional overrides. Every member runs as an instance of its own under the
  * workspace, apart from the server's global one, overrides or not. `env` and `headers` merge over the server's
- * (the workspace's keys win); `args` and `url` replace the server's when set.
+ * (the workspace's keys win); the rest replace the server's when set.
  */
 export const workspaceMemberSchema = z
   .object({
@@ -316,6 +316,10 @@ export const workspaceMemberSchema = z
     /** Replaces the base server's streamable-http URL entirely when set (remote members) —
      *  e.g. to scope a shared upstream to a workspace-specific path. */
     url: z.url().optional(),
+    /** Whether the server is told who calls it through this workspace. Absent follows the server. */
+    forwardCaller: z.boolean().optional(),
+    /** Replaces the client request headers sent with the caller; empty sends none. Absent follows the server. */
+    forwardHeaders: forwardHeadersSchema.optional(),
   })
   .loose();
 

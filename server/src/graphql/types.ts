@@ -382,6 +382,14 @@ export const SaveWorkspaceMemberInputType = new GraphQLInputObjectType({
     args: { type: new GraphQLList(required(GraphQLString)), description: "Replaces the server's stdio args." },
     headers: { type: GraphQLJSON, description: "Merged over the server's headers." },
     url: { type: GraphQLString, description: "Replaces the server's URL." },
+    forwardCaller: {
+      type: GraphQLBoolean,
+      description: 'Whether the server is told who calls it through this workspace. Left out follows the server.',
+    },
+    forwardHeaders: {
+      type: new GraphQLList(required(GraphQLString)),
+      description: "Replaces the client request headers sent with the caller. Left out keeps the server's.",
+    },
   },
 });
 

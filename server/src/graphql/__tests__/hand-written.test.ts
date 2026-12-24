@@ -332,6 +332,31 @@ describe('hand-written router fields', () => {
     expect(replaced.saveWorkspace.members).toEqual([{ serverId: second, env: null }]);
   });
 
+  it('saves what a member is told of its caller, and leaves out what it takes from the server', async () => {
+    const first = (await harness.expectOk(INSTALL_REMOTE, { name: 'first' })).installServer.id;
+    const save = `mutation($members: [SaveWorkspaceMemberInput!]!) {
+      saveWorkspace(input: { name: "Work", members: $members }) { members { forwardCaller forwardHeaders } }
+    }`;
+
+    const inherited = await harness.expectOk(save, { members: [{ serverId: first }] });
+    expect(inherited.saveWorkspace.members).toEqual([{ forwardCaller: null, forwardHeaders: null }]);
+
+    const { workspaces } = await harness.expectOk('{ workspaces { id } }');
+    const replace = save.replace('input: {', `input: { id: "${workspaces[0].id}",`);
+    const own = await harness.expectOk(replace, {
+      members: [{ serverId: first, forwardCaller: false, forwardHeaders: ['X-Tenant'] }],
+    });
+    expect(own.saveWorkspace.members).toEqual([{ forwardCaller: false, forwardHeaders: ['x-tenant'] }]);
+
+    const none = await harness.expectOk(replace, { members: [{ serverId: first, forwardHeaders: [] }] });
+    expect(none.saveWorkspace.members).toEqual([{ forwardCaller: null, forwardHeaders: [] }]);
+
+    const { code } = await harness.expectError(replace, {
+      members: [{ serverId: first, forwardHeaders: ['Authorization'] }],
+    });
+    expect(code).toBe(ErrorCode.BadUserInput);
+  });
+
   it('refuses a saved member whose server does not exist, and writes nothing', async () => {
     const save = `mutation { saveWorkspace(input: { name: "Work", members: [{ serverId: "00000000-0000-4000-8000-000000000000" }] }) { id } }`;
     const { code } = await harness.expectError(save);

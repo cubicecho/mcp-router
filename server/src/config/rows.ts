@@ -207,5 +207,7 @@ export function memberToRow(value: WorkspaceMember): MemberValues {
     args: value.args ?? null,
     headers: value.headers ?? null,
     url: value.url ?? null,
+    forwardCaller: value.forwardCaller ?? null,
+    forwardHeaders: value.forwardHeaders ?? null,
   };
 }

@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { MODERN_PROTOCOL_VERSION, ProtocolEra } from '@cubicecho/mcp-host';
-import { type ServerConfig, serverConfigSchema } from '@mcp-router/shared';
+import { type ServerConfig, serverConfigSchema, type WorkspaceMember } from '@mcp-router/shared';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { eq } from 'drizzle-orm';
 import request from 'supertest';
@@ -322,6 +322,39 @@ describe('telling a server who calls it', () => {
 
       expect(fromHeader).not.toHaveProperty('traceparent');
       expect(lastMeta(McpMethod.ToolsCall)).toMatchObject({ traceparent: OTHER_PARENT });
+    });
+  });
+
+  describe('through a workspace with its own settings', () => {
+    /** Sets the member's overrides, and calls the server through the workspace with both headers sent. */
+    const callThroughMember = async (server: Partial<ServerConfig>, member: Partial<WorkspaceMember>) => {
+      await install(server);
+      const id = store.getServerByName(SERVER)?.id ?? '';
+      const members = { [id]: { enabled: true, ...member } };
+      const existing = store.getWorkspaceBySlug(SLUG);
+      await store.saveWorkspace({ name: 'Team', slug: SLUG, enabled: true, ...existing, members });
+      await manager.reconcile(store.getServers(), store.getWorkspaces());
+      const client = await open(`/mcp/w/${SLUG}`, ProtocolEra.Modern, { 'X-Run-Id': 'run-7', 'X-Agent-Id': 'scout' });
+      await client.callTool({ name: `${SERVER}__echo` });
+    };
+
+    it.each([
+      ['turns forwarding on where the server has it off', { forwardCaller: false }, { forwardCaller: true }, true],
+      ['turns it off where the server has it on', { forwardCaller: true }, { forwardCaller: false }, false],
+      ['follows a server that has it off', { forwardCaller: false }, {}, false],
+    ])('%s', async (_what, server, member, isNamed) => {
+      await callThroughMember(server, member);
+      expect(CALLER_META_KEY in lastMeta(McpMethod.ToolsCall)).toBe(isNamed);
+    });
+
+    it.each([
+      ['sends its own headers in place of them', { forwardHeaders: ['x-agent-id'] }, { 'x-agent-id': 'scout' }],
+      ['sends none for an empty list', { forwardHeaders: [] }, {}],
+      ["sends the server's when it sets none", {}, { 'x-run-id': 'run-7' }],
+    ])('%s', async (_what, member, headers) => {
+      await callThroughMember({ forwardHeaders: ['x-run-id'] }, member);
+      expect(lastCaller()).toMatchObject({ headers });
+      expect((lastCaller() as { headers: object }).headers).toEqual(headers);
     });
   });
 
