@@ -4,7 +4,10 @@ import { isRecord } from '../core/is-record.ts';
 
 /** The `type` of a source that names an MCP registry entry. */
 const REGISTRY_SOURCE_TYPE = 'registry' as const;
-/** An npm package's name, in the path of the bin the router runs with `node`. Never starts with a dot, as `.bin` does. */
+/**
+ * An npm package's name, in the path of the bin the router runs with `node`. A name never starts with a dot, as
+ * `.bin` does.
+ */
 const NPM_BIN_PATH = /\/node_modules\/(?<name>(?:@[^/]+\/)?[^/@.][^/@]*)\//;
 /** What the router passes to `uvx`: a PyPI package, pinned with `@<version>` or not. */
 const UVX_SPEC = /^(?<name>[A-Za-z0-9][A-Za-z0-9._-]*)(?:@(?<version>[^@]+))?$/;
