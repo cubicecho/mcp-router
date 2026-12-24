@@ -143,6 +143,7 @@ function stubDeps(fakeClient: Partial<DownstreamSdkClient> | null, overrides: Pa
     releaseSubscription: (name, uri, session) => ledger.release(name, uri, session),
     outputSchemas: new OutputSchemas(),
     isolation: () => ISOLATION_SHARED,
+    forwarding: () => null,
     openHandle: () => Promise.reject(new Error('not isolated')),
     closeHandle: () => Promise.reject(new Error('not isolated')),
     withHandle: () => Promise.reject(new Error('not isolated')),

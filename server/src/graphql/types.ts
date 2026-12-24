@@ -358,6 +358,15 @@ export const EditServerInputType = new GraphQLInputObjectType({
       type: GraphQLString,
       description: '`shared`, or `handle` for an instance per session handle. Changing it closes the open handles.',
     },
+    forwardCaller: {
+      type: GraphQLBoolean,
+      description: 'Whether the server is told who made each proxied request, in its `_meta`.',
+    },
+    forwardHeaders: {
+      type: new GraphQLList(required(GraphQLString)),
+      description:
+        'The client request headers sent with the caller. Replaces the list; one that carries credentials is refused.',
+    },
     transport: { type: GraphQLJSON, description: 'A URL moved to another origin signs the server out.' },
     oauthClient: { type: OAuthClientInputType, description: 'null removes it. A changed client signs the server out.' },
   },

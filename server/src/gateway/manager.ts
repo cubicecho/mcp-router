@@ -563,6 +563,20 @@ export class GatewayManager {
   }
 
   /**
+   * Reads which client request headers an instance is sent with its caller.
+   *
+   * @param key - The instance.
+   * @returns The header names, in lower case; null when the instance is not told its caller, or is unknown.
+   *
+   * @remarks
+   * Read per request, so an edit applies to the next one without a restart.
+   */
+  forwardedHeaders(key: InstanceKey): readonly string[] | null {
+    const config = this.meta.get(key)?.config;
+    return config?.forwardCaller ? config.forwardHeaders : null;
+  }
+
+  /**
    * Opens a session handle on an instance, with an instance of its own behind it.
    *
    * @param key - The instance, whose server must be `isolation: 'handle'` and enabled.

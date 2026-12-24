@@ -1,4 +1,5 @@
 import type { AggregateDeps } from './aggregate-proxy.ts';
+import { EndpointKind, type EndpointOrigin } from './caller-context.ts';
 import type { InstanceKey, ScopedServer } from './instance-key.ts';
 import { mergeInstructions } from './instructions.ts';
 import type { GatewayManager } from './manager.ts';
@@ -10,6 +11,8 @@ import type { UpstreamNotification } from './upstream.ts';
 export interface EndpointScope {
   /** The servers exposed right now. Re-read on every call, because a session outlives config edits. */
   servers(): ScopedServer[];
+  /** Says which endpoint it is. Re-read on every call, because a workspace's slug can change. */
+  origin(): EndpointOrigin;
 }
 
 /**
@@ -41,7 +44,7 @@ export function keyFor(scope: EndpointScope, name: string): InstanceKey {
  * @returns The scope of the global aggregate.
  */
 export function globalScope(manager: GatewayManager): EndpointScope {
-  return { servers: () => manager.enabledServers() };
+  return { servers: () => manager.enabledServers(), origin: () => ({ endpoint: EndpointKind.Aggregate }) };
 }
 
 /**
@@ -56,6 +59,10 @@ export function scopedDeps(manager: GatewayManager, scope: EndpointScope, output
   return {
     withClient: (name, run, caller) => manager.withClient(keyFor(scope, name), run, caller),
     isolation: (name) => manager.isolation(keyFor(scope, name)),
+    forwarding: (name) => {
+      const headers = manager.forwardedHeaders(keyFor(scope, name));
+      return headers === null ? null : { ...scope.origin(), headers };
+    },
     openHandle: (name, owner) => manager.openHandle(keyFor(scope, name), owner),
     closeHandle: (name, handle, owner) => manager.closeHandle(keyFor(scope, name), handle, owner),
     withHandle: (name, handle, owner, run, caller) =>

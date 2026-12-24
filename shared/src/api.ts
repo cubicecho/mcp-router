@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   discoveredFromSchema,
+  forwardHeadersSchema,
   isolationSchema,
   serverNameSchema,
   serverSourceSchema,
@@ -122,6 +123,9 @@ export const updateServerRequestSchema = z.object({
   env: stringMapSchema.optional(),
   idleTimeoutMs: z.number().int().positive().nullable().optional(),
   isolation: isolationSchema.optional(),
+  forwardCaller: z.boolean().optional(),
+  /** Replaces the whole list. */
+  forwardHeaders: forwardHeadersSchema.optional(),
   transport: serverTransportSchema.optional(),
   /** Sets, or with `null` removes, the pre-registered OAuth client. Changing it signs the server out. */
   oauthClient: oauthClientRequestSchema.nullable().optional(),

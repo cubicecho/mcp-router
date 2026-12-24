@@ -71,6 +71,8 @@ describe('InstallDialog', () => {
         env: {},
         envMeta: {},
         isolation: 'shared',
+        forwardCaller: true,
+        forwardHeaders: [],
       },
     });
     const { onInstalled } = renderDialog();

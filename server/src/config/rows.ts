@@ -154,6 +154,8 @@ export function serverToRow(value: ServerConfig): ServerValues {
     idleTimeoutMs: value.idleTimeoutMs ?? null,
     callTimeoutMs: value.callTimeoutMs ?? null,
     isolation: value.isolation,
+    forwardCaller: value.forwardCaller,
+    forwardHeaders: value.forwardHeaders,
     oauth: value.oauth ?? null,
     discovered: value.discovered ?? null,
   };

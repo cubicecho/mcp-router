@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { CallVia, serverConfigSchema, settingsFileSchema } from '@mcp-router/shared';
 import { describe, expect, it } from 'vitest';
+import { EndpointKind } from '../caller-context.ts';
 import {
   type EndpointScope,
   globalScope,
@@ -28,7 +29,10 @@ const acmeA = workspaceInstanceKey(acme.id, testId('a'));
  *
  * @returns The scope.
  */
-const acmeScope = (): EndpointScope => ({ servers: () => [{ name: 'a', key: acmeA }] });
+const acmeScope = (): EndpointScope => ({
+  servers: () => [{ name: 'a', key: acmeA }],
+  origin: () => ({ endpoint: EndpointKind.Workspace, workspace: 'acme' }),
+});
 
 describe('globalScope', () => {
   it('exposes the enabled servers as they stand at each call, each reaching its own instance', async () => {

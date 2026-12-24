@@ -3,6 +3,7 @@ import { type McpServer, ProtocolError, ProtocolErrorCode } from '@cubicecho/mcp
 import { CallVia, ISOLATION_HANDLE } from '@mcp-router/shared';
 import type { Client } from '@modelcontextprotocol/client';
 import { relayedCall } from './call-options.ts';
+import { callerForwarder } from './caller-context.ts';
 import { EMPTY_COMPLETION, emptyOnMissing } from './capability.ts';
 import { collectFrom } from './fan-out.ts';
 import { McpMethod } from './mcp-method.ts';
@@ -124,8 +125,10 @@ export function registerAggregate(mcp: McpServer, deps: AggregateDeps, session?:
     const caller = callerOf(server, session, ctx);
     const { serverName, name } = route(req.params.name, NameKind.Tool);
     const params = { ...req.params, name };
+    const forward = callerForwarder(deps.forwarding);
+    // Readied here, past what the activity log records, so a forwarded header's value is never kept in it.
     const relay = (client: Client, sent: typeof params) =>
-      relayedCall(client, sent, caller, ctx, deps.callTimeoutMs(serverName));
+      relayedCall(client, forward(serverName, sent), caller, ctx, deps.callTimeoutMs(serverName));
     return track(
       deps,
       serverName,

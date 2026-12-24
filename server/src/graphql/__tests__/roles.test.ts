@@ -113,6 +113,8 @@ describe('roles', () => {
       env: { TOKEN: SECRET },
       envMeta: {},
       isolation: 'shared',
+      forwardCaller: true,
+      forwardHeaders: [],
     });
     const { data: boxes } = await gql('{ servers { id } }', admin);
     const saved = await gql(

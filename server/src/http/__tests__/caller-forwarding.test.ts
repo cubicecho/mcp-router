@@ -1,0 +1,272 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { MODERN_PROTOCOL_VERSION, ProtocolEra } from '@cubicecho/mcp-host';
+import { type ServerConfig, serverConfigSchema } from '@mcp-router/shared';
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { eq } from 'drizzle-orm';
+import request from 'supertest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createTestAuth, mintTestKey } from '../../auth/__tests__/test-auth.ts';
+import type { Auth } from '../../auth/better-auth.ts';
+import type { ConfigStore } from '../../config/store.ts';
+import { createTestDb, createTestStore, resetTestDb } from '../../db/__tests__/test-db.ts';
+import type { Database } from '../../db/client.ts';
+import { workspaces } from '../../db/tables/workspaces.ts';
+import { type RecordingServer, serveRecording } from '../../gateway/__tests__/fixtures/recording-server.ts';
+import { CALLER_META_KEY, EndpointKind } from '../../gateway/caller-context.ts';
+import { GatewayManager } from '../../gateway/manager.ts';
+import { McpMethod } from '../../gateway/mcp-method.ts';
+import { createApp } from '../app.ts';
+
+/** The server every test proxies to. */
+const SERVER = 'notes';
+/** The workspace it is a member of. */
+const SLUG = 'team';
+/** What a client claiming to be someone else sends. */
+const FORGED = { [CALLER_META_KEY]: { owner: 'key:someone-else' } };
+
+/** Every endpoint, with the prefix it names the server's tools under and what it says it is. */
+const ENDPOINTS = [
+  { url: '/mcp', prefix: `${SERVER}__`, origin: { endpoint: EndpointKind.Aggregate } },
+  { url: `/mcp/${SERVER}`, prefix: '', origin: { endpoint: EndpointKind.Server } },
+  { url: `/mcp/w/${SLUG}`, prefix: `${SERVER}__`, origin: { endpoint: EndpointKind.Workspace, workspace: SLUG } },
+];
+
+const ERAS = [ProtocolEra.Modern, ProtocolEra.Legacy];
+
+describe('telling a server who calls it', () => {
+  let database: Database;
+  let dataDir: string;
+  let store: ConfigStore;
+  let auth: Auth;
+  let manager: GatewayManager;
+  let token: string;
+  let port: number;
+  let downstream: RecordingServer;
+  /** Undone after each test, newest first. */
+  let cleanups: Array<() => unknown>;
+
+  beforeAll(async () => {
+    database = await createTestDb();
+  });
+
+  afterAll(() => database.close());
+
+  beforeEach(async () => {
+    cleanups = [];
+    delete process.env.MCP_ROUTER_TOKEN;
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    dataDir = await mkdtemp(path.join(tmpdir(), 'mcp-router-caller-'));
+    await resetTestDb(database);
+    store = await createTestStore(database, dataDir);
+    auth = createTestAuth(database.db);
+    token = await mintTestKey(database.db, auth, 'build agent');
+    manager = new GatewayManager(() => store.getSettings());
+    const { app, closeSessions } = createApp({
+      db: database.db,
+      auth,
+      store,
+      manager,
+      appDistDir: path.join(dataDir, 'no-such-dist'),
+    });
+    const httpServer = createServer(app);
+    await new Promise<void>((resolve) => httpServer.listen(0, '127.0.0.1', resolve));
+    port = (httpServer.address() as AddressInfo).port;
+    cleanups.push(async () => {
+      await closeSessions();
+      httpServer.closeAllConnections();
+      await new Promise<void>((resolve) => httpServer.close(() => resolve()));
+      await manager.stopAll();
+    });
+  });
+
+  afterEach(async () => {
+    for (const cleanup of cleanups.reverse()) {
+      await cleanup();
+    }
+    await rm(dataDir, { recursive: true, force: true });
+    vi.restoreAllMocks();
+  });
+
+  /** Saves the server's settings, and has the gateway take them in. */
+  const configure = async (extra: Partial<ServerConfig> = {}) => {
+    const config = {
+      name: SERVER,
+      source: { type: 'remote' },
+      transport: { type: 'streamable-http', url: downstream.url },
+      ...extra,
+    };
+    await store.saveServer(serverConfigSchema.parse(config));
+    await manager.reconcile(store.getServers(), store.getWorkspaces());
+  };
+
+  /** Starts the downstream on one era, installed and in the workspace. */
+  const install = async (extra: Partial<ServerConfig> = {}, era: ProtocolEra = ProtocolEra.Modern) => {
+    downstream = await serveRecording(era);
+    // First in the list, so it stops after the manager that reaches it.
+    cleanups.unshift(() => downstream.close());
+    await configure(extra);
+    const id = store.getServerByName(SERVER)?.id ?? '';
+    await store.saveWorkspace({ name: 'Team', slug: SLUG, enabled: true, members: { [id]: { enabled: true } } });
+    await manager.reconcile(store.getServers(), store.getWorkspaces());
+  };
+
+  /** Connects a client to an endpoint, with the test's key unless the headers say otherwise. */
+  const open = async (
+    url: string,
+    era: ProtocolEra,
+    headers: Record<string, string> = {},
+    key: string | null = token,
+  ) => {
+    const isModern = era === ProtocolEra.Modern;
+    const client = new Client(
+      { name: 'test-client', version: '1.0.0' },
+      { versionNegotiation: { mode: isModern ? { pin: MODERN_PROTOCOL_VERSION } : 'legacy' } },
+    );
+    const authorization: Record<string, string> = key === null ? {} : { Authorization: `Bearer ${key}` };
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}${url}`), {
+        requestInit: { headers: { ...authorization, ...headers } },
+      }),
+    );
+    cleanups.push(() => client.close());
+    return client;
+  };
+
+  /** The `_meta` of the last request the downstream received for a method. */
+  const lastMeta = (method: string) => downstream.received(method).at(-1)?.params._meta ?? {};
+  /** The caller in it. */
+  const lastCaller = (method: string = McpMethod.ToolsCall) => lastMeta(method)[CALLER_META_KEY];
+
+  /** Who the test's key is, as a server is told. */
+  const keyCaller = async (key: string) => {
+    const { key: verified } = await auth.api.verifyApiKey({ body: { key } });
+    return { owner: `key:${verified?.id}`, keyName: verified?.name, userId: verified?.referenceId };
+  };
+
+  for (const era of ERAS) {
+    describe(`a ${era} client`, () => {
+      it.each(ENDPOINTS)('is named to a server it calls through $url', async ({ url, prefix, origin }) => {
+        await install();
+        const client = await open(url, era, { 'X-Run-Id': 'run-7' });
+
+        await client.callTool({ name: `${prefix}echo`, arguments: {} });
+
+        expect(lastCaller()).toEqual({ ...(await keyCaller(token)), ...origin, headers: { 'x-run-id': 'run-7' } });
+      });
+
+      it.each([true, false])('cannot claim to be someone else, with forwarding set to %s', async (forwardCaller) => {
+        await install({ forwardCaller });
+        const client = await open('/mcp', era);
+
+        await client.callTool({ name: `${SERVER}__echo`, _meta: { ...FORGED, 'com.example/kept': 1 } });
+
+        const { owner } = await keyCaller(token);
+        const expected = forwardCaller ? expect.objectContaining({ owner }) : undefined;
+        expect(lastCaller()).toEqual(expected);
+        expect(lastMeta(McpMethod.ToolsCall)).toMatchObject({ 'com.example/kept': 1 });
+      });
+    });
+  }
+
+  it('names the caller to a 2025-era server too', async () => {
+    await install({}, ProtocolEra.Legacy);
+    const client = await open('/mcp', ProtocolEra.Modern);
+
+    await client.callTool({ name: `${SERVER}__echo` });
+
+    expect(lastCaller()).toMatchObject(await keyCaller(token));
+  });
+
+  it('passes on the headers its list names, and no other', async () => {
+    await install({ forwardHeaders: ['x-run-token'] });
+    const client = await open('/mcp', ProtocolEra.Modern, { 'X-Run-Token': 'secret', 'X-Run-Id': 'run-7' });
+
+    await client.callTool({ name: `${SERVER}__echo` });
+
+    expect(lastCaller()).toMatchObject({ headers: { 'x-run-token': 'secret' } });
+    expect(JSON.stringify(downstream.received(McpMethod.ToolsCall))).not.toContain('run-7');
+  });
+
+  it('keeps forwarded header values out of the activity log', async () => {
+    await install({ forwardHeaders: ['x-run-token'] });
+    const client = await open('/mcp', ProtocolEra.Modern, { 'X-Run-Token': 'secret' });
+
+    await client.callTool({ name: `${SERVER}__echo` });
+
+    const activity = manager.getActivity(store.getServerByName(SERVER)?.id ?? '');
+    expect(activity).toHaveLength(1);
+    expect(JSON.stringify(activity)).not.toContain('secret');
+  });
+
+  it('applies an edit to the next call, on the connection it has', async () => {
+    await install();
+    const client = await open('/mcp', ProtocolEra.Legacy, { 'X-Run-Id': 'run-7' });
+    await client.callTool({ name: `${SERVER}__echo` });
+    const id = store.getServerByName(SERVER)?.id ?? '';
+    const { startedAt } = manager.status(id) ?? {};
+
+    await configure({ forwardHeaders: [] });
+    await client.callTool({ name: `${SERVER}__echo` });
+    const withoutHeaders = lastCaller();
+    await configure({ forwardCaller: false });
+    await client.callTool({ name: `${SERVER}__echo` });
+
+    expect(withoutHeaders).toMatchObject({ headers: {} });
+    expect(lastMeta(McpMethod.ToolsCall)).not.toHaveProperty([CALLER_META_KEY]);
+    expect(manager.status(id)?.startedAt).toBe(startedAt);
+  });
+
+  it('names a workspace by the slug it has now, on a session opened under its old one', async () => {
+    await install();
+    const client = await open(`/mcp/w/${SLUG}`, ProtocolEra.Legacy);
+    const { sessionId } = client.transport ?? {};
+
+    await database.db.update(workspaces).set({ slug: 'crew' }).where(eq(workspaces.slug, SLUG));
+    await store.reload();
+    await manager.reconcile(store.getServers(), store.getWorkspaces());
+    // The session's client still posts to the old address, which no longer resolves, so the call is sent by hand.
+    await request(`http://127.0.0.1:${port}`)
+      .post('/mcp/w/crew')
+      .set({ Authorization: `Bearer ${token}`, Accept: 'application/json, text/event-stream' })
+      .set('mcp-session-id', sessionId ?? '')
+      .send({ jsonrpc: '2.0', id: 9, method: McpMethod.ToolsCall, params: { name: `${SERVER}__echo` } });
+
+    expect(lastCaller()).toMatchObject({ endpoint: EndpointKind.Workspace, workspace: 'crew' });
+  });
+
+  describe('on an open /mcp', () => {
+    beforeEach(async () => {
+      await store.updateSettings({ openMcp: true });
+      await install();
+    });
+
+    it('names the caller of a live key', async () => {
+      const client = await open('/mcp', ProtocolEra.Modern);
+      await client.callTool({ name: `${SERVER}__echo` });
+      expect(lastCaller()).toMatchObject(await keyCaller(token));
+    });
+
+    it.each([
+      ['no key', null],
+      ['a key that does not hold', 'mcpr_wrong'],
+    ])('lets a client with %s in, as nobody, with its headers', async (_what, key) => {
+      const client = await open('/mcp', ProtocolEra.Modern, { 'X-Agent-Id': 'scout' }, key);
+      await client.callTool({ name: `${SERVER}__echo` });
+      expect(lastCaller()).toEqual({
+        owner: 'anonymous',
+        endpoint: EndpointKind.Aggregate,
+        headers: { 'x-agent-id': 'scout' },
+      });
+    });
+
+    it('lets a client that sends two different keys in, as nobody', async () => {
+      const client = await open('/mcp', ProtocolEra.Modern, { 'x-api-key': 'mcpr_other' });
+      await client.callTool({ name: `${SERVER}__echo` });
+      expect(lastCaller()).toMatchObject({ owner: 'anonymous' });
+    });
+  });
+});

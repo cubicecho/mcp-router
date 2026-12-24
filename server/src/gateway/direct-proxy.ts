@@ -3,6 +3,7 @@ import { type McpServer, ProtocolError, ProtocolErrorCode } from '@cubicecho/mcp
 import { CallVia, ISOLATION_HANDLE } from '@mcp-router/shared';
 import type { Client } from '@modelcontextprotocol/client';
 import { relayedCall } from './call-options.ts';
+import { callerForwarder } from './caller-context.ts';
 import { EMPTY_COMPLETION, emptyOnMissing } from './capability.ts';
 import { McpMethod } from './mcp-method.ts';
 import { isolatedToolCall, withSessionTools } from './session-handles.ts';
@@ -99,8 +100,10 @@ export function registerDirect(mcp: McpServer, name: string, deps: ProxyDeps, se
 
     server.setRequestHandler('tools/call', async (req, ctx) => {
       const caller = callerOf(server, session, ctx);
+      const forward = callerForwarder(deps.forwarding);
+      // Readied here, past what the activity log records, so a forwarded header's value is never kept in it.
       const relay = (client: Client, sent: typeof req.params) =>
-        relayedCall(client, sent, caller, ctx, deps.callTimeoutMs(name));
+        relayedCall(client, forward(name, sent), caller, ctx, deps.callTimeoutMs(name));
       const recorded = {
         via: CallVia.Direct,
         method: McpMethod.ToolsCall,

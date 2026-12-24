@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { NAME_DEFAULTS, ROUTER_DEFAULTS } from './defaults.ts';
+import { CALLER_FORWARDING_DEFAULTS, NAME_DEFAULTS, ROUTER_DEFAULTS } from './defaults.ts';
 import { keyValueHintShape } from './registry.ts';
 
 // Schemas for the router's stored config: every settings, registry, server and workspace row is validated against
@@ -133,6 +133,26 @@ export const isolationSchema = z.enum([ISOLATION_SHARED, ISOLATION_HANDLE]);
 /** One of {@link ISOLATION_SHARED} or {@link ISOLATION_HANDLE}. */
 export type Isolation = z.infer<typeof isolationSchema>;
 
+/** Request headers that carry a caller's credentials to the router. No server is ever sent one. */
+export const CREDENTIAL_HEADERS: ReadonlySet<string> = new Set([
+  'authorization',
+  'x-api-key',
+  'cookie',
+  'proxy-authorization',
+]);
+
+/** The client request headers a server is sent with its caller, by name in any case; kept in lower case. */
+export const forwardHeadersSchema = z.array(
+  z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[a-z0-9!#$%&'*+.^_`|~-]+$/, 'must be a header name')
+    .refine((name) => !CREDENTIAL_HEADERS.has(name), {
+      error: ({ input }) => `"${input}" carries credentials and is never forwarded`,
+    }),
+);
+
 /** Names to string values: env vars, headers, prompt arguments. */
 export const stringMapSchema = z.record(z.string(), z.string());
 
@@ -253,6 +273,10 @@ export const serverConfigSchema = z
     callTimeoutMs: z.number().int().positive().optional(),
     /** How callers share the downstream instance; a workspace's instance follows its server's. */
     isolation: isolationSchema.default(ISOLATION_SHARED),
+    /** Tell the server who made each proxied request, in its `_meta`. */
+    forwardCaller: z.boolean().default(CALLER_FORWARDING_DEFAULTS.forwardCaller),
+    /** The client request headers sent with the caller. Empty sends none. */
+    forwardHeaders: forwardHeadersSchema.default(() => [...CALLER_FORWARDING_DEFAULTS.forwardHeaders]),
     /** OAuth sign-in for a remote server that asks for one; see {@link serverOAuthSchema}. */
     oauth: serverOAuthSchema.optional(),
     /** Set when the server was added from one found on the local network; see {@link discoveredFromSchema}. */

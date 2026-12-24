@@ -10,6 +10,7 @@ import {
 } from '@mcp-router/shared';
 import { afterEach, describe, expect, it } from 'vitest';
 import { registerAggregate } from '../aggregate-proxy.ts';
+import { EndpointKind } from '../caller-context.ts';
 import { PROXY_CAPABILITIES } from '../capability.ts';
 import { registerDirect } from '../direct-proxy.ts';
 import { McpEndpoint } from '../endpoint.ts';
@@ -253,7 +254,10 @@ describe('GatewayManager session handles', () => {
 function endpointOver(
   register: (server: McpServer, session: UpstreamSession | undefined, scope: EndpointScope) => void,
 ): McpEndpoint {
-  const scope: EndpointScope = { servers: () => [{ name: 'browser', key: BROWSER }] };
+  const scope: EndpointScope = {
+    servers: () => [{ name: 'browser', key: BROWSER }],
+    origin: () => ({ endpoint: EndpointKind.Aggregate }),
+  };
   const endpoint = new McpEndpoint({
     identify: () => ({ name: 'test', capabilities: PROXY_CAPABILITIES }),
     register: (server, session) => register(server, session, scope),

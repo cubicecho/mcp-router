@@ -41,6 +41,20 @@ export const ISOLATION_DEFAULTS: Readonly<IsolationSettings> = Object.freeze({
   maxHandlesPerInstance: 16,
 });
 
+/** What a server is told about who calls it through the router. */
+export interface CallerForwardingSettings {
+  /** Whether a server is told its caller at all. */
+  forwardCaller: boolean;
+  /** The client request headers passed on with the caller, by lower-case name. */
+  forwardHeaders: readonly string[];
+}
+
+/** What a server is told about its callers until its settings say otherwise, frozen. */
+export const CALLER_FORWARDING_DEFAULTS: Readonly<CallerForwardingSettings> = Object.freeze({
+  forwardCaller: true,
+  forwardHeaders: Object.freeze(['x-agent-id', 'x-run-id']),
+});
+
 /** How long the names in config files may be. */
 export interface NameSettings {
   /**

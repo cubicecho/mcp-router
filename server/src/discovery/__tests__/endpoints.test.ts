@@ -29,6 +29,8 @@ function remoteServer(name: string): ServerConfig {
     env: {},
     envMeta: {},
     isolation: 'shared',
+    forwardCaller: true,
+    forwardHeaders: [],
   };
 }
 
@@ -61,6 +63,8 @@ describe('the doors the router announces', () => {
       env: {},
       envMeta: {},
       isolation: 'shared',
+      forwardCaller: true,
+      forwardHeaders: [],
     });
     await store.saveServer({
       name: 'off',
@@ -70,6 +74,8 @@ describe('the doors the router announces', () => {
       env: {},
       envMeta: {},
       isolation: 'shared',
+      forwardCaller: true,
+      forwardHeaders: [],
     });
     await store.saveWorkspace({ name: 'Team', slug: 'team', enabled: true, members: {} });
     manager = new GatewayManager(() => store.getSettings());
