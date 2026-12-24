@@ -48,6 +48,7 @@ export const StartsOnTools: Story = {
     await expect(canvas.getByRole('tab', { name: 'Tools' })).toHaveAttribute('aria-selected', 'true');
     await expect(canvas.getByRole('heading', { name: 'Tools' })).toBeVisible();
     await expect(await canvas.findByRole('button', { name: /read_file/ })).toBeVisible();
+    await expect(canvas.getByText(/Runs show up in the Activity tab\./)).toBeVisible();
     for (const name of ['Resources', 'Prompts', 'Activity', 'Connect']) {
       await expect(canvas.getByRole('tab', { name })).toHaveAttribute('aria-selected', 'false');
     }
@@ -60,6 +61,7 @@ export const ShowsResourcesOnItsTab: Story = {
     await userEvent.click(canvas.getByRole('tab', { name: 'Resources' }));
     await expect(canvas.getByRole('tab', { name: 'Resources' })).toHaveAttribute('aria-selected', 'true');
     await expect(await canvas.findByRole('button', { name: /notes\.txt/ })).toBeVisible();
+    await expect(canvas.getByText(/Reads show up in the Activity tab\./)).toBeVisible();
     await expect(canvas.queryByRole('button', { name: /read_file/ })).not.toBeInTheDocument();
   },
 };
@@ -69,6 +71,7 @@ export const ShowsPromptsOnItsTab: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole('tab', { name: 'Prompts' }));
     await expect(await canvas.findByRole('button', { name: /summarise/ })).toBeVisible();
+    await expect(canvas.getByText(/Gets show up in the Activity tab\./)).toBeVisible();
   },
 };
 
@@ -88,6 +91,19 @@ const asAUser: NonNullable<Story['decorators']> = (Story) => (
   </CanManageProvider>
 );
 
+/**
+ * Opens the tabs that list capabilities and checks that none of them mentions the Activity tab.
+ *
+ * @param canvas - The story's queries.
+ */
+async function expectNoActivityText(canvas: ReturnType<typeof within>): Promise<void> {
+  for (const name of ['Tools', 'Resources', 'Prompts']) {
+    await userEvent.click(canvas.getByRole('tab', { name }));
+    await expect(canvas.getByRole('heading', { name })).toBeVisible();
+    await expect(canvas.queryByText(/Activity tab/)).not.toBeInTheDocument();
+  }
+}
+
 export const HidesAServersActivityFromAUser: Story = {
   decorators: asAUser,
   play: async ({ canvasElement }) => {
@@ -95,6 +111,7 @@ export const HidesAServersActivityFromAUser: Story = {
     await expect(await canvas.findByRole('button', { name: /read_file/ })).toBeVisible();
     await expect(canvas.getByRole('tab', { name: 'Connect' })).toBeVisible();
     await expect(canvas.queryByRole('tab', { name: 'Activity' })).not.toBeInTheDocument();
+    await expectNoActivityText(canvas);
   },
 };
 
@@ -107,6 +124,7 @@ export const HidesAWorkspacesActivityFromAUser: Story = {
     await expect(await canvas.findByRole('button', { name: /read_file/ })).toBeVisible();
     await expect(canvas.getByRole('tab', { name: 'Connect' })).toBeVisible();
     await expect(canvas.queryByRole('tab', { name: 'Activity' })).not.toBeInTheDocument();
+    await expectNoActivityText(canvas);
   },
 };
 

@@ -128,13 +128,14 @@ export function ResourcesCard({ scope }: ResourcesCardProps) {
   const rows = [...(data?.resources ?? []).map(toRow), ...(data?.resourceTemplates ?? []).map(templateToRow)];
   const description =
     scope.kind === SCOPE_WORKSPACE
-      ? 'Resources and resource templates exposed by the workspace aggregate, `<server>__`-namespaced. Expand one to read it — reads show up in the Activity tab.'
-      : 'Resources and resource templates exposed by the downstream server. Expand one to read it — reads show up in the Activity tab.';
+      ? 'Resources and resource templates exposed by the workspace aggregate, `<server>__`-namespaced. Expand one to read it.'
+      : 'Resources and resource templates exposed by the downstream server. Expand one to read it.';
 
   return (
     <CapabilityList
       title="Resources"
       description={description}
+      activityNote="Reads show up in the Activity tab."
       query={query}
       what="resources"
       emptySlot={<EmptyState compact title="No resources reported." />}

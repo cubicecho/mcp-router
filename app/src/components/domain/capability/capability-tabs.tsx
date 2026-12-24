@@ -38,7 +38,7 @@ export function CapabilityTabs(props: CapabilityTabsProps) {
   const view = props.view ?? ownView;
   const onViewChange = props.onViewChange ?? setOwnView;
   const requestedTab = view.tab ?? CapabilityTab.Tools;
-  const isHiddenTab = requestedTab === CapabilityTab.Activity && canManage === false;
+  const isHiddenTab = requestedTab === CapabilityTab.Activity && !canManage;
   const openTab = isHiddenTab ? CapabilityTab.Tools : requestedTab;
   const label = scope.kind === SCOPE_SERVER ? scope.name : scope.slug;
   const handleTabChange = (tab: string) => {

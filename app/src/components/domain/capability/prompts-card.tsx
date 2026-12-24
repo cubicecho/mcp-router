@@ -93,13 +93,14 @@ export function PromptsCard({ scope }: PromptsCardProps) {
   const prompts = data?.prompts ?? [];
   const description =
     scope.kind === SCOPE_WORKSPACE
-      ? 'Prompt templates exposed by the workspace aggregate, `<server>__`-namespaced. Expand one to fill its arguments and fetch the messages — gets show up in the Activity tab.'
-      : 'Prompt templates exposed by the downstream server. Expand one to fill its arguments and fetch the messages — gets show up in the Activity tab.';
+      ? 'Prompt templates exposed by the workspace aggregate, `<server>__`-namespaced. Expand one to fill its arguments and fetch the messages.'
+      : 'Prompt templates exposed by the downstream server. Expand one to fill its arguments and fetch the messages.';
 
   return (
     <CapabilityList
       title="Prompts"
       description={description}
+      activityNote="Gets show up in the Activity tab."
       query={query}
       what="prompts"
       emptySlot={<EmptyState compact title="No prompts reported." />}
