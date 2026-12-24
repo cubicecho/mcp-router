@@ -42,6 +42,12 @@ export const REGISTRY_SOURCE_CASES: RegistrySourceCase[] = [
     expected: { type: 'npm', package: '@scope/server-fs', version: '1.2.3' },
   },
   {
+    what: 'a command linked in node_modules/.bin, which does not name its package',
+    source: FROM_REGISTRY_AT_VERSION,
+    transport: stdio('node', '/data/servers/github/node_modules/.bin/github-mcp-server'),
+    expected: { type: 'remote' },
+  },
+  {
     what: 'a pinned PyPI package, whose version is the one it runs',
     source: FROM_REGISTRY,
     transport: stdio('uvx', 'mcp-server-time@2.0.0', '--utc'),
