@@ -208,6 +208,24 @@ describe('roles', () => {
     expect((await gql(`mutation { revokeApiKey(id: "${own[0].id}") }`, admin)).data.revokeApiKey).toBe(true);
   });
 
+  it('keeps one user’s keys from another', async () => {
+    const other = await signIn('other@example.com');
+    await makeKey(user, false);
+    const otherKey = await makeKey(other, false);
+    const keysOf = async (session: string) => (await gql('{ apiKeys { id ownerEmail } }', session)).data.apiKeys;
+
+    const otherKeys = await keysOf(other);
+    expect(await keysOf(user)).toMatchObject([{ ownerEmail: 'user@example.com' }]);
+    expect(otherKeys).toMatchObject([{ ownerEmail: 'other@example.com' }]);
+
+    const revokeOtherKey = `mutation { revokeApiKey(id: "${otherKeys[0].id}") }`;
+    expect(await codeOf(revokeOtherKey, user)).toBe(ErrorCode.NotFound);
+    expect(await codeOf('{ servers { name } }', otherKey)).toBeUndefined();
+
+    expect((await gql(revokeOtherKey, other)).data.revokeApiKey).toBe(true);
+    expect(await codeOf('{ servers { name } }', otherKey)).toBe(ErrorCode.Unauthenticated);
+  });
+
   it('applies a demotion on the next request, to the person’s keys too', async () => {
     const scoped = await makeKey(admin, true);
     const [adminId, userId] = [await idOf(admin), await idOf(user)];
