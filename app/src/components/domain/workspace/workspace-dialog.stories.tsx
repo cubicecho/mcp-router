@@ -123,6 +123,8 @@ export const ChoosesWhatAServerIsToldOfItsCallers: Story = {
     await expect(tell).toHaveTextContent('Same as the server (on)');
     await userEvent.click(tell);
     await userEvent.click(await body.findByRole('option', { name: 'Off' }));
+    // The closing list hides the dialog from assistive tech until it is gone.
+    await waitFor(() => expect(body.queryByRole('option')).not.toBeInTheDocument());
     await userEvent.click(dialog.getByRole('switch', { name: 'Choose the client headers to pass on' }));
     await userEvent.type(dialog.getByRole('textbox', { name: 'Client headers to pass on (one per line)' }), 'X-Tenant');
     await userEvent.click(dialog.getByRole('button', { name: 'Create workspace' }));
