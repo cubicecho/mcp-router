@@ -28,6 +28,8 @@ export interface CapabilityTabsProps {
 
 /**
  * The tools, resources, prompts, activity and connect tabs of one server or workspace, opened on Tools by default.
+ *
+ * @remarks
  * Activity is only there for whoever may manage servers; a view naming it opens Tools for anyone else.
  */
 export function CapabilityTabs(props: CapabilityTabsProps) {

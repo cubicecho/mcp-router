@@ -9,8 +9,7 @@ import { readsNoSecrets } from './secrets.ts';
 // Managing servers and workspaces (whose overrides replace a server's arguments) runs commands on the host, so it takes
 // `canManage`: an admin's session, or a key an admin gave that scope. Reading the activity log takes it too, since an
 // entry holds what some caller sent and got back. Everyone else reads without credentials (secrets.ts) and calls tools;
-// only an admin edits the settings, the people and sign-in, and only a person manages keys. Mutations are a whitelist,
-// so a new table's generated writes and every bulk form arrive shut.
+// only an admin edits the settings, the people and sign-in, and only a person manages keys.
 
 /** What someone who is no admin is told. */
 const ADMIN_ONLY = 'Only an admin can do this.';
@@ -129,6 +128,7 @@ export const permissions: PermissionsMap = {
   Workspace: { '*': readsNoSecrets },
   WorkspaceMember: { '*': readsNoSecrets },
   Mutation: {
+    // Mutations are a whitelist, so a new table's generated writes and every bulk form arrive shut.
     '*': deny,
     ...singleRowWrites('workspace', ALL_WRITES, isManager),
     ...singleRowWrites('workspaceMember', ALL_WRITES, isManager),
