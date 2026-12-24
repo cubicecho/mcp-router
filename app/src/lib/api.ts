@@ -1400,6 +1400,21 @@ export async function setUserRole(userId: string, role: UsersRoleEnum): Promise<
   await request(SetUserRoleMutationDocument, { userId, role });
 }
 
+const DeleteUserMutationDocument = graphql(`
+  mutation DeleteUser($userId: UUID!) {
+    deleteUser(userId: $userId)
+  }
+`);
+
+/**
+ * Deletes a person's account, with their sessions and API keys. Only for an admin.
+ *
+ * @param userId - The person.
+ */
+export async function deleteUser(userId: string): Promise<void> {
+  await request(DeleteUserMutationDocument, { userId });
+}
+
 /** Who the UI is signed in as. */
 export type Viewer = MeQuery['me'];
 

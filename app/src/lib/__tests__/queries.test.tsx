@@ -115,6 +115,7 @@ const OTHER_MUTATIONS = [
   'usePairSso',
   'useUnpairSso',
   'useSetUserRole',
+  'useDeleteUser',
   'useCreateApiKey',
   'useRevokeApiKey',
 ];
@@ -202,5 +203,21 @@ describe('useInvalidateServers', () => {
     });
 
     expect(stale).toEqual(Object.keys(SHOWS_SERVERS));
+  });
+});
+
+describe('useDeleteUser', () => {
+  it('marks the people and the API keys stale', async () => {
+    vi.spyOn(api, 'deleteUser').mockResolvedValue();
+    const queryClient = new QueryClient();
+    const showsPeople = [queryKeys.people, queryKeys.apiKeys];
+    for (const key of showsPeople) {
+      queryClient.setQueryData(key, []);
+    }
+
+    const { mutateAsync } = renderWith(queries.useDeleteUser, queryClient);
+    await act(() => mutateAsync('a-person'));
+
+    expect(showsPeople.map((key) => queryClient.getQueryState(key)?.isInvalidated)).toEqual([true, true]);
   });
 });
