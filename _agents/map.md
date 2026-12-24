@@ -20,7 +20,6 @@ flowchart LR
   router -->|SQL| db[(Postgres 18+)]
   router -->|stdio| child[Stdio servers: npx / uvx children]
   router -->|streamable HTTP| remote[Remote MCP servers]
-  router -->|HTTPS GET| registry[MCP registries]
   router -->|npm install| npm[npm / PyPI]
   router <-->|mDNS| lan[The LAN]
   router -->|OIDC| idp[OIDC provider]
@@ -36,7 +35,7 @@ npm workspaces, plus the site, which is not one.
 
 | Package | Is | Depends on |
 |---|---|---|
-| `shared/` (`@mcp-router/shared`) | the contract: zod schemas for config, registry responses and GraphQL input rules, and the types inferred from them | zod only |
+| `shared/` (`@mcp-router/shared`) | the contract: zod schemas for config and GraphQL input rules, and the types inferred from them | zod only |
 | `server/` (`@mcp-router/server`) | the router: Express 5, the MCP gateway, GraphQL, auth, discovery | `shared/` |
 | `app/` | the web UI: React 19, Vite, shadcn/ui, TanStack Router and Query | `shared/` |
 | `site/` | the project's landing and docs site (Eleventy), with its own `site/package.json` and lock file | nothing here |
@@ -62,7 +61,6 @@ At its root only the two entry points, `server/src/index.ts` and
 | `server/src/oauth/` | signing the router in to a remote server that needs a login: the OAuth client, its metadata and callback routes |
 | `server/src/gateway/` | downstream MCP connections, the `/mcp*` endpoints, sessions, activity log, the UI's try-it calls, reconciling to the config |
 | `server/src/installer/` | turns an install request into a server config (npm, PyPI, remote) |
-| `server/src/registry/` | client for MCP registries |
 | `server/src/discovery/` | LAN discovery: the router's endpoints and their mDNS announcements, and the servers found on the network |
 | `server/src/graphql/` | the management schema at `/graphql` and `/admin/mcp`: generated CRUD, hand-written fields, write hooks, permissions, operation limits |
 | `server/src/__tests__/` | tests of the entry points: booting `server/src/index.ts` as a process |
@@ -74,9 +72,8 @@ Flat files, one per part of the contract, all re-exported from `shared/src/index
 
 | File | Holds |
 |---|---|
-| `shared/src/config.ts` | config shapes: servers, workspaces, registries, settings |
+| `shared/src/config.ts` | config shapes: servers, workspaces, settings |
 | `shared/src/api.ts` | shapes the UI and GraphQL exchange: runtime state, install requests |
-| `shared/src/registry.ts` | MCP registry API responses |
 | `shared/src/wire.ts` | the HTTP statuses and error codes the router sends and the UI reads |
 | `shared/src/defaults.ts`, `shared/src/consts.ts` | defaults and constants both sides read |
 
@@ -138,7 +135,6 @@ The HTTP routes, all mounted in `server/src/http/app.ts::createApp`:
 | System | Direction | Through |
 |---|---|---|
 | Postgres 18+ | read and write | `server/src/db/`, `server/src/config/store.ts` |
-| MCP registries | read (HTTP GET) | `server/src/registry/client.ts` |
 | npm and PyPI | read: `npm install` into `DATA_DIR`, `uvx` at spawn | `server/src/installer/installer.ts` |
 | Downstream MCP servers | both: stdio children and streamable HTTP | `server/src/gateway/` via `@cubicecho/agent-mcp-pool` |
 | Remote servers' OAuth servers | both | `server/src/oauth/` |

@@ -54,8 +54,8 @@ these are the ones met while working on the code.
 ## Stories on a machine without fonts
 
 - **Symptom:** `npm test` stops in the stories with "Browser connection was closed while
-  running tests", each time at the same story (the Settings page and the install dialog
-  are two), and the story files after it never run.
+  running tests", each time at the same story (the Settings page is
+  one), and the story files after it never run.
   `app/src/components/layouts/app-layout.stories.tsx` may fail on a height instead.
 - **Cause:** with no fonts and no fontconfig file, Chromium aborts on some text
   (`SkFontMgr_FontConfigInterface.cpp: Not implemented`). `npx playwright install chromium`
