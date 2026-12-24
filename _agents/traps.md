@@ -14,8 +14,11 @@ these are the ones met while working on the code.
   tool's result unwrapped, when a downstream tool's `outputSchema` root is not an object
   (the GitHub MCP server lists some).
 - **Cause:** mcp-host wraps such a schema for 2025 clients, and the call's
-  `structuredContent` must be wrapped to match. That happens only when the result goes
-  out through `server.projectCallToolResult` with the schema the listing advertised.
+  `structuredContent` must be wrapped to match, which takes the schema the listing
+  advertised. mcp-host wraps a result the handler did not, but only with the schemas that
+  server instance has listed itself. A session that calls a tool before listing it has
+  none, so the proxies pass the endpoint's recorded schema to
+  `server.projectCallToolResult`; mcp-host leaves a result wrapped that way alone.
 - **Avoid it by:** returning every proxied `tools/call` through
   `server.projectCallToolResult(result, outputSchemas.of(...))`, as both proxies do; a new
   call path takes the schema from `server/src/gateway/output-schemas.ts::OutputSchemas`
