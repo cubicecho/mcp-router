@@ -211,6 +211,15 @@ export const ShowsAUserOnlyWhatTheyMayUse: Story = {
   },
 };
 
+export const OpensToolsForAUserFollowingAnActivityLink: Story = {
+  parameters: { route: '/servers/filesystem?tab=activity', api: USER_ROUTES },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole('tab', { name: 'Tools', selected: true })).toBeVisible();
+    await expect(canvas.queryByRole('tab', { name: 'Activity' })).not.toBeInTheDocument();
+  },
+};
+
 /** The stdio server as someone who may not manage it is answered: without its command or env. */
 function maskedServer() {
   const server = stdioServer();

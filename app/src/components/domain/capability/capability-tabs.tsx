@@ -7,6 +7,7 @@ import { ConnectCard } from '@/components/domain/endpoint/connect-card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { type CapabilityScope, SCOPE_SERVER } from '@/lib/api';
 import { endpointPath, endpointUrl } from '@/lib/endpoint';
+import { useCanManage } from '@/lib/viewer';
 import { CapabilityTab, type CapabilityView, isCapabilityTab } from './capability-view.ts';
 
 /** What the Connect tab says about the endpoint, per kind of scope. */
@@ -25,13 +26,20 @@ export interface CapabilityTabsProps {
   onViewChange?: ((view: CapabilityView) => void) | undefined;
 }
 
-/** The tools, resources, prompts, activity and connect tabs of one server or workspace, opened on Tools by default. */
+/**
+ * The tools, resources, prompts, activity and connect tabs of one server or workspace, opened on Tools by default.
+ * Activity is only there for whoever may manage servers; a view naming it opens Tools for anyone else.
+ */
 export function CapabilityTabs(props: CapabilityTabsProps) {
   const { scope } = props;
+  const canManage = useCanManage();
   // Held here only when the caller keeps no view of its own.
   const [ownView, setOwnView] = useState<CapabilityView>({});
   const view = props.view ?? ownView;
   const onViewChange = props.onViewChange ?? setOwnView;
+  const requestedTab = view.tab ?? CapabilityTab.Tools;
+  const isHiddenTab = requestedTab === CapabilityTab.Activity && canManage === false;
+  const openTab = isHiddenTab ? CapabilityTab.Tools : requestedTab;
   const label = scope.kind === SCOPE_SERVER ? scope.name : scope.slug;
   const handleTabChange = (tab: string) => {
     if (isCapabilityTab(tab)) {
@@ -40,12 +48,12 @@ export function CapabilityTabs(props: CapabilityTabsProps) {
   };
 
   return (
-    <Tabs value={view.tab ?? CapabilityTab.Tools} onValueChange={handleTabChange}>
+    <Tabs value={openTab} onValueChange={handleTabChange}>
       <TabsList>
         <TabsTrigger value={CapabilityTab.Tools}>Tools</TabsTrigger>
         <TabsTrigger value={CapabilityTab.Resources}>Resources</TabsTrigger>
         <TabsTrigger value={CapabilityTab.Prompts}>Prompts</TabsTrigger>
-        <TabsTrigger value={CapabilityTab.Activity}>Activity</TabsTrigger>
+        {canManage && <TabsTrigger value={CapabilityTab.Activity}>Activity</TabsTrigger>}
         <TabsTrigger value={CapabilityTab.Connect}>Connect</TabsTrigger>
       </TabsList>
       <TabsContent value={CapabilityTab.Tools}>
@@ -57,13 +65,15 @@ export function CapabilityTabs(props: CapabilityTabsProps) {
       <TabsContent value={CapabilityTab.Prompts}>
         <PromptsCard scope={scope} />
       </TabsContent>
-      <TabsContent value={CapabilityTab.Activity}>
-        <ActivityCard
-          scope={scope}
-          filters={{ outcome: view.outcome, method: view.method }}
-          onFiltersChange={(filters) => onViewChange({ ...view, ...filters })}
-        />
-      </TabsContent>
+      {canManage && (
+        <TabsContent value={CapabilityTab.Activity}>
+          <ActivityCard
+            scope={scope}
+            filters={{ outcome: view.outcome, method: view.method }}
+            onFiltersChange={(filters) => onViewChange({ ...view, ...filters })}
+          />
+        </TabsContent>
+      )}
       <TabsContent value={CapabilityTab.Connect}>
         <ConnectCard
           endpoint={endpointUrl(endpointPath(scope))}

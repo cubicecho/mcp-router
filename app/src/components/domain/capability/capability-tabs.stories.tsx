@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, within } from 'storybook/test';
+import { CanManageProvider } from '@/lib/viewer';
 import {
   FILESYSTEM_ID,
   RESEARCH_ID,
@@ -8,8 +9,9 @@ import {
   serverCapabilityAnswers,
   workspaceCapabilityAnswers,
 } from '@/storybook/fixtures';
-import type { ApiRoutes } from '@/storybook/mock-api';
+import { type ApiRoutes, apiRequest } from '@/storybook/mock-api';
 import { CapabilityTabs } from './capability-tabs.tsx';
+import { CapabilityTab } from './capability-view.ts';
 
 /**
  * Everything the five tabs ask of one server or workspace.
@@ -76,6 +78,46 @@ export const ShowsActivityOnItsTab: Story = {
     await userEvent.click(canvas.getByRole('tab', { name: 'Activity' }));
     await expect(await canvas.findByRole('button', { name: /tools\/call/ })).toBeVisible();
     await expect(canvas.getByRole('button', { name: 'Refresh' })).toBeVisible();
+  },
+};
+
+/** Shows the tabs as someone who may not manage servers sees them. */
+const asAUser: NonNullable<Story['decorators']> = (Story) => (
+  <CanManageProvider value={false}>
+    <Story />
+  </CanManageProvider>
+);
+
+export const HidesAServersActivityFromAUser: Story = {
+  decorators: asAUser,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole('button', { name: /read_file/ })).toBeVisible();
+    await expect(canvas.getByRole('tab', { name: 'Connect' })).toBeVisible();
+    await expect(canvas.queryByRole('tab', { name: 'Activity' })).not.toBeInTheDocument();
+  },
+};
+
+export const HidesAWorkspacesActivityFromAUser: Story = {
+  args: { scope: { kind: 'workspace', id: RESEARCH_ID, slug: 'research' } },
+  parameters: { api: capabilityRoutes('workspace') },
+  decorators: asAUser,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole('button', { name: /read_file/ })).toBeVisible();
+    await expect(canvas.getByRole('tab', { name: 'Connect' })).toBeVisible();
+    await expect(canvas.queryByRole('tab', { name: 'Activity' })).not.toBeInTheDocument();
+  },
+};
+
+export const OpensToolsWhenAUserFollowsAnActivityLink: Story = {
+  args: { view: { tab: CapabilityTab.Activity } },
+  decorators: asAUser,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole('button', { name: /read_file/ })).toBeVisible();
+    await expect(canvas.getByRole('tab', { name: 'Tools', selected: true })).toBeVisible();
+    await expect(apiRequest).not.toHaveBeenCalledWith('ServerActivity', expect.anything());
   },
 };
 

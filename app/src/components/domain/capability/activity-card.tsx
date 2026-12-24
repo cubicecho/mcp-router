@@ -17,7 +17,6 @@ import { endpointPath } from '@/lib/endpoint';
 import { formatAgo, formatDateTime } from '@/lib/format';
 import { useCapabilityActivity, useClearActivity } from '@/lib/queries';
 import { useToasts } from '@/lib/toast';
-import { useCanManage } from '@/lib/viewer';
 import { type ActivityFilters, isOutcomeFilter, OutcomeFilter } from './capability-view.ts';
 import { DataBlock } from './data-block.tsx';
 
@@ -109,11 +108,10 @@ export interface ActivityCardProps {
   onFiltersChange?: ((filters: ActivityFilters) => void) | undefined;
 }
 
-/** Card listing the recent MCP calls of a server or workspace, filterable by outcome and method. */
+/** Card listing the recent MCP calls of a server or workspace, for whoever may manage servers. */
 export function ActivityCard(props: ActivityCardProps) {
   const { scope } = props;
   const toasts = useToasts();
-  const canManage = useCanManage();
   const { data, isPending, error, refetch, isRefetching } = useCapabilityActivity(scope);
   const clear = useClearActivity(scope);
   // Held here only when the caller keeps no filters of its own.
@@ -153,25 +151,23 @@ export function ActivityCard(props: ActivityCardProps) {
             iconSlot={<RotateCwIcon />}
             content="Refresh"
           />
-          {canManage && (
-            <ConfirmButton
-              variant="outline"
-              size="sm"
-              loading={clear.isPending}
-              disabled={entries.length === 0}
-              aria-label="Clear activity"
-              title="Clear the activity log?"
-              description={
-                scope.kind === SCOPE_SERVER
-                  ? 'Every recorded call to this server is removed, including the failed ones you have not looked at.'
-                  : "Every recorded call through this workspace's members is removed, including the failed ones you have not looked at."
-              }
-              confirmLabel="Clear"
-              onConfirm={handleClear}
-              iconSlot={<Trash2 />}
-              content="Clear"
-            />
-          )}
+          <ConfirmButton
+            variant="outline"
+            size="sm"
+            loading={clear.isPending}
+            disabled={entries.length === 0}
+            aria-label="Clear activity"
+            title="Clear the activity log?"
+            description={
+              scope.kind === SCOPE_SERVER
+                ? 'Every recorded call to this server is removed, including the failed ones you have not looked at.'
+                : "Every recorded call through this workspace's members is removed, including the failed ones you have not looked at."
+            }
+            confirmLabel="Clear"
+            onConfirm={handleClear}
+            iconSlot={<Trash2 />}
+            content="Clear"
+          />
         </span>
       }
       description={
