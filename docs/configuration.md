@@ -203,7 +203,13 @@ A local stdio server installed from a registry:
   // Optional override of the global stdio idle shutdown (ms).
   "idleTimeoutMs": 600000,
   // Optional override of the global proxied tools/call timeout (ms).
-  "callTimeoutMs": 1800000
+  "callTimeoutMs": 1800000,
+  // Tell the server who made each request, in its _meta. On by default; see
+  // "Who is calling" in docs/api.md.
+  "forwardCaller": true,
+  // The client request headers sent along, in lower case. These two are the default; [] sends none.
+  // authorization, x-api-key, cookie and proxy-authorization are refused.
+  "forwardHeaders": ["x-agent-id", "x-run-id"]
 }
 ```
 
@@ -230,8 +236,8 @@ A remote server that is merely proxied (nothing installed):
 ### Workspaces — one row per workspace (custom aggregate)
 
 A **workspace** exposes a chosen subset of servers as its own aggregate at `/mcp/w/<slug>`. The `slug` is
-derived from the name. Each member may override the base server's `env`, `args`, or `headers` for that
-workspace only. Each member runs as an isolated downstream instance, so a
+derived from the name. Each member may override the base server's `env`, `args`, `headers`, `url`,
+`forwardCaller` or `forwardHeaders` for that workspace only. Each member runs as an isolated downstream instance, so a
 workspace can run a server that's globally disabled, and its overrides never touch the base server.
 
 ```jsonc
@@ -245,7 +251,8 @@ workspace can run a server that's globally disabled, and its overrides never tou
     "filesystem": {
       "enabled": true,
       "args": ["/data/servers/filesystem", "/srv/repo"],  // replaces base args
-      "env": { "READ_ONLY": "1" }                          // merged over base env
+      "env": { "READ_ONLY": "1" },                         // merged over base env
+      "forwardHeaders": ["x-tenant"]                       // replaces the base list; [] sends none
     }
   }
 }

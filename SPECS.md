@@ -53,16 +53,16 @@ mcp-router/
   name, enabled, source (registry | npm | pypi | remote), transport (stdio
   command/args | streamable-http url/headers), env (plaintext), envMeta (UI hints
   from the registry), idleTimeoutMs, callTimeoutMs, isolation (`shared`, the default, or `handle`: see
-  "Session handles" below), oauth (a remote's sign-in: typed-in
+  "Session handles" below), forwardCaller and forwardHeaders (see "Caller context" below), oauth (a remote's sign-in: typed-in
   clientId/clientSecret/scope, and the router-written clientInformation,
   redirectUri, tokens, tokensSavedAt — plaintext, never sent to the UI). npm packages install into
   `servers/<name>/` and run as `node <bin>`; pypi packages run as `uvx <pkg>`
   (uv resolves/caches on spawn, no install dir)
 - `workspaces` + `workspace_members` — one row per workspace (`workspaceConfigSchema`): name,
   slug, enabled, description; `members` — a map of server
-  name → `{ enabled, env?, args?, headers?, url? }`, stored as `workspace_members` rows by server id
+  name → `{ enabled, env?, args?, headers?, url?, forwardCaller?, forwardHeaders? }`, stored as `workspace_members` rows by server id
   (deleting a server deletes its memberships; a member naming no server is not stored). Overrides merge over the
-  base server config (`env`/`headers` shallow-merged, `args`/`url` replaced) for
+  base server config (`env`/`headers` shallow-merged, the rest replaced) for
   that workspace's instance only; `url` re-points a remote member's
   streamable-http endpoint (e.g. to scope a shared upstream to a workspace path);
   members whose server no longer exists are skipped
@@ -309,7 +309,7 @@ uses **explicit handles** instead:
   its instance's effective config, so a workspace member's handles are its own. `open_session` registers the row and
   the first call connects it. The pool never reaps one (idle 0): the handle's own clock does.
 - A handle is `ses_` plus 24 random bytes, bound to the credential that opened it (`key:<id>`, noted by the `/mcp`
-  guard; `anonymous` on an open `/mcp`). Unknown, expired, closed, another instance's and another caller's handles
+  guard; `anonymous` for a request without a key on an open `/mcp`). Unknown, expired, closed, another instance's and another caller's handles
   all get one tool error telling the model to call `open_session`; a call with none gets a tool error too.
 - A handle closes on `close_session`, after `ISOLATION_DEFAULTS.handleIdleTimeoutMs` (30 min) without a call, when
   its instance is removed, disabled or changes connection, when its server stops being `handle`, and at shutdown.
@@ -318,6 +318,33 @@ uses **explicit handles** instead:
 - Only `tools/call` is isolated. Listings, resources, prompts and completions go to the instance itself, and the
   UI's try-it calls reach it too. A handle instance's notifications are relayed only when pinned to its in-flight
   call (progress, log lines), never as a list change. The UI sets it from the server's edit dialog.
+
+#### Caller context (`forwardCaller`, issue #175)
+
+Every caller of a server shares one downstream connection, so a server can't tell them apart by itself. While
+`forwardCaller` is on, which it is by default, the router names the caller in `_meta` of each proxied request:
+
+- The block is `_meta["io.github.cubicecho.mcp-router/caller"]`: `owner` (`key:<id>` or `anonymous`), `keyName` and
+  `userId` when there are any, `endpoint` (`aggregate`, `server` or `workspace`), `workspace` (the slug) on a
+  workspace's endpoint, and `headers`. Its shape for a server's author is in [docs/api.md](docs/api.md#who-is-calling).
+- It goes on `tools/call`, `resources/read`, `prompts/get`, `completion/complete` and the four lists, on all three
+  endpoints and both protocol eras. A merged list asks each member with the caller and the trace only, not the rest
+  of the client's `_meta`. Subscriptions and `logging/setLevel` are not one caller's, so they carry none, and neither
+  do the UI's try-it calls or the router's own listings.
+- **Only the router writes it.** One a client sends is removed from every proxied request that relays the client's
+  `_meta`, with forwarding on or off. The rest of the client's `_meta` passes through.
+- `headers` holds the client request headers named in `forwardHeaders` (`x-agent-id` and `x-run-id` at first). Their
+  values are the client's own claims. `authorization`, `x-api-key`, `cookie` and `proxy-authorization` are refused in
+  the list. The values are added after the activity log has recorded the call, so it never holds them.
+- `traceparent` and `tracestate` go beside the block, un-prefixed, as W3C Trace Context has them: the pair in the
+  request's `_meta` if its `traceparent` is valid, else the pair in its HTTP headers, else a new sampled trace. The
+  router adds no span of its own. One request has one trace, however many servers it reaches.
+- A workspace member's `forwardCaller` and `forwardHeaders` replace the server's; left out, they follow it. All of it
+  is read per request, so an edit applies to the next one without a restart.
+- The SDK client caches `resources/read` by URI, and lists per connection, which would hand one caller another's
+  answer. For a server that is told its caller, a read bypasses that cache and a 1:1 list refreshes it.
+- On an open `/mcp` a key is optional, but one that is sent still names its caller. One that does not hold leaves the
+  request `anonymous`; nobody is refused.
 
 ---
 
@@ -463,8 +490,8 @@ an edited timeout is no reason to bounce a running child.
 **`2.3.0` closed [#60](https://github.com/cubicecho/agent-mcp-pool/issues/60)**,
 the hardcoded `clientInfo.version` of `0.1.0`. The pool now takes a
 `clientVersion` beside its `clientName`, and the router passes `SERVER_VERSION`
-— so `clientInfo`, which is the whole of what a dialled server learns about its
-caller and the only thing it can log or gate on, is now true in both halves
+— so `clientInfo`, which is the whole of what a dialled server learns about the
+router at connect (who made a request comes with each one: "Caller context"), is now true in both halves
 rather than one. A manager test calls a fixture tool that reads
 `getClientVersion()` back out of the child.
 
@@ -492,7 +519,7 @@ there was no `tools/list` drain on a connect to multiply. `connectTimeoutMs`
 here bounds spawn plus `initialize` and nothing else, which is what the setting
 claims, and after `2.4.3` that is what it would bound even with the drain on.
 The paginated walk the router *does* do is on a proxied request rather than on a
-connect, so the budget is not in that path either. It is the pool's own walk
+connect, so the budget is not in that path either. It was the pool's own walk
 since `3.16.0` (`listAllPrompts`/`listAllResources`/`listAllResourceTemplates`,
 [#108](https://github.com/cubicecho/agent-mcp-pool/issues/108), beside
 `listAllTools`), which replaced `gateway/pagination.ts`: a downstream that
@@ -501,7 +528,9 @@ recorded on an aggregate, an error on a per-server listing — where the local
 walk looped on a repeated cursor to a 100-page cap and returned the short list
 with a console warning. A gateway that hands a client a truncated list has told
 it something false that looks true; a failure lands in the server's activity
-log, where it can be seen. `2.4.4`'s fix to `resultText` — embedded resources and resource
+log, where it can be seen. The proxied lists carry `_meta`, which those take no
+parameter for, so `gateway/paged-lists.ts` walks them with the same guards; the
+management listings still use the pool's. `2.4.4`'s fix to `resultText` — embedded resources and resource
 links reaching a model as `[resource content]` — is likewise out of reach: that
 helper flattens a tool result into a string for an agent loop, and this repo
 forwards `CallToolResult` untouched.
@@ -838,8 +867,19 @@ Design notes and the mDNS convention are in `@cubicecho/mcp-discovery`'s SPECS.m
 
 - [x] H1 `isolation: 'shared' | 'handle'` on a server (column, shared schema, `EditServerInput`, edit dialog).
 - [x] H2 Handle instances in the manager (`gateway/handles.ts`), the session tools and the handle argument on both
-  proxies (`gateway/session-handles.ts`), the request's owner from the `/mcp` guard (`core/request-owner.ts`).
+  proxies (`gateway/session-handles.ts`), the request's owner from the `/mcp` guard (`core/request-caller.ts`).
 - [ ] H3 A per-workspace-member override of `isolation`.
 - [ ] H4 Implicit keying for a client that won't carry a handle: per 2025 session, per key, or by header.
 - [ ] H5 Live handles and their instances in the UI.
 - [ ] H6 agent-mcp-pool ends a dropped HTTP row's session itself, so the router's DELETE can go.
+
+### Phase 11 — Caller context (issue #175)
+
+- [x] C1 `forwardCaller` and `forwardHeaders` on a server and a workspace member (columns, shared schema, GraphQL
+  inputs, both dialogs).
+- [x] C2 The caller in `_meta` of every proxied request (`gateway/caller-context.ts`), a claimed one removed, and a
+  key read on an open `/mcp`.
+- [x] C3 Trace context passed on, or started (`gateway/trace-context.ts`).
+- [ ] C4 `listAll*` in agent-mcp-pool take `_meta`, so `gateway/paged-lists.ts` can go.
+- [ ] C5 A caller on the UI's try-it calls.
+- [ ] C6 OpenTelemetry spans of the router's own.

@@ -100,7 +100,8 @@ them.
 All three speak streamable HTTP and take an API key, as `Authorization: Bearer <api-key>` or `x-api-key`, and nothing
 else: a UI session never opens them. When an admin turns on `openMcp` (**Open /mcp without a key** in Settings) they
 are open without a key, but only while the router's address (`PUBLIC_URL`, or localhost) is a private one;
-`routerStatus.mcpOpen` says whether it is in effect. Otherwise no key or a dead one is a `401`, two different keys a
+`routerStatus.mcpOpen` says whether it is in effect. A key sent to an open endpoint still says who is calling, and one
+that does not hold is ignored. Otherwise no key or a dead one is a `401`, two different keys a
 `400`. `/graphql` and `/admin/mcp` always need a session or a key.
 
 | Endpoint | Purpose |
@@ -118,6 +119,42 @@ or a session, answers a request with neither with a `401`, and permissions decid
 
 Refused requests on these endpoints answer with a JSON body `{ "error": "...", "code": "...", "detail": "..." }` and
 the status the code maps to (`NOT_FOUND` 404, `UNAUTHENTICATED` 401, …).
+
+### Who is calling
+
+The router tells each server who made a request, so one server can treat its callers differently. It is on for every
+server until **Tell the server who is calling** is turned off in the server's edit dialog, or for one workspace in the
+workspace's overrides. A server reads it from the request's `_meta`:
+
+```jsonc
+"_meta": {
+  "io.github.cubicecho.mcp-router/caller": {
+    "owner": "key:0197c1f0-…",       // the API key's id, or "anonymous" on an open /mcp
+    "keyName": "build agent",        // left out without a key
+    "userId": "0197c1ee-…",          // the key's owner; left out when no person owns it
+    "endpoint": "workspace",         // "aggregate", "server" or "workspace"
+    "workspace": "coding-assistant", // the slug, on a workspace's endpoint only
+    "headers": { "x-run-id": "42" }  // the allow-listed headers the client sent
+  },
+  "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
+  "tracestate": "vendor=1"           // only when the client sent one
+}
+```
+
+It comes with `tools/call`, `resources/read`, `prompts/get`, `completion/complete` and the four list requests.
+Subscriptions, `logging/setLevel` and the calls made from the router's own UI carry no caller.
+
+- **Trust it only from the router.** The router removes a caller block a client sends, so a client can't pretend to be
+  someone else through it. Anyone who reaches your server some other way can send whatever they like. Give the
+  server a token of its own, set it as a header on the server in the router, and believe the block only on requests
+  that carry it.
+- **`headers` are the client's own claims.** The router passes their values on as sent. Use them to label or group, never
+  to decide what a caller may do; `owner` is what the router checked.
+- **Use `owner` or `userId` as the key, not `keyName`.** Two keys can have the same name.
+- **Keep lists the same for every caller.** Clients cache what a server lists, and the router keeps each tool's output
+  schema from the latest list, whoever asked for it. Refuse the call instead of hiding the tool.
+- **`traceparent` and `tracestate`** are [W3C Trace Context](https://www.w3.org/TR/trace-context/): the client's, from its
+  request's `_meta` or else its HTTP headers, or a new trace the router starts.
 
 ## Discovery
 
