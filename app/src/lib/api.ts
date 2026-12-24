@@ -265,6 +265,8 @@ graphql(`
     idleTimeoutMs
     callTimeoutMs
     isolation
+    forwardCaller
+    forwardHeaders
     discovered
   }
 
@@ -304,6 +306,8 @@ graphql(`
     args
     headers
     url
+    forwardCaller
+    forwardHeaders
     server {
       name
     }
@@ -520,14 +524,18 @@ function workspaceViewOf(row: WorkspaceFieldsFragment, members: WorkspaceMemberR
  * @returns One input per member.
  */
 export function memberInputs(members: Record<string, WorkspaceMemberView>): WorkspaceSave['members'] {
-  return Object.values(members).map(({ serverId, enabled, env, args, headers, url }) => ({
-    serverId,
-    enabled,
-    ...(env === undefined ? {} : { env }),
-    ...(args === undefined ? {} : { args }),
-    ...(headers === undefined ? {} : { headers }),
-    ...(url === undefined ? {} : { url }),
-  }));
+  return Object.values(members).map(
+    ({ serverId, enabled, env, args, headers, url, forwardCaller, forwardHeaders }) => ({
+      serverId,
+      enabled,
+      ...(env === undefined ? {} : { env }),
+      ...(args === undefined ? {} : { args }),
+      ...(headers === undefined ? {} : { headers }),
+      ...(url === undefined ? {} : { url }),
+      ...(forwardCaller === undefined ? {} : { forwardCaller }),
+      ...(forwardHeaders === undefined ? {} : { forwardHeaders }),
+    }),
+  );
 }
 
 const RouterStatusQueryDocument = graphql(`

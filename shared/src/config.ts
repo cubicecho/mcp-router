@@ -147,7 +147,7 @@ export const forwardHeadersSchema = z.array(
     .string()
     .trim()
     .toLowerCase()
-    .regex(/^[a-z0-9!#$%&'*+.^_`|~-]+$/, 'must be a header name')
+    .regex(/^[a-z0-9!#$%&'*+.^_`|~-]+$/, { error: ({ input }) => `"${input}" is not a header name` })
     .refine((name) => !CREDENTIAL_HEADERS.has(name), {
       error: ({ input }) => `"${input}" carries credentials and is never forwarded`,
     }),

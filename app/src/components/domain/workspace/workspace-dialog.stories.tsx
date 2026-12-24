@@ -111,6 +111,33 @@ export const SavesAUrlOverrideOnlyOnceItDiffers: Story = {
   },
 };
 
+export const ChoosesWhatAServerIsToldOfItsCallers: Story = {
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body);
+    const dialog = within(await body.findByRole('dialog', { name: 'New workspace' }));
+    await userEvent.type(dialog.getByRole('textbox', { name: /^Workspace name/ }), 'Backend');
+    await userEvent.click(await dialog.findByRole('switch', { name: 'Include docs' }));
+    await userEvent.click(dialog.getByRole('button', { name: 'Overrides' }));
+
+    const tell = dialog.getByRole('combobox', { name: 'Tell the server who is calling' });
+    await expect(tell).toHaveTextContent('Same as the server (on)');
+    await userEvent.click(tell);
+    await userEvent.click(await body.findByRole('option', { name: 'Off' }));
+    await userEvent.click(dialog.getByRole('switch', { name: 'Choose the client headers to pass on' }));
+    await userEvent.type(dialog.getByRole('textbox', { name: 'Client headers to pass on (one per line)' }), 'X-Tenant');
+    await userEvent.click(dialog.getByRole('button', { name: 'Create workspace' }));
+
+    await waitFor(() =>
+      expect(apiRequest).toHaveBeenCalledWith(SAVE, {
+        input: expect.objectContaining({
+          members: [{ serverId: DOCS_ID, enabled: true, forwardCaller: false, forwardHeaders: ['x-tenant'] }],
+        }),
+        memberLimit: MEMBER_LIMIT,
+      }),
+    );
+  },
+};
+
 export const RejectsANameThatMakesNoUrl: Story = {
   play: async ({ args, canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body);

@@ -224,6 +224,8 @@ export function serverRow(server: InstalledServer): ServerRowFieldsFragment {
     idleTimeoutMs: config.idleTimeoutMs ?? null,
     callTimeoutMs: config.callTimeoutMs ?? null,
     isolation: config.isolation,
+    forwardCaller: config.forwardCaller,
+    forwardHeaders: config.forwardHeaders,
     discovered: config.discovered ?? null,
   };
 }
@@ -477,6 +479,8 @@ export function workspaceMemberRows(view: WorkspaceView): WorkspaceMemberFieldsF
     args: member.args ?? null,
     headers: member.headers ?? null,
     url: member.url ?? null,
+    forwardCaller: member.forwardCaller ?? null,
+    forwardHeaders: member.forwardHeaders ?? null,
     server: { name },
   }));
 }

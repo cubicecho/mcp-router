@@ -1,4 +1,5 @@
 import {
+  CALLER_FORWARDING_DEFAULTS,
   ISOLATION_HANDLE,
   ISOLATION_SHARED,
   type ServerTransport,
@@ -24,6 +25,7 @@ import { Textarea } from '@/components/ui/textarea';
 import type { InstalledServer, InstallInput } from '@/lib/api';
 import { argsFromLines } from '@/lib/arg-lines';
 import { formatCount } from '@/lib/format';
+import { forwardHeadersError, forwardHeadersFromLines } from '@/lib/forward-headers';
 import { importPastedServer } from '@/lib/json-config';
 import { type KeyValueRow, recordToRows, rowsToRecord } from '@/lib/key-value';
 import { useCheckServerOAuth, useInstallServer, useUpdateServer } from '@/lib/queries';
@@ -69,6 +71,10 @@ interface ServerFormValues {
   oauthClientSecret: string;
   /** Whether each caller opens sessions of its own (`isolation: 'handle'`) instead of sharing the server. */
   isolatedSessions: boolean;
+  /** Whether the server is told who makes each request. */
+  forwardCaller: boolean;
+  /** The client request headers sent with the caller, one per line. */
+  forwardHeadersText: string;
 }
 
 /** What differs between the two tabs when the form is read. */
@@ -238,6 +244,8 @@ export function ServerDialog({ open, onOpenChange, server }: ServerDialogProps) 
     oauthClientId: server?.oauth?.clientId ?? '',
     oauthClientSecret: '',
     isolatedSessions: server?.config.isolation === ISOLATION_HANDLE,
+    forwardCaller: server?.config.forwardCaller ?? CALLER_FORWARDING_DEFAULTS.forwardCaller,
+    forwardHeadersText: (server?.config.forwardHeaders ?? CALLER_FORWARDING_DEFAULTS.forwardHeaders).join('\n'),
   };
 
   const form = useAppForm({
@@ -257,6 +265,8 @@ export function ServerDialog({ open, onOpenChange, server }: ServerDialogProps) 
             id: server.id,
             transport: built,
             isolation: value.isolatedSessions ? ISOLATION_HANDLE : ISOLATION_SHARED,
+            forwardCaller: value.forwardCaller,
+            forwardHeaders: forwardHeadersFromLines(value.forwardHeadersText),
             ...(env !== undefined ? { env } : {}),
             ...(oauthClient !== undefined ? { oauthClient } : {}),
           });
@@ -504,12 +514,30 @@ export function ServerDialog({ open, onOpenChange, server }: ServerDialogProps) 
           </Tabs>
 
           {isEdit && (
-            <SwitchField
-              form={form}
-              name="isolatedSessions"
-              label="A session per agent"
-              description="For a server that keeps state between calls, such as a browser. Agents call open_session and pass the handle on every call, so two agents never drive the same instance. Turning this off closes the open sessions."
-            />
+            <>
+              <SwitchField
+                form={form}
+                name="isolatedSessions"
+                label="A session per agent"
+                description="For a server that keeps state between calls, such as a browser. Agents call open_session and pass the handle on every call, so two agents never drive the same instance. Turning this off closes the open sessions."
+              />
+              <SwitchField
+                form={form}
+                name="forwardCaller"
+                label="Tell the server who is calling"
+                description="Sends the API key's name, its user, the workspace and a trace id with every request, but never the key itself. Turn this off for a server you don't want to have them."
+              />
+              <TextareaField
+                form={form}
+                name="forwardHeadersText"
+                label="Client headers to pass on (one per line)"
+                rows={3}
+                className="font-mono"
+                placeholder="none"
+                description="Headers from the client's own request, sent along with who is calling. The client sets their values, so the server can't rely on them as proof. Headers that carry credentials are never passed on."
+                validators={{ onChange: ({ value }) => forwardHeadersError(value) }}
+              />
+            </>
           )}
         </form>
       }

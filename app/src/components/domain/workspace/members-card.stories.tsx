@@ -123,6 +123,8 @@ export const NamesEveryKindOfOverride: Story = {
           serverId: DOCS_ID,
           headers: { Authorization: 'Bearer abc' },
           url: 'https://docs.example.test/mcp/research',
+          forwardCaller: false,
+          forwardHeaders: [],
         },
       },
     }),
@@ -133,6 +135,8 @@ export const NamesEveryKindOfOverride: Story = {
     await expect(canvas.getByText('args')).toBeVisible();
     await expect(canvas.getByText('headers')).toBeVisible();
     await expect(canvas.getByText('url')).toBeVisible();
+    await expect(canvas.getByText('caller')).toBeVisible();
+    await expect(canvas.getByText('client headers')).toBeVisible();
   },
 };
 

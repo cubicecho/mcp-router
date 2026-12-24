@@ -1,7 +1,14 @@
 import { slugify, TRANSPORT_STDIO, TRANSPORT_STREAMABLE_HTTP, type WorkspaceMember } from '@mcp-router/shared';
 import { useStore } from '@tanstack/react-form';
 import { type ReactElement, useMemo, useState } from 'react';
-import { InputField, SwitchField, TextareaField, useAppForm } from '@/components/app-form';
+import {
+  InputField,
+  SelectField,
+  type SelectOption,
+  SwitchField,
+  TextareaField,
+  useAppForm,
+} from '@/components/app-form';
 import { DialogLayout } from '@/components/dialog-layout';
 import { ConnectCard } from '@/components/domain/endpoint/connect-card';
 import { EmptyState } from '@/components/empty-state';
@@ -20,9 +27,54 @@ import {
 } from '@/lib/api';
 import { argsFromLines } from '@/lib/arg-lines';
 import { endpointPath, endpointUrl } from '@/lib/endpoint';
+import { forwardHeadersError, forwardHeadersFromLines } from '@/lib/forward-headers';
 import { useSaveWorkspace, useServers } from '@/lib/queries';
 import { serverLabel } from '@/lib/server-name';
 import { useToasts } from '@/lib/toast';
+
+/** A member that follows its server on who is told of a caller. */
+const FORWARD_FOLLOW = 'follow' as const;
+/** A member whose server is told who calls it. */
+const FORWARD_ON = 'on' as const;
+/** A member whose server is not. */
+const FORWARD_OFF = 'off' as const;
+
+/** What each choice saves; undefined leaves the override out. */
+const FORWARD_CALLER_BY_CHOICE = {
+  [FORWARD_FOLLOW]: undefined,
+  [FORWARD_ON]: true,
+  [FORWARD_OFF]: false,
+} as const satisfies Record<string, boolean | undefined>;
+
+/** One choice of the select. */
+type ForwardChoice = keyof typeof FORWARD_CALLER_BY_CHOICE;
+
+/**
+ * Finds the choice a stored member shows.
+ *
+ * @param [forwardCaller] - The member's override.
+ * @returns `follow` when it has none.
+ */
+function forwardChoiceOf(forwardCaller?: boolean): ForwardChoice {
+  if (forwardCaller === undefined) {
+    return FORWARD_FOLLOW;
+  }
+  return forwardCaller ? FORWARD_ON : FORWARD_OFF;
+}
+
+/**
+ * Lists the choices for one member.
+ *
+ * @param server - The member's server, whose own setting the first choice names.
+ * @returns The select's options.
+ */
+function forwardOptions(server: InstalledServer): SelectOption[] {
+  return [
+    { value: FORWARD_FOLLOW, label: `Same as the server (${server.config.forwardCaller ? 'on' : 'off'})` },
+    { value: FORWARD_ON, label: 'On' },
+    { value: FORWARD_OFF, label: 'Off' },
+  ];
+}
 
 /**
  * One server's membership while editing: whether it is in the workspace, and its
@@ -39,6 +91,12 @@ interface MemberDraft {
   args: string;
   headers: string;
   url: string;
+  /** Whether the server is told who calls it through this workspace. */
+  forwardCaller: ForwardChoice;
+  /** Whether the member names its own client headers, instead of following the server. */
+  ownForwardHeaders: boolean;
+  /** Those headers, one per line; blank sends none. */
+  forwardHeaders: string;
 }
 
 /**
@@ -80,6 +138,17 @@ const linesToRecord = (text: string): Record<string, string> => {
 const FORM_ID = 'workspace-form';
 
 /**
+ * Says what is wrong with a member's own client headers.
+ *
+ * @param [draft] - The member.
+ * @returns The message, or undefined when they are valid or are not going to be saved.
+ */
+function ownHeadersError(draft: MemberDraft | undefined): string | undefined {
+  const isSaved = draft?.included === true && draft.ownForwardHeaders;
+  return isSaved ? forwardHeadersError(draft.forwardHeaders) : undefined;
+}
+
+/**
  * Turns a workspace's stored members into the drafts the form edits.
  *
  * @param members - The stored members, by server name.
@@ -94,6 +163,9 @@ const toDrafts = (members: Record<string, WorkspaceMember>): MemberDraft[] =>
     args: (member.args ?? []).join('\n'),
     headers: recordToLines(member.headers),
     url: member.url ?? '',
+    forwardCaller: forwardChoiceOf(member.forwardCaller),
+    ownForwardHeaders: member.forwardHeaders !== undefined,
+    forwardHeaders: (member.forwardHeaders ?? []).join('\n'),
   }));
 
 /**
@@ -137,6 +209,13 @@ function buildMembers(drafts: MemberDraft[], servers: InstalledServer[]): Record
       if (isNewUrl) {
         member.url = url;
       }
+    }
+    const forwardCaller = FORWARD_CALLER_BY_CHOICE[draft.forwardCaller];
+    if (forwardCaller !== undefined) {
+      member.forwardCaller = forwardCaller;
+    }
+    if (draft.ownForwardHeaders) {
+      member.forwardHeaders = forwardHeadersFromLines(draft.forwardHeaders);
     }
     result[server.config.name] = member;
   }
@@ -228,11 +307,16 @@ export function WorkspaceDialog({ open, onOpenChange, workspace, onSaved }: Work
           args: '',
           headers: '',
           url: baseUrl,
+          forwardCaller: FORWARD_FOLLOW,
+          ownForwardHeaders: false,
+          forwardHeaders: '',
         });
       }
       return;
     }
     form.setFieldValue(`members[${index}].included`, on);
+    // An error only counts while the member is in the workspace, so leaving it out clears it.
+    form.validateField(`members[${index}].forwardHeaders`, 'change');
     const needsBaseUrl = on && baseUrl !== '' && !members[index]?.url;
     if (needsBaseUrl) {
       form.setFieldValue(`members[${index}].url`, baseUrl);
@@ -324,62 +408,103 @@ export function WorkspaceDialog({ open, onOpenChange, workspace, onSaved }: Work
                       server={server}
                       included={values.members[index]?.included ?? false}
                       enabled={values.members[index]?.enabled ?? true}
-                      open={expanded === serverName}
+                      open={expanded === serverName || ownHeadersError(values.members[index]) !== undefined}
                       onToggle={(on) => toggleMember(server, on)}
                       onOpenChange={(open) => setExpanded(open ? serverName : null)}
                       overridesSlot={
-                        transport.type === TRANSPORT_STDIO ? (
-                          <>
+                        <>
+                          {transport.type === TRANSPORT_STDIO ? (
+                            <>
+                              <TextareaField
+                                form={form}
+                                name={`members[${index}].env`}
+                                label="Env overrides (KEY=VALUE per line)"
+                                labelClassName="font-sans text-xs"
+                                description="Merged over the server's env; workspace values win."
+                                rows={3}
+                                placeholder="API_KEY=workspace-specific-value"
+                                className="font-mono"
+                                descriptionClassName="font-sans"
+                              />
+                              <TextareaField
+                                form={form}
+                                name={`members[${index}].args`}
+                                label="Arguments (one per line)"
+                                labelClassName="font-sans text-xs"
+                                description="Replaces the server's args entirely when set."
+                                rows={3}
+                                placeholder="leave blank to use the server defaults"
+                                className="font-mono"
+                                descriptionClassName="font-sans"
+                              />
+                            </>
+                          ) : (
+                            <>
+                              <InputField
+                                form={form}
+                                name={`members[${index}].url`}
+                                label="URL override"
+                                labelClassName="font-sans text-xs"
+                                description="Replaces the server's URL for this workspace — e.g. append a path to scope a shared upstream. Leave as the base URL to inherit it."
+                                placeholder={
+                                  transport.type === TRANSPORT_STREAMABLE_HTTP
+                                    ? transport.url
+                                    : 'https://example.com/mcp'
+                                }
+                                className="font-mono"
+                                descriptionClassName="font-sans"
+                              />
+                              <TextareaField
+                                form={form}
+                                name={`members[${index}].headers`}
+                                label="Header overrides (KEY=VALUE per line)"
+                                labelClassName="font-sans text-xs"
+                                description="Merged over the server's request headers."
+                                rows={3}
+                                placeholder="Authorization=Bearer workspace-token"
+                                className="font-mono"
+                                descriptionClassName="font-sans"
+                              />
+                            </>
+                          )}
+                          <SelectField
+                            form={form}
+                            name={`members[${index}].forwardCaller`}
+                            label="Tell the server who is calling"
+                            labelClassName="font-sans text-xs"
+                            options={forwardOptions(server)}
+                          />
+                          <SwitchField
+                            form={form}
+                            name={`members[${index}].ownForwardHeaders`}
+                            label="Choose the client headers to pass on"
+                            description="When off, the server's own list is used."
+                            listeners={{
+                              onChange: () => {
+                                form.validateField(`members[${index}].forwardHeaders`, 'change');
+                              },
+                            }}
+                          />
+                          {values.members[index]?.ownForwardHeaders && (
                             <TextareaField
                               form={form}
-                              name={`members[${index}].env`}
-                              label="Env overrides (KEY=VALUE per line)"
+                              name={`members[${index}].forwardHeaders`}
+                              label="Client headers to pass on (one per line)"
                               labelClassName="font-sans text-xs"
-                              description="Merged over the server's env; workspace values win."
+                              description="Replaces the server's list. Leave blank to pass none on."
                               rows={3}
-                              placeholder="API_KEY=workspace-specific-value"
+                              placeholder="none"
                               className="font-mono"
                               descriptionClassName="font-sans"
+                              validators={{
+                                onChange: ({ value, fieldApi }) => {
+                                  const draft = fieldApi.form.getFieldValue(`members[${index}]`);
+                                  return ownHeadersError({ ...draft, forwardHeaders: value });
+                                },
+                              }}
                             />
-                            <TextareaField
-                              form={form}
-                              name={`members[${index}].args`}
-                              label="Arguments (one per line)"
-                              labelClassName="font-sans text-xs"
-                              description="Replaces the server's args entirely when set."
-                              rows={3}
-                              placeholder="leave blank to use the server defaults"
-                              className="font-mono"
-                              descriptionClassName="font-sans"
-                            />
-                          </>
-                        ) : (
-                          <>
-                            <InputField
-                              form={form}
-                              name={`members[${index}].url`}
-                              label="URL override"
-                              labelClassName="font-sans text-xs"
-                              description="Replaces the server's URL for this workspace — e.g. append a path to scope a shared upstream. Leave as the base URL to inherit it."
-                              placeholder={
-                                transport.type === TRANSPORT_STREAMABLE_HTTP ? transport.url : 'https://example.com/mcp'
-                              }
-                              className="font-mono"
-                              descriptionClassName="font-sans"
-                            />
-                            <TextareaField
-                              form={form}
-                              name={`members[${index}].headers`}
-                              label="Header overrides (KEY=VALUE per line)"
-                              labelClassName="font-sans text-xs"
-                              description="Merged over the server's request headers."
-                              rows={3}
-                              placeholder="Authorization=Bearer workspace-token"
-                              className="font-mono"
-                              descriptionClassName="font-sans"
-                            />
-                          </>
-                        )
+                          )}
+                        </>
                       }
                     />
                   );

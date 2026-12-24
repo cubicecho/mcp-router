@@ -116,6 +116,40 @@ describe('WorkspaceDialog', () => {
     );
   });
 
+  it('resends what a member is told of its callers, an empty list of client headers included', async () => {
+    const user = userEvent.setup();
+    const updateSpy = vi.spyOn(api, 'saveWorkspace').mockResolvedValue(workspace({ name: 'Acme' }));
+    const member = { enabled: true, forwardCaller: true, forwardHeaders: [], serverId: ECHO_ID };
+    renderDialog({ ...WORKSPACE, members: { 'io.github.echo': member } });
+
+    await screen.findByRole('switch', { name: 'Include io.github.echo' });
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => expect(updateSpy).toHaveBeenCalledTimes(1));
+    expect(updateSpy).toHaveBeenCalledWith(expect.objectContaining({ members: [member] }));
+  });
+
+  it.each(['Choose the client headers to pass on', 'Include io.github.echo'])(
+    'keeps a refused client header in sight, and lets "%s" drop it',
+    async (toggle) => {
+      const user = userEvent.setup();
+      const updateSpy = vi.spyOn(api, 'saveWorkspace').mockResolvedValue(workspace({ name: 'Acme' }));
+      renderDialog(WORKSPACE);
+      await user.click(await screen.findByRole('button', { name: 'Overrides' }));
+      await user.click(screen.getByRole('switch', { name: 'Choose the client headers to pass on' }));
+      await user.type(screen.getByLabelText('Client headers to pass on (one per line)'), 'Cookie');
+
+      await user.click(screen.getByRole('button', { name: 'Overrides' }));
+      expect(screen.getByText('"cookie" carries credentials and is never forwarded')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+
+      await user.click(screen.getByRole('switch', { name: toggle }));
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      await waitFor(() => expect(updateSpy).toHaveBeenCalledTimes(1));
+      expect(JSON.stringify(updateSpy.mock.calls)).not.toContain('cookie');
+    },
+  );
+
   it('sends an emptied description as null so the server clears it, and reports the saved workspace', async () => {
     const user = userEvent.setup();
     const saved = workspace({ name: 'Acme', slug: 'acme' });
