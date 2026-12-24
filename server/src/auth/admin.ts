@@ -191,7 +191,8 @@ export async function setUserRole(db: DB, userId: string, role: Role): Promise<U
  *
  * @param db - The database.
  * @param userId - The person.
- * @throws NOT_FOUND for nobody, CONFLICT for the last admin.
+ * @throws NOT_FOUND for nobody.
+ * @throws CONFLICT for the last admin.
  *
  * @remarks
  * Someone a provider still lets in gets a new account when they sign in again.

@@ -1407,9 +1407,12 @@ const DeleteUserMutationDocument = graphql(`
 `);
 
 /**
- * Deletes a person's account, with their sessions and API keys. Only for an admin.
+ * Deletes a person's account, with their sessions and API keys.
  *
  * @param userId - The person.
+ *
+ * @remarks
+ * Only for an admin.
  */
 export async function deleteUser(userId: string): Promise<void> {
   await request(DeleteUserMutationDocument, { userId });

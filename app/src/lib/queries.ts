@@ -621,8 +621,7 @@ export function useSetUserRole() {
 /**
  * Deletes a person's account.
  *
- * @returns The mutation; takes the person's id, and invalidates every sign-in query and the API keys,
- * which go with their owner.
+ * @returns The mutation; takes the person's id, and invalidates every sign-in query and the API keys.
  */
 export function useDeleteUser() {
   const invalidate = useInvalidate();
