@@ -209,9 +209,9 @@ After setup, people sign in two ways:
   minutes. Use it to sign in on another device. The same card changes your address while nothing has verified it.
 
 **Removing someone.** Remove them at the provider first, then delete their account in **Settings → People**. The router
-talks to a provider only when someone signs in, so removing them there does not end their sessions or API keys here, and
-deleting only the account here lets them sign in again and get a new one. Deleting an account ends its sessions and
-deletes its API keys at once. The last admin can't be deleted.
+asks a provider about a person only when they sign in, so removing them there does not end their sessions or API keys
+here, and deleting only the account here lets them sign in again and get a new one. Deleting an account ends its
+sessions and deletes its API keys at once. The last admin can't be deleted.
 
 **Recovery.** `node server/src/recover.ts` (in Docker: `docker compose exec mcp-router node server/src/recover.ts`)
 prints a one-time sign-in link for the oldest admin. It makes no account. Whoever can run it can already read the
