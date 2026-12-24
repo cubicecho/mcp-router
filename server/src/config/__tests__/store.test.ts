@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { hostname, tmpdir } from 'node:os';
 import path from 'node:path';
 import { hostSlug } from '@cubicecho/mcp-discovery';
-import { DEFAULT_REGISTRY, type ServerConfig } from '@mcp-router/shared';
+import type { ServerConfig } from '@mcp-router/shared';
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestDb, createTestStore, resetTestDb } from '../../db/__tests__/test-db.ts';
@@ -52,11 +52,10 @@ describe('ConfigStore', () => {
     vi.restoreAllMocks();
   });
 
-  it('seeds settings and the official registry on first run, with no router token: callers use API keys', async () => {
+  it('seeds settings on first run, with no router token: callers use API keys', async () => {
     expect(store.getSettings().authToken).toBeNull();
     const [row] = await database.db.select().from(settings);
     expect(row?.authToken).toBeNull();
-    expect(store.getRegistries()).toEqual([DEFAULT_REGISTRY]);
   });
 
   it('names the router after its hostname on first run, then keeps the name', async () => {

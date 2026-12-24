@@ -58,7 +58,7 @@ export const CALLER_FORWARDING_DEFAULTS: Readonly<CallerForwardingSettings> = Ob
 /** How long the names in config files may be. */
 export interface NameSettings {
   /**
-   * Longest server name, registry name, workspace slug or instance id, in characters. Each is a route segment or a
+   * Longest server name, workspace slug or instance id, in characters. Each is a route segment or a
    * file name.
    */
   idNameMaxChars: number;

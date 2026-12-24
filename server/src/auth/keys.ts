@@ -48,7 +48,7 @@ export interface ApiKeySummary {
   lastUsedAt: Date | null;
   /** Where a key carried over from the old router token came from, or null for one made in the UI. */
   importedFrom: ImportedFrom | null;
-  /** Whether it may manage servers, workspaces and registries. */
+  /** Whether it may manage servers and workspaces. */
   canManage: boolean;
   /** Whose it is, by address. Null for one carried over from the old router token. */
   ownerEmail: string | null;
@@ -63,7 +63,7 @@ export interface CreatedApiKey {
   apiKey: ApiKeySummary;
 }
 
-/** The scope an admin may give a key: managing servers, workspaces and registries. */
+/** The scope an admin may give a key: managing servers and workspaces. */
 const MANAGE_SCOPE = 'manage-servers';
 
 /**
@@ -299,16 +299,15 @@ export type EnvironmentKeyChange = (typeof EnvironmentKeyChange)[keyof typeof En
 
 /** What boot logs for each change, or null for none. */
 export const ENVIRONMENT_KEY_NOTICES: Readonly<Record<EnvironmentKeyChange, string | null>> = {
-  [EnvironmentKeyChange.Created]:
-    'MCP_ROUTER_API_KEY is now an API key that manages servers, workspaces and registries',
+  [EnvironmentKeyChange.Created]: 'MCP_ROUTER_API_KEY is now an API key that manages servers and workspaces',
   [EnvironmentKeyChange.Replaced]: 'MCP_ROUTER_API_KEY changed: its old value no longer works',
   [EnvironmentKeyChange.Removed]: 'MCP_ROUTER_API_KEY is unset: the key it set was removed',
   [EnvironmentKeyChange.Unchanged]: null,
 };
 
 /**
- * Makes the key `MCP_ROUTER_API_KEY` sets agree with the variable: the router's own key, which manages servers,
- * workspaces and registries with no one signed in, the way an orchestrator such as ai-router calls it.
+ * Makes the key `MCP_ROUTER_API_KEY` sets agree with the variable: the router's own key, which manages servers
+ * and workspaces with no one signed in, the way an orchestrator such as ai-router calls it.
  *
  * @param db - The database.
  * @param token - The variable's value, or undefined when it is unset.

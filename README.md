@@ -1,8 +1,7 @@
 # MCP Router
 
 One endpoint for every MCP server. MCP Router installs
-[Model Context Protocol](https://modelcontextprotocol.io) servers from registries (by default the
-[official registry](https://registry.modelcontextprotocol.io)), from npm or from PyPI. It runs them for you,
+[Model Context Protocol](https://modelcontextprotocol.io) servers from npm or PyPI. It runs them for you,
 or proxies remote ones, and serves every one of them over streamable HTTP:
 
 - **Per-server routes:** each installed server at `http://host:3000/mcp/<name>`
@@ -129,7 +128,7 @@ which deletes its data.
 
 ### Upgrading from 3.x: roles
 
-- **Only an admin manages the router**: servers, workspaces, registries, settings, providers and people. The first
+- **Only an admin manages the router**: servers, workspaces, settings, providers and people. The first
   person to sign in is the admin, and makes others admins in **Settings → People**. Everyone else uses what is there:
   they see servers without their commands, env or headers, call their tools, and keep keys of their own.
 - **A key no longer manages servers.** An agent that installs or edits them through `/admin/mcp` needs a new key, made
@@ -233,11 +232,11 @@ is refused, and a router moved to a public address closes it by itself. A client
 it. `/graphql` and `/admin/mcp` always need a
 session or a key. On `/graphql` and
 `/admin/mcp` a key is an agent: it reads and uses what is there, and manages
-servers, workspaces and registries only when an admin made it with that scope.
+servers and workspaces only when an admin made it with that scope.
 
 **Running headless.** To have another service, such as ai-router, manage the router without anyone opening its UI,
 set `MCP_ROUTER_API_KEY` to a random value (`openssl rand -hex 32`, at least 32 characters) and give the same value
-to the other service. On every start the router makes it an API key that manages servers, workspaces and registries,
+to the other service. On every start the router makes it an API key that manages servers and workspaces,
 with no account behind it: nobody has to set the router up first. It can't change settings, people or keys. Change
 the variable and the old value stops working at the next start; unset it and the key is removed. It is listed under
 **Settings → API keys** as `MCP_ROUTER_API_KEY` and can't be revoked there. People can still set the router up and
@@ -375,14 +374,14 @@ The main environment variables:
 | `OPEN_SETUP` | `true` lets anyone who can reach the router set it up, with no code, for 15 minutes after it starts |
 | `OIDC_ISSUER` / `OIDC_CLIENT_ID` / `OIDC_CLIENT_SECRET` | Sign in through this OIDC provider (or pair one from the login page) |
 | `TRUST_PROXY` | How many proxies to believe `X-Forwarded-For` from, for the sign-in throttle |
-| `MCP_ROUTER_API_KEY` | Optional. An API key that manages servers, workspaces and registries with no one signed in, for ai-router and other services. 32+ characters: `openssl rand -hex 32` |
+| `MCP_ROUTER_API_KEY` | Optional. An API key that manages servers and workspaces with no one signed in, for ai-router and other services. 32+ characters: `openssl rand -hex 32` |
 | `MCP_ROUTER_TOKEN` | Optional. Imported on boot as an API key with this value |
 | `PORT` / `HOST` | Where to listen (default `3000` on all interfaces) |
 | `DATABASE_URL` | Required. The `postgres://` (or `postgresql://`) URL of the router's Postgres |
 | `DATA_DIR` | Where installed server packages and caches live (`/data` in the image) |
 
-Everything else (`DB_CONNECT_TIMEOUT_MS`, the keep-alive timeouts, what the settings, registries, servers and
-workspaces hold, upgrading and backups) is in [docs/configuration.md](docs/configuration.md). The GraphQL management API and the MCP
+Everything else (`DB_CONNECT_TIMEOUT_MS`, the keep-alive timeouts, what the settings, servers and workspaces
+hold, upgrading and backups) is in [docs/configuration.md](docs/configuration.md). The GraphQL management API and the MCP
 endpoints are in [docs/api.md](docs/api.md).
 
 ## Security notes

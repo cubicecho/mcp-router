@@ -15,7 +15,6 @@ import { registerDirect } from '../direct-proxy.ts';
 import { type EndpointIdentity, McpEndpoint } from '../endpoint.ts';
 import { mergeInstructions } from '../instructions.ts';
 import { McpMethod } from '../mcp-method.ts';
-import { OutputSchemas } from '../output-schemas.ts';
 import { SubscriptionLedger } from '../subscriptions.ts';
 import type { ProxyDeps } from '../track.ts';
 import type { UpstreamSession } from '../upstream.ts';
@@ -129,7 +128,7 @@ function clientOf(methods: Partial<DownstreamSdkClient>): DownstreamSdkClient {
  *
  * @param fakeClient - The client every call is made against; null when `overrides.withClient` supplies its own.
  * @param [overrides] - The deps a test replaces.
- * @returns The deps, with a subscription ledger and an output-schema record of their own.
+ * @returns The deps, with a subscription ledger of their own.
  */
 function stubDeps(fakeClient: Partial<DownstreamSdkClient> | null, overrides: Partial<ProxyDeps> = {}): ProxyDeps {
   // A ledger of its own, so the sessions of one test count against each other and no other test's.
@@ -141,7 +140,6 @@ function stubDeps(fakeClient: Partial<DownstreamSdkClient> | null, overrides: Pa
     callTimeoutMs: () => 60_000,
     holdSubscription: (name, uri, session) => ledger.hold(name, uri, session),
     releaseSubscription: (name, uri, session) => ledger.release(name, uri, session),
-    outputSchemas: new OutputSchemas(),
     isolation: () => ISOLATION_SHARED,
     forwarding: () => null,
     openHandle: () => Promise.reject(new Error('not isolated')),

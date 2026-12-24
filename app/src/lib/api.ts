@@ -4,9 +4,7 @@ import {
   ErrorCode,
   HttpStatus,
   type PromptGetRequest,
-  type RegistryServerEntry,
   type ResourceReadRequest,
-  registryServerEntrySchema,
   type ServerConfig,
   type ServerSource,
   type ServerTransport,
@@ -990,109 +988,6 @@ export async function clearActivity(scope: CapabilityScope): Promise<void> {
   await request(ClearWorkspaceActivityMutationDocument, { id: scope.id });
 }
 
-const RegistriesQueryDocument = graphql(`
-  query Registries($limit: Int) {
-    registries(limit: $limit, orderBy: { name: { direction: asc, priority: 0 } }) {
-      id
-      name
-      url
-    }
-  }
-`);
-
-/** A configured registry. */
-export interface RegistryView {
-  id: string;
-  name: string;
-  url: string;
-}
-
-/**
- * Lists the configured registries.
- *
- * @returns Each registry's name and URL.
- */
-export async function listRegistries(): Promise<RegistryView[]> {
-  return (await request(RegistriesQueryDocument, { limit: PAGE_DEFAULTS.registriesPerPage })).registries;
-}
-
-const CreateRegistryMutationDocument = graphql(`
-  mutation CreateRegistry($name: String!, $url: String!) {
-    createRegistry(values: { name: $name, url: $url }) {
-      id
-      name
-      url
-    }
-  }
-`);
-
-/**
- * Adds a registry.
- *
- * @param registry - Its name and URL.
- * @returns The registry as saved.
- */
-export async function createRegistry(registry: { name: string; url: string }): Promise<RegistryView> {
-  return (await request(CreateRegistryMutationDocument, registry)).createRegistry;
-}
-
-const DeleteRegistryMutationDocument = graphql(`
-  mutation DeleteRegistry($id: UUID!) {
-    deleteRegistry(where: { id: { eq: $id } }) {
-      id
-    }
-  }
-`);
-
-/**
- * Removes a registry.
- *
- * @param id - The registry's id.
- */
-export async function deleteRegistry(id: string): Promise<void> {
-  await request(DeleteRegistryMutationDocument, { id });
-}
-
-const RegistryServersQueryDocument = graphql(`
-  query RegistryServers($registry: String!, $search: String, $cursor: String, $limit: Int) {
-    registryServers(registry: $registry, search: $search, cursor: $cursor, limit: $limit) {
-      servers
-      nextCursor
-    }
-  }
-`);
-
-/** One page of a registry search. */
-export interface RegistryPage {
-  /** The entries, read through the shared registry schema. */
-  servers: RegistryServerEntry[];
-  /** Pass it back for the next page; null on the last. */
-  nextCursor: string | null;
-}
-
-/**
- * Searches one registry's servers.
- *
- * @param registry - The registry's name.
- * @param [params] - Search text, page cursor and page size; an empty one is left out.
- * @returns One page of entries.
- */
-export async function searchRegistryServers(
-  registry: string,
-  params: { search?: string; cursor?: string; limit?: number } = {},
-): Promise<RegistryPage> {
-  const { registryServers } = await request(RegistryServersQueryDocument, {
-    registry,
-    search: params.search || null,
-    cursor: params.cursor || null,
-    limit: params.limit ?? null,
-  });
-  return {
-    servers: registryServers.servers.map((entry) => registryServerEntrySchema.parse(entry)),
-    nextCursor: registryServers.nextCursor,
-  };
-}
-
 const WorkspacesQueryDocument = graphql(`
   query Workspaces($limit: Int, $memberLimit: Int) {
     workspaces(limit: $limit, orderBy: { name: { direction: asc, priority: 0 } }) {
@@ -1630,7 +1525,7 @@ export interface CreateApiKeyInput {
   name: string;
   /** Days until it stops working; null or left out, it never expires. */
   expiresInDays?: number | null;
-  /** Whether it may manage servers, workspaces and registries. Only an admin may ask for it. */
+  /** Whether it may manage servers and workspaces. Only an admin may ask for it. */
   canManage?: boolean;
 }
 

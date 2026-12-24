@@ -4,7 +4,7 @@ import { UsersRoleEnum } from '@/__generated__/graphql';
 import { AppLayout } from '@/components/layouts/app-layout';
 import { AppBarItem, SidebarItem } from '@/components/sidebar';
 import { Button } from '@/components/ui/button';
-import { Layers, Library, LogOut, Server, Settings } from '@/components/ui/icons';
+import { Layers, LogOut, Server, Settings } from '@/components/ui/icons';
 import { useThemePreference } from '@/components/ui/theme-preference';
 import { ToastProvider } from '@/components/ui/toast';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -28,7 +28,6 @@ const NAV_ITEMS = [
   { to: '/', label: 'Servers', icon: Server, placement: 'main' },
   { to: '/browse', label: 'Browse', icon: CompassIcon, placement: 'main' },
   { to: '/workspaces', label: 'Workspaces', icon: Layers, placement: 'main' },
-  { to: '/registries', label: 'Registries', icon: Library, placement: 'main' },
   { to: '/settings', label: 'Settings', icon: Settings, placement: 'footer' },
 ] as const;
 
@@ -81,7 +80,7 @@ function RootComponent() {
 }
 
 /** The pages only someone who may manage servers has a use for. */
-const MANAGER_PATHS: ReadonlySet<string> = new Set(['/browse', '/registries']);
+const MANAGER_PATHS: ReadonlySet<string> = new Set(['/browse']);
 
 /**
  * The signed-in app: the layout with its navigation, the running-servers status, who is signed in, the sign-out button
@@ -102,7 +101,7 @@ function AppFrame() {
       ? pathname === '/' || pathname.startsWith('/servers/')
       : pathname === to || pathname.startsWith(`${to}/`);
 
-  /** Browse and Registries are for installing. */
+  /** Browse is for installing. */
   const isShown = ({ to }: { to: string }) => canManage || MANAGER_PATHS.has(to) === false;
 
   return (

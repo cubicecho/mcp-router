@@ -87,7 +87,6 @@ export function registerDirect(mcp: McpServer, name: string, deps: ProxyDeps, se
             const all =
               (await emptyOnMissing(() => withClient(caller, (c) => listEveryTool(c, forward.params(name, {}))))) ?? [];
             deps.recordToolCount(name, all.length);
-            deps.outputSchemas.record(name, all);
             return { tools: withSessionTools(name, all) };
           }
           // A missing capability means "no tools", so the old count is cleared;
@@ -96,7 +95,6 @@ export function registerDirect(mcp: McpServer, name: string, deps: ProxyDeps, se
             withClient(caller, (c) => c.listTools(forward.params(name, req.params), forward.listOptions(name))),
           );
           deps.recordToolCount(name, result?.tools.length ?? 0);
-          deps.outputSchemas.record(name, result?.tools ?? []);
           return result ?? { tools: [] };
         },
       ),
@@ -116,11 +114,9 @@ export function registerDirect(mcp: McpServer, name: string, deps: ProxyDeps, se
       };
       return track(deps, name, recorded, async () => {
         const isIsolated = deps.isolation(name) === ISOLATION_HANDLE;
-        const result = isIsolated
+        return isIsolated
           ? await isolatedToolCall(deps, name, req.params, caller, relay)
           : await withClient(caller, (c) => relay(c, req.params));
-        // Through the instance's codec: a 2025 client is owed `{ result }` where the listing wrapped the schema.
-        return server.projectCallToolResult(result, deps.outputSchemas.of(name, req.params.name));
       });
     });
   }

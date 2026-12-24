@@ -28,7 +28,7 @@ export const ErrorCode = {
   Conflict: 'CONFLICT',
   /** The server's own failure. GraphQL masks an unexpected error with it, as the kit's ErrorCode does. */
   Internal: 'INTERNAL_SERVER_ERROR',
-  /** A downstream MCP server, a registry or npm answered with a failure or could not be reached. */
+  /** A downstream MCP server answered with a failure or could not be reached. */
   UpstreamFailed: 'UPSTREAM_FAILED',
   /** A downstream server is backed off after crashing. */
   Unavailable: 'UNAVAILABLE',

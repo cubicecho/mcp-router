@@ -2,9 +2,29 @@
   "type": "diff",
   "version": "9",
   "dialect": "postgres",
-  "id": "99d2fc50-5a03-485e-9349-20e0b11287ed",
-  "prevIds": ["fac53dd2-de94-46ee-b1ca-222d4977362d"],
+  "id": "11650a54-44b4-4236-9b48-054426df4ef5",
+  "prevIds": ["457ddeec-7d8c-4daa-8f9c-eec89da9f12b"],
   "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "servers", "forward_caller"],
+      "writes": [
+        "s|col|public.servers.forward_caller",
+        "n|col|public.servers.forward_caller",
+        "e|col|public.servers.forward_caller"
+      ],
+      "reads": ["n|tbl|public.servers", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "servers", "forward_headers"],
+      "writes": [
+        "s|col|public.servers.forward_headers",
+        "n|col|public.servers.forward_headers",
+        "e|col|public.servers.forward_headers"
+      ],
+      "reads": ["n|tbl|public.servers", "n|sch|public"]
+    },
     {
       "statementType": "add_column",
       "statementTarget": ["column", "public", "workspace_members", "forward_caller"],
@@ -27,6 +47,38 @@
     }
   ],
   "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "servers",
+        "name": "forward_caller",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "true",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "servers",
+        "name": "forward_headers",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'[\"x-agent-id\",\"x-run-id\"]'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
     {
       "op": "create",
       "row": {

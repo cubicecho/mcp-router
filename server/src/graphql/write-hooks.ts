@@ -1,6 +1,5 @@
 import { badInput, errorMessage } from '@cubicecho/server-kit/graphql';
 import {
-  registrySchema,
   serverConfigSchema,
   settingsFileSchema,
   workspaceConfigSchema,
@@ -182,7 +181,6 @@ export const writeHooks: OnWriteConfig = {
   servers: checkedTable(rowSchemaCheck(serverConfigSchema, 'Server')),
   workspaces: checkedTable(rowSchemaCheck(workspaceRow, 'Workspace')),
   workspaceMembers: checkedTable(rowSchemaCheck(workspaceMemberSchema, 'Workspace member')),
-  registries: checkedTable(rowSchemaCheck(registrySchema, 'Registry')),
   settings: {
     ...checkedTable(rowSchemaCheck(settingsFileSchema, 'Settings')),
     before: refuseLockedSettings,

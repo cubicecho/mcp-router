@@ -1,6 +1,4 @@
-import { notFound } from '@cubicecho/server-kit/graphql';
-import { type DiscoveryResponse, type Registry, setDismissedRequestSchema } from '@mcp-router/shared';
-import { GraphQLJSON } from '@vantreeseba/drizzle-graphql';
+import { type DiscoveryResponse, setDismissedRequestSchema } from '@mcp-router/shared';
 import { eq } from 'drizzle-orm';
 import { GraphQLBoolean, type GraphQLFieldConfigMap, GraphQLNonNull, GraphQLString } from 'graphql';
 import type { Context } from '../../core/context.ts';
@@ -8,8 +6,8 @@ import { parseOrThrow } from '../../core/validation.ts';
 import { SETTINGS_ROW_ID, settings } from '../../db/tables/settings.ts';
 import { withDismissed } from '../../discovery/lan-servers.ts';
 import { routerStatus } from '../../gateway/router-status.ts';
-import { handField, type PageArgs, page, pageSize } from '../hand-field.ts';
-import { LanDiscoveryType, RegistryServerPageType, ReloadResultType, RouterStatusType } from '../types.ts';
+import { handField, type PageArgs, page } from '../hand-field.ts';
+import { LanDiscoveryType, ReloadResultType, RouterStatusType } from '../types.ts';
 import { settleWrite } from '../write-hooks.ts';
 
 /** The arguments of `lanServers`. */
@@ -19,40 +17,6 @@ type LanArgs = PageArgs;
 interface DismissArgs {
   key: string;
   dismissed: boolean;
-}
-
-/** The arguments of `registryServers`. */
-interface RegistryListArgs extends PageArgs {
-  registry: string;
-  search?: string | null;
-  cursor?: string | null;
-}
-
-/** The arguments of `registryServer`. */
-interface RegistryEntryArgs {
-  registry: string;
-  name: string;
-}
-
-/** The `registry` argument of the registry fields. */
-const REGISTRY_ARG = {
-  registry: { type: new GraphQLNonNull(GraphQLString), description: "The configured registry's name." },
-};
-
-/**
- * Finds a configured registry, as the installer does.
- *
- * @param ctx - The request.
- * @param name - The registry's name.
- * @returns It.
- * @throws NOT_FOUND when there is none.
- */
-function requireRegistry(ctx: Context, name: string): Registry {
-  const registry = ctx.store.getRegistry(name);
-  if (registry === undefined) {
-    throw notFound(`Unknown registry "${name}".`);
-  }
-  return registry;
 }
 
 /**
@@ -67,7 +31,7 @@ function lanDiscovery(ctx: Context, limit: number | null | undefined): Discovery
 }
 
 /**
- * The router-wide queries: its status, the registries it browses and the servers found on the network.
+ * The router-wide queries: its status and the servers found on the network.
  *
  * @returns The fields, for the Query root.
  */
@@ -84,36 +48,6 @@ export function systemQueries(): GraphQLFieldConfigMap<unknown, Context> {
         'The MCP servers other hosts on the local network advertise, and whether each was added or dismissed.',
       paged: true,
       resolve: ({ limit }, ctx) => lanDiscovery(ctx, limit),
-    }),
-    registryServers: handField<RegistryListArgs>({
-      type: new GraphQLNonNull(RegistryServerPageType),
-      description: "A page of a configured registry's servers, searched by name. Install one with `installServer`.",
-      args: {
-        ...REGISTRY_ARG,
-        search: { type: GraphQLString, description: 'Matches part of a server name.' },
-        cursor: { type: GraphQLString, description: "The previous page's nextCursor." },
-      },
-      paged: true,
-      resolve: async ({ registry, search, cursor, limit }, ctx) => {
-        const listed = await ctx.registryClient.listServers(requireRegistry(ctx, registry), {
-          search: search ?? undefined,
-          cursor: cursor ?? undefined,
-          limit: pageSize(limit),
-        });
-        return { servers: listed.servers, nextCursor: listed.metadata?.nextCursor ?? null };
-      },
-    }),
-    registryServer: handField<RegistryEntryArgs>({
-      type: new GraphQLNonNull(GraphQLJSON),
-      description: 'One entry of a registry, with its packages and remotes, as the registry API returns it.',
-      args: {
-        ...REGISTRY_ARG,
-        name: {
-          type: new GraphQLNonNull(GraphQLString),
-          description: 'Its name in the registry, e.g. io.github.owner/repo.',
-        },
-      },
-      resolve: ({ registry, name }, ctx) => ctx.registryClient.getServer(requireRegistry(ctx, registry), name),
     }),
   };
 }

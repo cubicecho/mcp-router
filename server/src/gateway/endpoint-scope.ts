@@ -4,7 +4,6 @@ import type { InstanceKey, ScopedServer } from './instance-key.ts';
 import { mergeInstructions } from './instructions.ts';
 import type { GatewayManager } from './manager.ts';
 import { namespaceNotification } from './notifications.ts';
-import type { OutputSchemas } from './output-schemas.ts';
 import type { UpstreamNotification } from './upstream.ts';
 
 /** For one endpoint: which servers it exposes, by name, and which instance each one reaches. */
@@ -52,10 +51,9 @@ export function globalScope(manager: GatewayManager): EndpointScope {
  *
  * @param manager - Where the calls, tool counts and activity end up.
  * @param scope - Maps each exposed name to its instance.
- * @param outputSchemas - The endpoint's record of what its tools answer.
  * @returns The deps, taking server names as the endpoint exposes them.
  */
-export function scopedDeps(manager: GatewayManager, scope: EndpointScope, outputSchemas: OutputSchemas): AggregateDeps {
+export function scopedDeps(manager: GatewayManager, scope: EndpointScope): AggregateDeps {
   return {
     withClient: (name, run, caller) => manager.withClient(keyFor(scope, name), run, caller),
     isolation: (name) => manager.isolation(keyFor(scope, name)),
@@ -72,7 +70,6 @@ export function scopedDeps(manager: GatewayManager, scope: EndpointScope, output
     callTimeoutMs: (name) => manager.callTimeoutMs(keyFor(scope, name)),
     holdSubscription: (name, uri, session) => manager.holdSubscription(keyFor(scope, name), uri, session),
     releaseSubscription: (name, uri, session) => manager.releaseSubscription(keyFor(scope, name), uri, session),
-    outputSchemas,
     serverNames: () => scopeNames(scope),
   };
 }

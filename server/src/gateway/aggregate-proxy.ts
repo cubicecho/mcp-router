@@ -115,7 +115,6 @@ export function registerAggregate(mcp: McpServer, deps: AggregateDeps, session?:
       // A missing capability is "no tools", so any old count is cleared; collect() skips any other failure.
       const all = await emptyOnMissing(() => listEveryTool(client, forward.params(name, {})));
       deps.recordToolCount(name, all?.length ?? 0);
-      deps.outputSchemas.record(name, all ?? []);
       const listed = deps.isolation(name) === ISOLATION_HANDLE ? withSessionTools(name, all ?? []) : (all ?? []);
       return listed.map((tool) => namespaceTool(name, tool));
     });
@@ -139,11 +138,7 @@ export function registerAggregate(mcp: McpServer, deps: AggregateDeps, session?:
         const result = isIsolated
           ? await isolatedToolCall(deps, serverName, params, caller, relay)
           : await deps.withClient(serverName, (client) => relay(client, params), caller);
-        // Through the instance's codec: a 2025 client is owed `{ result }` where the listing wrapped the schema.
-        return server.projectCallToolResult(
-          namespaceResultLinks(serverName, result),
-          deps.outputSchemas.of(serverName, params.name),
-        );
+        return namespaceResultLinks(serverName, result);
       },
     );
   });

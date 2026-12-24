@@ -1,7 +1,7 @@
-import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { type DiscoveredServer, DiscoveredServerState, ErrorCode, serverConfigSchema } from '@mcp-router/shared';
 import { eq } from 'drizzle-orm';
+import { assertInputObjectType, printSchema } from 'graphql';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestDb, resetTestDb } from '../../db/__tests__/test-db.ts';
 import type { Database, DB } from '../../db/client.ts';
@@ -10,13 +10,10 @@ import { SETTINGS_ROW_ID, settings } from '../../db/tables/settings.ts';
 import { workspaceMembers } from '../../db/tables/workspace-members.ts';
 import type { LanServers } from '../../discovery/lan-servers.ts';
 import { McpMethod } from '../../gateway/mcp-method.ts';
-import { RegistryClient } from '../../registry/client.ts';
 import { createHarness, type Harness } from './harness.ts';
 
 /** The stdio MCP server the gateway tests spawn: it offers the tools `pid` and `caller`. */
 const ECHO_SERVER = path.join(import.meta.dirname, '../../gateway/__tests__/fixtures/echo-server.ts');
-/** A page of the official registry, as the registry tests record it. */
-const REGISTRY_PAGE = path.join(import.meta.dirname, '../../registry/__tests__/fixtures/registry-list.json');
 
 /** An id no server or workspace has. */
 const GHOST_ID = '00000000-0000-7000-8000-000000000000';
@@ -82,6 +79,17 @@ describe('hand-written server fields', () => {
   it('refuses an install the shared rules reject', async () => {
     const { code } = await harness.expectError(`mutation { installServer(input: { source: { type: "ftp" } }) { id } }`);
     expect(code).toBe(ErrorCode.BadUserInput);
+  });
+
+  it('refuses a registry as a source, and has no packageSelector', async () => {
+    const fromRegistry = await harness.expectError(
+      `mutation { installServer(input: { source: { type: "registry", registry: "official", serverName: "a/b" } }) { id } }`,
+    );
+    expect(fromRegistry.code).toBe(ErrorCode.BadUserInput);
+    const fields = Object.keys(assertInputObjectType(harness.schema.getType('InstallServerInput')).getFields());
+    expect(fields).not.toContain('packageSelector');
+    expect(printSchema(harness.schema)).not.toMatch(/registr(y|ies)/i);
+    expect(await db.select().from(servers)).toEqual([]);
   });
 
   it('edits a server and leaves what the edit did not name', async () => {
@@ -244,7 +252,6 @@ describe('hand-written router fields', () => {
   let database: Database;
   let db: DB;
   let harness: Harness;
-  const registryFetch = vi.fn<typeof fetch>();
   const found: LanServers = { sync: async () => undefined, list: () => [FOUND], close: async () => undefined };
 
   beforeAll(async () => {
@@ -256,8 +263,7 @@ describe('hand-written router fields', () => {
 
   beforeEach(async () => {
     await resetTestDb(database);
-    registryFetch.mockReset();
-    harness = await createHarness(database, { registryClient: new RegistryClient(registryFetch), lanServers: found });
+    harness = await createHarness(database, { lanServers: found });
   });
 
   afterEach(async () => {
@@ -268,22 +274,6 @@ describe('hand-written router fields', () => {
   it("answers the router's status", async () => {
     const { routerStatus } = await harness.expectOk('{ routerStatus { serverCount runningCount } }');
     expect(routerStatus).toEqual({ serverCount: 0, runningCount: 0 });
-  });
-
-  it("browses a registry's servers, passing the page size on", async () => {
-    registryFetch.mockResolvedValue(new Response(await readFile(REGISTRY_PAGE, 'utf-8')));
-    const { registryServers } = await harness.expectOk(
-      `{ registryServers(registry: "official", search: "everything", limit: 5) { servers nextCursor } }`,
-    );
-    expect(registryServers.servers.length).toBeGreaterThan(0);
-    const [url] = registryFetch.mock.calls[0] ?? [];
-    expect(String(url)).toContain('limit=5');
-    expect(String(url)).toContain('search=everything');
-  });
-
-  it('refuses an unknown registry as NOT_FOUND', async () => {
-    const { code } = await harness.expectError(`{ registryServers(registry: "ghost") { nextCursor } }`);
-    expect(code).toBe(ErrorCode.NotFound);
   });
 
   it('lists the servers found on the network, and records a dismissal', async () => {

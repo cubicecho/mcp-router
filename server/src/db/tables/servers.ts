@@ -21,13 +21,13 @@ export const servers = pgTable(
     displayName: text('display_name'),
     description: text('description'),
     enabled: boolean('enabled').notNull().default(true),
-    /** Where it came from: registry, npm, pypi or remote. */
+    /** Where it came from: npm, pypi or remote. */
     source: jsonb('source').$type<ServerSource>().notNull(),
     /** How the router reaches it: a stdio command or a streamable-HTTP URL with headers. */
     transport: jsonb('transport').$type<ServerTransport>().notNull(),
     /** Env vars for a stdio child. Plaintext. */
     env: jsonb('env').$type<Record<string, string>>().notNull().default({}),
-    /** UI hints per env var, from the registry. */
+    /** What is known about each env var, for the UI to show. */
     envMeta: jsonb('env_meta').$type<Record<string, EnvVarMeta>>().notNull().default({}),
     /** Overrides the settings' idle shutdown, in ms. */
     idleTimeoutMs: integer('idle_timeout_ms'),

@@ -18,7 +18,6 @@ import { type EndpointScope, scopedDeps } from '../endpoint-scope.ts';
 import { HandleError, HandleLedger } from '../handles.ts';
 import { workspaceInstanceKey } from '../instance-key.ts';
 import { GatewayManager } from '../manager.ts';
-import { OutputSchemas } from '../output-schemas.ts';
 import { CLOSE_SESSION_TOOL, OPEN_SESSION_TOOL, SESSION_HANDLE_ARG, withSessionTools } from '../session-handles.ts';
 import type { UpstreamSession } from '../upstream.ts';
 import { remoteConfig } from './fixtures/gateway-harness.ts';
@@ -274,14 +273,14 @@ const PROXIES = [
     prefix: '',
     register:
       (manager: GatewayManager) => (server: McpServer, session: UpstreamSession | undefined, scope: EndpointScope) =>
-        registerDirect(server, 'browser', scopedDeps(manager, scope, new OutputSchemas()), session),
+        registerDirect(server, 'browser', scopedDeps(manager, scope), session),
   },
   {
     kind: 'aggregate',
     prefix: 'browser__',
     register:
       (manager: GatewayManager) => (server: McpServer, session: UpstreamSession | undefined, scope: EndpointScope) =>
-        registerAggregate(server, scopedDeps(manager, scope, new OutputSchemas()), session),
+        registerAggregate(server, scopedDeps(manager, scope), session),
   },
 ] as const;
 

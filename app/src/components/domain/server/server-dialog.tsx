@@ -358,7 +358,7 @@ export function ServerDialog({ open, onOpenChange, server }: ServerDialogProps) 
       description={
         isEdit
           ? 'Change how this server is run or proxied. Saving restarts it if the transport or environment changed.'
-          : 'Configure an MCP server manually — a local command to run, or an existing HTTP server to route through. Nothing is downloaded from a registry.'
+          : 'Configure an MCP server manually — a local command to run, or an existing HTTP server to route through. Nothing is installed.'
       }
       footerActionsSlot={(close) => (
         <>

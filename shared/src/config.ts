@@ -1,8 +1,7 @@
 import { z } from 'zod';
 import { CALLER_FORWARDING_DEFAULTS, NAME_DEFAULTS, ROUTER_DEFAULTS } from './defaults.ts';
-import { keyValueHintShape } from './registry.ts';
 
-// Schemas for the router's stored config: every settings, registry, server and workspace row is validated against
+// Schemas for the router's stored config: every settings, server and workspace row is validated against
 // them when read, and so is every write. They also describe what the first-boot import reads from the JSON files an
 // older router kept under DATA_DIR/config. Parsing stays lenient on unknown keys, so a value with extra keys still
 // parses; the tables keep only the keys they have columns for.
@@ -13,34 +12,6 @@ export const serverNameSchema = z
   .min(1)
   .max(NAME_DEFAULTS.idNameMaxChars)
   .regex(/^[a-z0-9][a-z0-9._-]*$/, 'lowercase alphanumerics, dots, dashes, underscores; must start alphanumeric');
-
-/** One registry the router can browse and install from. */
-export const registrySchema = z
-  .object({
-    /** Unique short name, e.g. "official" */
-    name: serverNameSchema,
-    /** Base URL of an MCP-registry-API-compatible service, e.g. https://registry.modelcontextprotocol.io */
-    url: z.url(),
-  })
-  .loose();
-
-/** The registry list as one object: the import's `registries.json`. */
-export const registriesFileSchema = z
-  .object({
-    registries: z.array(registrySchema).default([]),
-  })
-  .loose();
-
-/** A configured registry. */
-export type Registry = z.infer<typeof registrySchema>;
-/** A parsed registry list. */
-export type RegistriesFile = z.infer<typeof registriesFileSchema>;
-
-/** The registry seeded on first run. */
-export const DEFAULT_REGISTRY: Registry = {
-  name: 'official',
-  url: 'https://registry.modelcontextprotocol.io',
-};
 
 /** A router's network name: lowercase letters, digits and dashes. */
 export const instanceIdSchema = z
@@ -104,9 +75,7 @@ export type SettingsFile = z.infer<typeof settingsFileSchema>;
 
 /** Where a server came from. */
 export const SourceType = {
-  /** Installed from a configured registry. */
-  Registry: 'registry',
-  /** Installed directly from npm. */
+  /** Installed from npm. */
   Npm: 'npm',
   /** A PyPI package run with `uvx`. */
   Pypi: 'pypi',
@@ -161,18 +130,9 @@ const packageShape = { package: z.string(), version: z.string().optional() };
 
 /** Where a server came from, discriminated on `type`. */
 export const serverSourceSchema = z.discriminatedUnion('type', [
-  /** Installed from a configured registry. */
-  z.object({
-    type: z.literal(SourceType.Registry),
-    /** Name of a configured registry */
-    registry: z.string(),
-    /** Registry server name, e.g. "io.github.owner/repo" */
-    serverName: z.string(),
-    version: z.string().optional(),
-  }),
-  /** Installed directly from npm, no registry involved. */
+  /** Installed from npm. */
   z.object({ type: z.literal(SourceType.Npm), ...packageShape }),
-  /** A PyPI package run via `uvx`, no registry involved. */
+  /** A PyPI package run with `uvx`. */
   z.object({ type: z.literal(SourceType.Pypi), ...packageShape }),
   /** A remote streamable-http/sse server we merely proxy to. Nothing installed. */
   z.object({
@@ -196,10 +156,14 @@ export const serverTransportSchema = z.discriminatedUnion('type', [
   }),
 ]);
 
-/** UI metadata for one env var, sourced from the registry's environmentVariables. */
+/** What is known about one env var, for a form to show. */
 export const envVarMetaSchema = z
   .object({
-    ...keyValueHintShape,
+    description: z.string().optional(),
+    isRequired: z.boolean().optional(),
+    isSecret: z.boolean().optional(),
+    default: z.string().optional(),
+    placeholder: z.string().optional(),
     choices: z.array(z.string()).optional(),
   })
   .loose();
@@ -394,9 +358,9 @@ export function slugify(name: string): string {
 }
 
 /**
- * Suggests a local server name from a package or registry name.
+ * Suggests a local server name from a package's name.
  *
- * @param raw - A name like "io.github.owner/repo"; only the part after the last slash is used.
+ * @param raw - A name like "@scope/package"; only the part after the last slash is used.
  * @returns The suggestion, cut to the longest allowed name. Empty when nothing usable is left, so validate it before
  * saving.
  */

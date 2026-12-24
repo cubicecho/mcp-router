@@ -11,7 +11,6 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as WorkspacesRouteImport } from './routes/workspaces'
 import { Route as SettingsRouteImport } from './routes/settings'
-import { Route as RegistriesRouteImport } from './routes/registries'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as BrowseRouteImport } from './routes/browse'
 import { Route as IndexRouteImport } from './routes/index'
@@ -28,11 +27,6 @@ const WorkspacesRoute = WorkspacesRouteImport.update({
 const SettingsRoute = SettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const RegistriesRoute = RegistriesRouteImport.update({
-  id: '/registries',
-  path: '/registries',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -75,7 +69,6 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/browse': typeof BrowseRoute
   '/login': typeof LoginRoute
-  '/registries': typeof RegistriesRoute
   '/settings': typeof SettingsRoute
   '/workspaces': typeof WorkspacesRoute
   '/auth/link': typeof AuthLinkRoute
@@ -87,7 +80,6 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/browse': typeof BrowseRoute
   '/login': typeof LoginRoute
-  '/registries': typeof RegistriesRoute
   '/settings': typeof SettingsRoute
   '/workspaces': typeof WorkspacesRoute
   '/auth/link': typeof AuthLinkRoute
@@ -100,7 +92,6 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/browse': typeof BrowseRoute
   '/login': typeof LoginRoute
-  '/registries': typeof RegistriesRoute
   '/settings': typeof SettingsRoute
   '/workspaces': typeof WorkspacesRoute
   '/auth/link': typeof AuthLinkRoute
@@ -114,7 +105,6 @@ export interface FileRouteTypes {
     | '/'
     | '/browse'
     | '/login'
-    | '/registries'
     | '/settings'
     | '/workspaces'
     | '/auth/link'
@@ -126,7 +116,6 @@ export interface FileRouteTypes {
     | '/'
     | '/browse'
     | '/login'
-    | '/registries'
     | '/settings'
     | '/workspaces'
     | '/auth/link'
@@ -138,7 +127,6 @@ export interface FileRouteTypes {
     | '/'
     | '/browse'
     | '/login'
-    | '/registries'
     | '/settings'
     | '/workspaces'
     | '/auth/link'
@@ -151,7 +139,6 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   BrowseRoute: typeof BrowseRoute
   LoginRoute: typeof LoginRoute
-  RegistriesRoute: typeof RegistriesRoute
   SettingsRoute: typeof SettingsRoute
   WorkspacesRoute: typeof WorkspacesRoute
   AuthLinkRoute: typeof AuthLinkRoute
@@ -174,13 +161,6 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof SettingsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/registries': {
-      id: '/registries'
-      path: '/registries'
-      fullPath: '/registries'
-      preLoaderRoute: typeof RegistriesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -239,7 +219,6 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   BrowseRoute: BrowseRoute,
   LoginRoute: LoginRoute,
-  RegistriesRoute: RegistriesRoute,
   SettingsRoute: SettingsRoute,
   WorkspacesRoute: WorkspacesRoute,
   AuthLinkRoute: AuthLinkRoute,

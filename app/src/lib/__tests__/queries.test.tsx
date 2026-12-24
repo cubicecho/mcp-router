@@ -102,8 +102,6 @@ const OTHER_MUTATIONS = [
   'useReadResource',
   'useGetPrompt',
   'useClearActivity',
-  'useCreateRegistry',
-  'useDeleteRegistry',
   'useSaveWorkspace',
   'useDeleteWorkspace',
   'useUpdateSettings',

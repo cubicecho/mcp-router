@@ -14,7 +14,6 @@ import {
 import { workspaceInstanceKey } from '../instance-key.ts';
 import { GatewayManager } from '../manager.ts';
 import { McpMethod, McpNotification } from '../mcp-method.ts';
-import { OutputSchemas } from '../output-schemas.ts';
 import { remoteConfig, UNREACHABLE_URL } from './fixtures/gateway-harness.ts';
 import { storedServer, storedWorkspace, testId } from './fixtures/ids.ts';
 import { serveRemote } from './fixtures/remote-server.ts';
@@ -66,7 +65,7 @@ describe('scopedDeps', () => {
   it("records counts and activity on the scope's instance, and lists the scope's names", async () => {
     const manager = new GatewayManager(() => settings);
     await manager.reconcile([remoteConfig('a', UNREACHABLE_URL)], [acme]);
-    const deps = scopedDeps(manager, acmeScope(), new OutputSchemas());
+    const deps = scopedDeps(manager, acmeScope());
 
     deps.recordToolCount('a', 3);
     deps.recordActivity('a', {

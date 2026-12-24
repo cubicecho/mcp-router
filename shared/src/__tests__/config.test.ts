@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DEFAULT_REGISTRY,
   forwardHeadersSchema,
   instanceIdSchema,
-  registrySchema,
   serverNameSchema,
   settingsFileSchema,
   slugify,
@@ -44,12 +42,6 @@ describe('the headers a server is sent', () => {
       expect(forwardHeadersSchema.safeParse([name]).success).toBe(false);
     },
   );
-});
-
-describe('the seeded registry', () => {
-  it('is a registry the schema accepts as it is', () => {
-    expect(registrySchema.parse(DEFAULT_REGISTRY)).toEqual(DEFAULT_REGISTRY);
-  });
 });
 
 describe('ids', () => {
