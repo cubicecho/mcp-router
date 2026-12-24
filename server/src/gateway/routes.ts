@@ -18,7 +18,6 @@ import {
 import type { Handshake } from './handshake.ts';
 import type { GatewayManager } from './manager.ts';
 import { enabledMembers } from './members.ts';
-import { OutputSchemas } from './output-schemas.ts';
 
 /** The header a streamable-HTTP request names its 2025 session in (lower-cased, as Node hands headers over). */
 const SESSION_ID_HEADER = 'mcp-session-id';
@@ -132,7 +131,7 @@ export function createMcpRouter(deps: McpRouterDeps): Router {
    * @returns The endpoint, relaying its members' notifications under their names.
    */
   const aggregate = (scope: EndpointScope) => () => {
-    const deps = scopedDeps(manager, scope, new OutputSchemas());
+    const deps = scopedDeps(manager, scope);
     const endpoint = new McpEndpoint({
       identify: () => ({
         name: ROUTER_NAME,
@@ -162,7 +161,7 @@ export function createMcpRouter(deps: McpRouterDeps): Router {
       return { id, name: config?.name ?? fallbackName };
     };
     const scope: EndpointScope = { servers: () => [{ name: current().name, key: id }] };
-    const deps = scopedDeps(manager, scope, new OutputSchemas());
+    const deps = scopedDeps(manager, scope);
     const endpoint = new McpEndpoint({
       identify: async (era) => {
         const server = current();

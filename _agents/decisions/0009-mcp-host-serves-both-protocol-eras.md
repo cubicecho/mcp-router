@@ -29,9 +29,9 @@ only what is its own: namespacing, routing and the downstream pool.
 
 Each endpoint (`/mcp`, `/mcp/<name>`, `/mcp/w/<slug>`) is one mcp-host handler
 (`server/src/gateway/endpoint.ts::McpEndpoint`): a 2026-07-28 request is stateless, a
-2025 client gets `legacy: 'sessions'`. The handlers are low-level request handlers, so
-a `tools/call` returns through `server.projectCallToolResult` with the schema the
-listing advertised (`server/src/gateway/output-schemas.ts`). Downstream clients come
+2025 client gets `legacy: 'sessions'`. The handlers are low-level request handlers that
+return a `tools/call` result unwrapped; mcp-host wraps it for a 2025 client, with the
+schemas that client's session has listed. Downstream clients come
 from `@cubicecho/agent-mcp-pool` 5 — SDK v2 `Client`s typed from
 `@modelcontextprotocol/client`, error classes from mcp-host — and
 `@modelcontextprotocol/sdk` is never added back. `/admin/mcp` is graphql-mcp 4 on
@@ -44,7 +44,7 @@ mcp-host. The contracts are in SPECS.md, "MCP endpoints (streamable HTTP, API ke
 * Good, because `handler.notify` reaches exactly one endpoint's sessions, which is
   what relaying downstream notifications wants.
 * Bad, because endpoint code follows mcp-host's handler model — low-level handlers,
-  results projected through `projectCallToolResult` — and `sessionIdleTimeoutMs` /
+  results wrapped from what each session listed — and `sessionIdleTimeoutMs` /
   `maxSessions` are fixed per handler, so an edit builds a new handler for new
   sessions while the old one keeps its sessions until they end.
 * Neutral, because past `maxSessions` a new 2025 session is refused 503 instead of the

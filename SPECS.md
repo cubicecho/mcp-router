@@ -236,11 +236,10 @@ then as a key (an imported token has no prefix). Two different keys in one reque
 - **A non-object `outputSchema` reaches each era in its own shape.** The
   listing is encoded by the instance's era codec: a 2025 client sees an array
   (or other non-object) root wrapped as `{ result: … }`, as SEP-2106 says, and a
-  2026-07-28 client the schema as the server wrote it. The handlers are
-  low-level, so each `tools/call` returns through
-  `server.projectCallToolResult` with the schema that listing advertised
-  (`gateway/output-schemas.ts`); without it a 2025 client got a bare array as
-  `structuredContent`, which an SDK v2 client rejects
+  2026-07-28 client the schema as the server wrote it. mcp-host wraps a
+  `tools/call` result to match, with the schemas that 2025 session has listed
+  itself. A session that calls a tool it never listed still gets an array
+  wrapped, but an object under a non-object root (an `anyOf`) as it came
 - **A proxied `tools/call` carries the caller's request options.** The upstream
   request's abort signal goes downstream, so a client that cancels stops the
   call there too; the timeout is the server's `callTimeoutMs`, else

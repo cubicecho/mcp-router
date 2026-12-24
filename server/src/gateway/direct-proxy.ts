@@ -84,14 +84,12 @@ export function registerDirect(mcp: McpServer, name: string, deps: ProxyDeps, se
             // One page with the session tools in it: the handle argument is added to every tool, on any page.
             const all = (await emptyOnMissing(() => withClient(caller, listAllTools))) ?? [];
             deps.recordToolCount(name, all.length);
-            deps.outputSchemas.record(name, all);
             return { tools: withSessionTools(name, all) };
           }
           // A missing capability means "no tools", so the old count is cleared;
           // any other failure propagates to track().
           const result = await emptyOnMissing(() => withClient(caller, (c) => c.listTools(req.params)));
           deps.recordToolCount(name, result?.tools.length ?? 0);
-          deps.outputSchemas.record(name, result?.tools ?? []);
           return result ?? { tools: [] };
         },
       ),
@@ -109,11 +107,9 @@ export function registerDirect(mcp: McpServer, name: string, deps: ProxyDeps, se
       };
       return track(deps, name, recorded, async () => {
         const isIsolated = deps.isolation(name) === ISOLATION_HANDLE;
-        const result = isIsolated
+        return isIsolated
           ? await isolatedToolCall(deps, name, req.params, caller, relay)
           : await withClient(caller, (c) => relay(c, req.params));
-        // Through the instance's codec: a 2025 client is owed `{ result }` where the listing wrapped the schema.
-        return server.projectCallToolResult(result, deps.outputSchemas.of(name, req.params.name));
       });
     });
   }
