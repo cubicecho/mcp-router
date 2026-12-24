@@ -26,7 +26,6 @@ import { createSchema } from '../graphql/build-schema.ts';
 import { createGraphQLHandler, GRAPHQL_PATH } from '../graphql/handler.ts';
 import { createOAuthRoutes } from '../oauth/routes.ts';
 import { OAuthService } from '../oauth/service.ts';
-import { RegistryClient } from '../registry/client.ts';
 import { errorMiddleware } from './error-middleware.ts';
 
 /** What the Express app is built over. */
@@ -35,8 +34,6 @@ export interface AppDeps {
   store: ConfigStore;
   /** The gateway the MCP endpoints proxy through. */
   manager: GatewayManager;
-  /** Override for tests; a client over the global fetch is made when absent. */
-  registryClient?: RegistryClient;
   /** Override for tests; `<repo>/app/dist` when absent. */
   appDistDir?: string;
   /** Remote-server sign-in; the one the manager was built with. A fresh one, wired to `manager`, when absent. */
@@ -99,7 +96,6 @@ function isUnder(requestPath: string, prefix: string): boolean {
 export function createApp(deps: AppDeps): BuiltApp {
   const { store, manager, auth } = deps;
   const limiter = deps.limiter ?? createRateLimiter();
-  const registryClient = deps.registryClient ?? new RegistryClient();
   const oauth = deps.oauth ?? new OAuthService(store, { onChange: (serverId) => manager.resetServer(serverId) });
   const app = express();
   app.disable('x-powered-by');
@@ -142,7 +138,7 @@ export function createApp(deps: AppDeps): BuiltApp {
   // above). /graphql is open to nobody too, for signing in: permissions refuse everything else. /admin/mcp needs a key
   // or a session up front, so an MCP client is told so with a 401.
   const { schema } = createSchema(deps.db);
-  const contextDeps = { store, manager, registryClient, dataDir: store.dataDir, oauth, lanServers };
+  const contextDeps = { store, manager, dataDir: store.dataDir, oauth, lanServers };
   const contextFor = createContextFactory({
     ...contextDeps,
     db: deps.db,

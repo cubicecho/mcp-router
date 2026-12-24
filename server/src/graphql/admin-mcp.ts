@@ -19,9 +19,6 @@ export const ADMIN_TOOLS: readonly string[] = Object.freeze([
   'Query.serverActivity',
   'Query.workspaces',
   'Query.workspaceTools',
-  'Query.registries',
-  'Query.registryServers',
-  'Query.registryServer',
   'Query.lanServers',
   'Mutation.installServer',
   'Mutation.updateServer',
@@ -38,7 +35,6 @@ const HINTS: Readonly<Record<string, string>> = {
     'Every installed MCP server: how the router reaches it and whether it is on. Never its sign-in tokens. Its live state is `server_runtimes`; the tools about one server take its `id` from here.',
   workspaces:
     'Every workspace: a chosen set of servers served together at /mcp/w/<slug>. Save one with `save_workspace`; the tools about one workspace take its `id` from here.',
-  registries: 'The registries the router can install from. Browse one with `registry_servers`.',
   delete_workspace: 'Deletes a workspace; its servers stay installed.',
 };
 

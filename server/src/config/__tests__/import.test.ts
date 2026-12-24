@@ -40,7 +40,7 @@ describe('first-boot import of the config files', () => {
     vi.restoreAllMocks();
   });
 
-  it('imports settings, registries, servers and workspaces', async () => {
+  it('imports settings, servers and workspaces', async () => {
     const store = await createTestStore(database, dataDir);
     const settingsFile = store.getSettings();
     expect(settingsFile).toMatchObject({
@@ -50,7 +50,6 @@ describe('first-boot import of the config files', () => {
       lanAdvertise: true,
       lanDismissed: ['MCP Skills on nas/io.github.cubicecho.mcp-skills.nas/skills'],
     });
-    expect(store.getRegistries().map((registry) => registry.name)).toEqual(['official', 'mine']);
     expect(store.getServers().map((server) => server.name)).toEqual(['context7', 'echo']);
     expect(store.getServerByName('echo')).toMatchObject({
       enabled: false,
@@ -80,17 +79,17 @@ describe('first-boot import of the config files', () => {
   it('logs one [db] summary, the dropped keys, the skipped member and the invalid file', async () => {
     await createTestStore(database, dataDir);
     expect(console.log).toHaveBeenCalledWith(
-      expect.stringMatching(/^\[db\] imported settings, 2 registries, 2 servers, 1 workspaces from /),
+      expect.stringMatching(/^\[db\] imported settings, 2 servers, 1 workspaces from /),
     );
     expect(console.warn).toHaveBeenCalledWith(expect.stringContaining(path.join(configDir, 'settings.json')));
     expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('names server "ghost"'));
     expect(console.error).toHaveBeenCalledWith(expect.stringContaining(path.join(configDir, 'servers', 'broken.json')));
   });
 
-  it('renames each imported file, leaving an invalid one as it was', async () => {
+  it('renames each imported file, leaving the ones it does not read or that are invalid', async () => {
     await createTestStore(database, dataDir);
     expect((await readdir(configDir)).sort()).toEqual([
-      `registries.json${IMPORTED_SUFFIX}`,
+      'registries.json',
       'servers',
       `settings.json${IMPORTED_SUFFIX}`,
       'workspaces',
@@ -119,6 +118,13 @@ describe('first-boot import of the config files', () => {
     await expect(createTestStore(database, dataDir)).rejects.toThrow(/settings\.json failed validation/);
     expect(await database.db.select().from(settings)).toEqual([]);
     expect(await database.db.select().from(servers)).toEqual([]);
+    expect(await readdir(configDir)).toContain('settings.json');
+  });
+
+  it('ignores registries.json, even one that is not valid JSON', async () => {
+    await writeFile(path.join(configDir, 'registries.json'), '{ not json');
+    const store = await createTestStore(database, dataDir);
+    expect(store.getServers().map((server) => server.name)).toEqual(['context7', 'echo']);
     expect(await readdir(configDir)).toContain('registries.json');
   });
 });

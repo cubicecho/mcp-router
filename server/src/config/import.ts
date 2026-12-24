@@ -4,10 +4,6 @@ import { readdir, readFile, rename } from 'node:fs/promises';
 import path from 'node:path';
 import { errorMessage } from '@cubicecho/server-kit/graphql';
 import {
-  DEFAULT_REGISTRY,
-  type Registry,
-  registriesFileSchema,
-  registrySchema,
   type ServerConfig,
   type SettingsFile,
   serverConfigSchema,
@@ -17,10 +13,9 @@ import {
   workspaceMemberSchema,
 } from '@mcp-router/shared';
 import type { DB } from '../db/client.ts';
-import { registries } from '../db/tables/registries.ts';
 import { settings } from '../db/tables/settings.ts';
 import { convertRegistrySource } from './registry-source.ts';
-import { registryToRow, settingsToRow } from './rows.ts';
+import { settingsToRow } from './rows.ts';
 import { importWorkspace, upsertServer } from './writes.ts';
 
 /** What an imported file is renamed to, so it is kept but never read again. */
@@ -37,7 +32,6 @@ interface FoundFile<T> {
 /** Everything read from a config dir. */
 interface ConfigFiles {
   settings: FoundFile<SettingsFile> | undefined;
-  registries: FoundFile<Registry[]> | undefined;
   servers: FoundFile<ServerConfig>[];
   workspaces: FoundFile<WorkspaceFile>[];
 }
@@ -46,7 +40,6 @@ interface ConfigFiles {
 export interface ImportSummary {
   /** The files imported, each now renamed with {@link IMPORTED_SUFFIX}. */
   files: string[];
-  registries: number;
   servers: number;
   workspaces: number;
 }
@@ -133,8 +126,6 @@ async function readConfigFolder<T>(
 }
 
 const SETTINGS_KEYS = Object.keys(settingsFileSchema.shape);
-const REGISTRIES_FILE_KEYS = Object.keys(registriesFileSchema.shape);
-const REGISTRY_KEYS = Object.keys(registrySchema.shape);
 const SERVER_KEYS = Object.keys(serverConfigSchema.shape);
 const WORKSPACE_KEYS = Object.keys(workspaceFileSchema.shape);
 const MEMBER_KEYS = Object.keys(workspaceMemberSchema.shape);
@@ -144,28 +135,16 @@ const MEMBER_KEYS = Object.keys(workspaceMemberSchema.shape);
  *
  * @param configDir - `DATA_DIR/config`.
  * @returns What was found.
- * @throws When settings.json or registries.json is invalid.
+ * @throws When settings.json is invalid.
  */
 async function readConfigDir(configDir: string): Promise<ConfigFiles> {
   const settingsFile = path.join(configDir, 'settings.json');
-  const registriesFile = path.join(configDir, 'registries.json');
   return {
     settings: existsSync(settingsFile)
       ? await readConfigFile(settingsFile, (json) => ({
           value: settingsFileSchema.parse(json),
           hasUnknownKeys: hasKeysBeyond(json, SETTINGS_KEYS),
         }))
-      : undefined,
-    registries: existsSync(registriesFile)
-      ? await readConfigFile(registriesFile, (json) => {
-          const items = typeof json === 'object' && json !== null && 'registries' in json ? json.registries : [];
-          return {
-            value: registriesFileSchema.parse(json).registries,
-            hasUnknownKeys:
-              hasKeysBeyond(json, REGISTRIES_FILE_KEYS) ||
-              recordValues(items).some((item) => hasKeysBeyond(item, REGISTRY_KEYS)),
-          };
-        })
       : undefined,
     servers: await readConfigFolder(path.join(configDir, 'servers'), (json) => ({
       value: serverConfigSchema.parse(convertRegistrySource(json)),
@@ -185,31 +164,18 @@ async function readConfigDir(configDir: string): Promise<ConfigFiles> {
 
 /**
  * Fills an empty database: imports the config files under `configDir` in one transaction, then renames each imported
- * file to `<file>.imported`. What the files leave out is seeded: the settings row with its defaults, and the
- * `official` registry when there was no registries.json.
+ * file to `<file>.imported`. What the files leave out is seeded: the settings row with its defaults.
  *
  * @param db - A migrated database with no settings row.
  * @param configDir - `DATA_DIR/config`; missing is the same as empty.
  * @returns What was imported.
- * @throws When settings.json or registries.json is invalid, having stored nothing.
+ * @throws When settings.json is invalid, having stored nothing.
  */
 export async function seedDatabase(db: DB, configDir: string): Promise<ImportSummary> {
   const found = await readConfigDir(configDir);
-  const importedRegistries = found.registries?.value ?? [];
   await db.transaction(async (tx) => {
     const seededSettings = found.settings?.value ?? settingsFileSchema.parse({});
     await tx.insert(settings).values(settingsToRow(seededSettings));
-    const seededRegistries = found.registries === undefined ? [DEFAULT_REGISTRY] : importedRegistries;
-    // One transaction shares one now(), so each registry gets its own time to keep the file's order.
-    const start = Date.now();
-    const registryRows = seededRegistries.map((registry, index) => ({
-      ...registryToRow(registry),
-      createdAt: new Date(start + index),
-    }));
-    const seedsRegistries = registryRows.length > 0;
-    if (seedsRegistries) {
-      await tx.insert(registries).values(registryRows);
-    }
     for (const server of found.servers) {
       await upsertServer(tx, server.value);
     }
@@ -219,7 +185,7 @@ export async function seedDatabase(db: DB, configDir: string): Promise<ImportSum
     }
   });
 
-  const imported = [found.settings, found.registries, ...found.servers, ...found.workspaces].flatMap((read) =>
+  const imported = [found.settings, ...found.servers, ...found.workspaces].flatMap((read) =>
     read === undefined ? [] : [read],
   );
   for (const { file } of imported) {
@@ -232,7 +198,6 @@ export async function seedDatabase(db: DB, configDir: string): Promise<ImportSum
   }
   const summary: ImportSummary = {
     files: imported.map(({ file }) => file),
-    registries: importedRegistries.length,
     servers: found.servers.length,
     workspaces: found.workspaces.length,
   };
@@ -240,7 +205,6 @@ export async function seedDatabase(db: DB, configDir: string): Promise<ImportSum
   if (importedAny) {
     const parts = [
       found.settings === undefined ? 'no settings' : 'settings',
-      `${summary.registries} registries`,
       `${summary.servers} servers`,
       `${summary.workspaces} workspaces`,
     ];

@@ -44,7 +44,7 @@ const ID_ARG = { id: { type: new GraphQLNonNull(GraphQLUUID), description: "The 
  * Writes a server's row and has the gateway take it in.
  *
  * @param ctx - The request.
- * @param write - The statement. A taken name or a missing registry is refused with its code.
+ * @param write - The statement. A taken name is refused with its code.
  * @returns The row's id.
  */
 async function writeServer(ctx: Context, write: () => Promise<Array<{ id: string }>>): Promise<string> {
@@ -141,7 +141,7 @@ export function serverMutations(Server: GraphQLObjectType): GraphQLFieldConfigMa
     installServer: handField<InstallArgs>({
       type: new GraphQLNonNull(Server),
       description:
-        'Installs a server from a registry, npm or PyPI, or adds a remote one by its address, and starts serving it at /mcp/<name>.',
+        'Installs a server from npm or PyPI, or adds a remote one by its address, and starts serving it at /mcp/<name>.',
       args: { input: { type: new GraphQLNonNull(InstallServerInputType) } },
       resolve: async ({ input }, ctx, info) => {
         const request = parseOrThrow(installRequestSchema, withoutNulls(input), 'Install');
@@ -151,12 +151,7 @@ export function serverMutations(Server: GraphQLObjectType): GraphQLFieldConfigMa
         if (isTaken) {
           throw conflict(`Server "${name}" already exists.`);
         }
-        const installerDeps = {
-          dataDir: ctx.dataDir,
-          registryClient: ctx.registryClient,
-          getRegistry: (registry: string) => ctx.store.getRegistry(registry),
-        };
-        const config = await buildInstalledConfig({ ...request, name }, installerDeps);
+        const config = await buildInstalledConfig({ ...request, name }, { dataDir: ctx.dataDir });
         const id = await writeServer(ctx, () =>
           ctx.db.insert(servers).values(serverToRow(config)).returning({ id: servers.id }),
         );

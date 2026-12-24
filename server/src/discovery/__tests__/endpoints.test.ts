@@ -56,7 +56,7 @@ describe('the doors the router announces', () => {
     await store.saveServer({
       name: 'context7',
       enabled: true,
-      source: { type: 'registry', registry: 'official', serverName: 'io.github.upstash/context7' },
+      source: { type: 'remote' },
       transport: { type: 'streamable-http', url: 'https://mcp.context7.com/mcp', headers: {} },
       env: {},
       envMeta: {},

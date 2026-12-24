@@ -70,11 +70,11 @@ export const httpNotFound = factoryFor(ErrorCode.NotFound);
 export const httpConflict = factoryFor(ErrorCode.Conflict);
 /** Builds a 500 for a failure of the router's own. */
 export const httpInternal = factoryFor(ErrorCode.Internal);
-/** Builds a 502 for a downstream server or registry that failed. */
+/** Builds a 502 for a downstream server that failed. */
 export const httpUpstreamFailed = factoryFor(ErrorCode.UpstreamFailed);
 /** Builds a 503 for something that cannot be reached right now. */
 export const httpUnavailable = factoryFor(ErrorCode.Unavailable);
-/** Builds a 504 for a downstream server or registry that did not answer in time. */
+/** Builds a 504 for a downstream server or npm that did not answer in time. */
 export const httpUpstreamTimeout = factoryFor(ErrorCode.UpstreamTimeout);
 
 /**
