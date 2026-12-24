@@ -3,6 +3,7 @@ import { CardLayout } from '@/components/card-layout';
 import { List } from '@/components/list';
 import { LoadError } from '@/components/load-state';
 import type { SlotNode } from '@/lib/utils';
+import { useCanManage } from '@/lib/viewer';
 
 /** The part of a query the card reads, taken structurally. */
 interface ListQuery {
@@ -17,6 +18,8 @@ interface CapabilityListProps {
   title: string;
   /** Line under the heading. */
   description: string;
+  /** Where calls made from the rows are recorded, added to the description for whoever may read the activity log. */
+  activityNote: string;
   /** The listing's query: its first load draws the skeleton, and its error the retry banner. */
   query: ListQuery;
   /** What failed to load, for the error card, e.g. "resources". */
@@ -33,12 +36,15 @@ interface CapabilityListProps {
  * @remarks
  * A failed background refetch shows the error banner above the last-loaded list rather than blanking it.
  */
-export function CapabilityList({ title, description, query, what, emptySlot, contentSlot }: CapabilityListProps) {
+export function CapabilityList(props: CapabilityListProps) {
+  const { title, description, activityNote, query, what, emptySlot, contentSlot } = props;
+  const canManage = useCanManage();
+
   return (
     <CardLayout
       level={2}
       title={title}
-      description={description}
+      description={canManage ? `${description} ${activityNote}` : description}
       loading={query.isPending}
       emptySlot={emptySlot}
       contentClassName="gap-2"

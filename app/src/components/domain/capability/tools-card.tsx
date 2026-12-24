@@ -145,13 +145,14 @@ export function ToolsCard({ scope }: ToolsCardProps) {
   const tools = data?.tools ?? [];
   const description =
     scope.kind === SCOPE_WORKSPACE
-      ? 'Tools exposed by the workspace aggregate, `<server>__`-namespaced, with per-workspace overrides applied. Expand one to run it with JSON arguments — runs show up in the Activity tab.'
-      : 'Tools reported by the downstream server. Expand one to run it with JSON arguments — runs show up in the Activity tab.';
+      ? 'Tools exposed by the workspace aggregate, `<server>__`-namespaced, with per-workspace overrides applied. Expand one to run it with JSON arguments.'
+      : 'Tools reported by the downstream server. Expand one to run it with JSON arguments.';
 
   return (
     <CapabilityList
       title="Tools"
       description={description}
+      activityNote="Runs show up in the Activity tab."
       query={query}
       what="tools"
       emptySlot={<EmptyState compact title="No tools reported." />}

@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, userEvent, within } from 'storybook/test';
 import { EmptyState } from '@/components/empty-state';
+import { CanManageProvider } from '@/lib/viewer';
 import { toolsResponse } from '@/storybook/fixtures';
 import { CapabilityList } from './capability-list.tsx';
 import { CapabilityRow } from './capability-row.tsx';
@@ -19,6 +20,7 @@ const meta = {
   args: {
     title: 'Tools',
     description: 'Tools reported by the downstream server.',
+    activityNote: 'Runs show up in the Activity tab.',
     what: 'tools',
     query: { isPending: false, error: null, refetch: fn() },
     emptySlot: <EmptyState compact title="No tools reported." />,
@@ -39,10 +41,23 @@ export const ListsEveryRowFolded: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole('heading', { name: 'Tools', level: 2 })).toBeVisible();
-    await expect(canvas.getByText('Tools reported by the downstream server.')).toBeVisible();
+    await expect(
+      canvas.getByText('Tools reported by the downstream server. Runs show up in the Activity tab.'),
+    ).toBeVisible();
     await expect(canvas.getByRole('button', { name: /read_file/ })).toHaveAttribute('aria-expanded', 'false');
     await expect(canvas.getByRole('button', { name: /list_files/ })).toHaveAttribute('aria-expanded', 'false');
     await expect(canvas.queryByText('Everything about read_file.')).not.toBeInTheDocument();
+  },
+};
+
+export const LeavesTheActivityTabOutForAUser: Story = {
+  decorators: (Story) => (
+    <CanManageProvider value={false}>
+      <Story />
+    </CanManageProvider>
+  ),
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText('Tools reported by the downstream server.')).toBeVisible();
   },
 };
 

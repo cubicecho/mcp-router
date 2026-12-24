@@ -31,7 +31,7 @@ curl -s http://localhost:3000/graphql \
 | Sign a remote server in or out | `checkServerOAuth(id)`, `startServerOAuth(id, origin)`, `signOutServerOAuth(id)` |
 | List what a server offers | `serverTools(id)`, `serverResources(id)`, `serverPrompts(id)` |
 | Try a server's tool, resource or prompt | `callServerTool(id, tool, arguments)`, `readServerResource(id, uri)`, `getServerPrompt(id, prompt, arguments)` |
-| Read or clear a server's activity | `serverActivity(id)`, `clearServerActivity(id)` |
+| Read or clear a server's activity (an admin, or a key that manages servers) | `serverActivity(id)`, `clearServerActivity(id)` |
 | List, save, delete workspaces | `workspaces`, `workspace(where)`, `saveWorkspace(input)`, `deleteWorkspace(where)` |
 | The same for a workspace | `workspaceTools(id)`, `workspaceResources`, `workspacePrompts`, `workspaceActivity`, `clearWorkspaceActivity`, `callWorkspaceTool(id, tool, arguments)`, `readWorkspaceResource(id, uri)`, `getWorkspacePrompt(id, prompt, arguments)` |
 | Change settings | `updateSetting(set, where: { id: { eq: 1 } })` |
@@ -67,7 +67,8 @@ that is left out `expiresInDays` never expires. `apiKeys` lists the key `MCP_ROU
 **Who may call what.** The caller comes from the credential: a session is the operator, an API key an agent, neither
 nobody. An agent reads and uses what is there, without the servers' credentials, as a user does. An admin, or a key an
 admin made with `canManage`, or the key `MCP_ROUTER_API_KEY` sets (for a service such as ai-router that runs the
-router headless), manages servers and workspaces. Only an admin, signed in, edits settings,
+router headless), manages servers and workspaces, and reads the activity log (`serverActivity`, `workspaceActivity`),
+which holds what every caller sent and got back. Only an admin, signed in, edits settings,
 providers and people (`people`, `setUserRole`); only a person manages keys, their own or, for an admin, everyone's.
 
 A workspace's try-it calls take the name its aggregate shows (`<server>__<tool>`) and run on that member's own
