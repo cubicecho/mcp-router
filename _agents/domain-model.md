@@ -46,8 +46,8 @@ Who can change things, and through what.
 | Actor | Is | Reaches the system through | May change |
 |---|---|---|---|
 | Admin | the first account, then accounts others make admins; a signed-in person with role `admin` | the web UI (a better-auth session over GraphQL) | everything: settings, people, keys, providers, servers, workspaces, registries |
-| User | a signed-in person who is not an admin | the web UI (session) | their own keys and sign-in details; reads servers with their credentials masked |
-| Agent | an API key, optionally with the `manage-servers` scope while its owner is an admin | `Authorization: Bearer` or `x-api-key` on `/graphql`, `/admin/mcp`, `/mcp*` | reads and uses; manages servers, workspaces and registries only with the scope |
+| User | a signed-in person who is not an admin | the web UI (session) | their own keys and sign-in details; reads servers with their credentials masked, and never the activity log |
+| Agent | an API key, optionally with the `manage-servers` scope while its owner is an admin | `Authorization: Bearer` or `x-api-key` on `/graphql`, `/admin/mcp`, `/mcp*` | reads and uses; manages servers, workspaces and registries, and reads the activity log, only with the scope |
 | MCP client | any streamable-HTTP client — with a key, or without one while `openMcp` is on at a private address | `/mcp`, `/mcp/<name>`, `/mcp/w/<slug>` | nothing persisted: calls, reads, subscriptions |
 | The router itself | the key `MCP_ROUTER_API_KEY` sets, owned by `router` with the manage scope | `/graphql`, `/admin/mcp` | manages servers, workspaces and registries with no account behind it; never settings, people or keys |
 | OIDC provider | an identity provider outside the router (the environment's, or one paired by Dynamic Client Registration) | the sign-in callback | its own `sso_providers` row; pairing and disconnecting are the admin's |
@@ -144,6 +144,7 @@ What always holds, and the code that enforces it.
 | The system shall never send a secret value to the UI, nor filter or sort by one. | `server/src/graphql/secrets.ts::maskSecrets`, `server/src/graphql/secrets.ts::readsNoSecrets` |
 | The system shall refuse `/mcp*` requests without a key unless `openMcp` is on and the router's address is private. | `server/src/auth/middleware.ts` (reads `openMcp` on every request) |
 | The system shall gate every write that runs a command on the host behind `canManage`. | `server/src/core/context.ts` (`canManage`), `server/src/graphql/permissions.ts` |
+| The system shall let only a `canManage` caller read or clear the activity log. | `server/src/graphql/permissions.ts` (`serverActivity`, `workspaceActivity` and their clears) |
 | The system shall refuse to boot unless `DATABASE_URL` is a `postgres://` URL and the database is Postgres 18 or later. | server-kit's `prepareDatabase`, called from `server/src/index.ts` |
 | A spawned child shall receive only the pool's `MINIMAL_CHILD_ENV` allowlist plus its configured env, never the router's `process.env`. | `server/src/gateway/manager.ts` (`childEnv: MINIMAL_CHILD_ENV`) |
 
@@ -342,8 +343,10 @@ event drives it. Owner: `server/src/gateway/reconcile.ts::applyConfig`,
 #### Activity log
 
 The bounded, in-memory ring of the newest proxied calls per server — arguments,
-results, errors — kept for debugging, never written to disk. Owner:
-`server/src/gateway/activity-log.ts::ActivityLog`.
+results, errors — kept for debugging, never written to disk. It holds every caller's
+calls and doesn't say who made them, so only a `canManage` caller reads or clears it.
+Owner: `server/src/gateway/activity-log.ts::ActivityLog`; who reads it in
+`server/src/graphql/permissions.ts`.
 
 ### Internals
 

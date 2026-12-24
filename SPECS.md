@@ -155,6 +155,7 @@ then as a key (an imported token has no prefix). Two different keys in one reque
   `workspaceTools`/`workspaceResources`/`workspacePrompts`/`workspaceActivity(id)`,
   `registryServers(registry, search, cursor)`, `registryServer(registry, name)`, `lanServers`.
   Every list takes `limit` (default `defaultPageSize`, capped at `maxPageSize`) and is priced as a page.
+  `serverActivity` and `workspaceActivity` take `canManage`; the rest take any caller.
 - **Hand-written mutations:** `installServer`, `updateServer(id)`, `deleteServer(id)`,
   `restartServer`, `clearServerActivity`, `startServerOAuth(id, origin)`, `checkServerOAuth`,
   `signOutServerOAuth`, `saveWorkspace` (a workspace and its whole member list, one transaction),
