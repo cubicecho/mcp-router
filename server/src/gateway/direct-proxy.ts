@@ -81,7 +81,7 @@ export function registerDirect(mcp: McpServer, name: string, deps: ProxyDeps, se
         { via: CallVia.Direct, method: McpMethod.ToolsList, params: req.params, failuresOnly: true },
         async () => {
           const caller = callerOf(server, session, ctx);
-          const forward = callerForwarder(deps.forwarding);
+          const forward = callerForwarder(deps.forwarding, req.params?._meta);
           if (deps.isolation(name) === ISOLATION_HANDLE) {
             // One page with the session tools in it: the handle argument is added to every tool, on any page.
             const all =
@@ -104,7 +104,7 @@ export function registerDirect(mcp: McpServer, name: string, deps: ProxyDeps, se
 
     server.setRequestHandler('tools/call', async (req, ctx) => {
       const caller = callerOf(server, session, ctx);
-      const forward = callerForwarder(deps.forwarding);
+      const forward = callerForwarder(deps.forwarding, req.params?._meta);
       // Readied here, past what the activity log records, so a forwarded header's value is never kept in it.
       const relay = (client: Client, sent: typeof req.params) =>
         relayedCall(client, forward.params(name, sent), caller, ctx, deps.callTimeoutMs(name));
@@ -127,14 +127,14 @@ export function registerDirect(mcp: McpServer, name: string, deps: ProxyDeps, se
 
   if (advertised.resources) {
     server.setRequestHandler('resources/list', async (req, ctx) => {
-      const forward = callerForwarder(deps.forwarding);
+      const forward = callerForwarder(deps.forwarding, req.params?._meta);
       return quietRead(McpMethod.ResourcesList, req.params, callerOf(server, session, ctx), { resources: [] }, (c) =>
         c.listResources(forward.params(name, req.params), forward.listOptions(name)),
       );
     });
 
     server.setRequestHandler('resources/templates/list', async (req, ctx) => {
-      const forward = callerForwarder(deps.forwarding);
+      const forward = callerForwarder(deps.forwarding, req.params?._meta);
       return quietRead(
         McpMethod.ResourceTemplatesList,
         req.params,
@@ -145,7 +145,7 @@ export function registerDirect(mcp: McpServer, name: string, deps: ProxyDeps, se
     });
 
     server.setRequestHandler('resources/read', async (req, ctx) => {
-      const forward = callerForwarder(deps.forwarding);
+      const forward = callerForwarder(deps.forwarding, req.params?._meta);
       return targetedCall(McpMethod.ResourcesRead, req.params.uri, req.params, callerOf(server, session, ctx), (c) =>
         c.readResource(forward.params(name, req.params), forward.readOptions(name)),
       );
@@ -186,14 +186,14 @@ export function registerDirect(mcp: McpServer, name: string, deps: ProxyDeps, se
 
   if (advertised.prompts) {
     server.setRequestHandler('prompts/list', async (req, ctx) => {
-      const forward = callerForwarder(deps.forwarding);
+      const forward = callerForwarder(deps.forwarding, req.params?._meta);
       return quietRead(McpMethod.PromptsList, req.params, callerOf(server, session, ctx), { prompts: [] }, (c) =>
         c.listPrompts(forward.params(name, req.params), forward.listOptions(name)),
       );
     });
 
     server.setRequestHandler('prompts/get', async (req, ctx) => {
-      const forward = callerForwarder(deps.forwarding);
+      const forward = callerForwarder(deps.forwarding, req.params?._meta);
       return targetedCall(McpMethod.PromptsGet, req.params.name, req.params, callerOf(server, session, ctx), (c) =>
         c.getPrompt(forward.params(name, req.params)),
       );
@@ -203,7 +203,7 @@ export function registerDirect(mcp: McpServer, name: string, deps: ProxyDeps, se
   if (advertised.completions) {
     // Completions fire per keystroke; like list ops, only their failures are recorded.
     server.setRequestHandler('completion/complete', async (req, ctx) => {
-      const forward = callerForwarder(deps.forwarding);
+      const forward = callerForwarder(deps.forwarding, req.params?._meta);
       return quietRead(
         McpMethod.CompletionComplete,
         req.params,

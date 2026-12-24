@@ -260,6 +260,71 @@ describe('telling a server who calls it', () => {
     },
   );
 
+  describe('the trace', () => {
+    /** A request's place in a trace, as a header or `_meta` names it. */
+    const PARENT = '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01';
+    const OTHER_PARENT = '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01';
+    const STARTED = /^00-[0-9a-f]{32}-[0-9a-f]{16}-01$/;
+
+    it.each(ENDPOINTS)("carries the client's trace headers through $url, on every request", async ({ url, prefix }) => {
+      await install();
+      const client = await open(url, ProtocolEra.Modern, { traceparent: PARENT, tracestate: 'vendor=1' });
+
+      await client.callTool({ name: `${prefix}echo` });
+      for (const { send } of REQUESTS) {
+        await send(client, prefix);
+      }
+
+      for (const method of [McpMethod.ToolsCall, ...REQUESTS.map((sent) => sent.method)]) {
+        expect(lastMeta(method), method).toMatchObject({ traceparent: PARENT, tracestate: 'vendor=1' });
+      }
+    });
+
+    it("prefers the trace in the request's _meta, with only that one's state", async () => {
+      await install();
+      const client = await open('/mcp', ProtocolEra.Legacy, { traceparent: PARENT, tracestate: 'vendor=1' });
+
+      await client.callTool({ name: `${SERVER}__echo`, _meta: { traceparent: OTHER_PARENT } });
+      await client.listTools({ _meta: { traceparent: OTHER_PARENT } });
+
+      for (const method of [McpMethod.ToolsCall, McpMethod.ToolsList]) {
+        expect(lastMeta(method), method).toMatchObject({ traceparent: OTHER_PARENT });
+        expect(lastMeta(method), method).not.toHaveProperty('tracestate');
+      }
+    });
+
+    it.each([
+      ['no trace', undefined],
+      ['one that is not a trace', 'not-a-trace'],
+      ['the forbidden version', `ff${PARENT.slice(2)}`],
+      ['a zero trace id', `00-${'0'.repeat(32)}-b7ad6b7169203331-01`],
+      ['a zero span id', `00-0af7651916cd43dd8448eb211c80319c-${'0'.repeat(16)}-01`],
+    ])('is started by the router for a request that names %s', async (_what, traceparent) => {
+      await install();
+      const client = await open('/mcp', ProtocolEra.Modern);
+      const named = traceparent === undefined ? {} : { traceparent };
+
+      await client.callTool({ name: `${SERVER}__echo`, _meta: { ...named, tracestate: 'vendor=1' } });
+
+      const meta = lastMeta(McpMethod.ToolsCall);
+      expect(meta.traceparent).toMatch(STARTED);
+      expect(meta.traceparent).not.toBe(traceparent);
+      expect(meta).not.toHaveProperty('tracestate');
+    });
+
+    it('is not added while forwarding is off, and a trace the client put in _meta passes as it did', async () => {
+      await install({ forwardCaller: false });
+      const client = await open('/mcp', ProtocolEra.Modern, { traceparent: PARENT });
+
+      await client.callTool({ name: `${SERVER}__echo` });
+      const fromHeader = lastMeta(McpMethod.ToolsCall);
+      await client.callTool({ name: `${SERVER}__echo`, _meta: { traceparent: OTHER_PARENT } });
+
+      expect(fromHeader).not.toHaveProperty('traceparent');
+      expect(lastMeta(McpMethod.ToolsCall)).toMatchObject({ traceparent: OTHER_PARENT });
+    });
+  });
+
   it('keeps forwarded header values out of the activity log', async () => {
     await install({ forwardHeaders: ['x-run-token'] });
     const client = await open('/mcp', ProtocolEra.Modern, { 'X-Run-Token': 'secret' });

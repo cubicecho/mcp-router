@@ -109,8 +109,8 @@ export function registerAggregate(mcp: McpServer, deps: AggregateDeps, session?:
     return session.id;
   };
 
-  server.setRequestHandler('tools/list', async (_req, ctx) => {
-    const forward = callerForwarder(deps.forwarding);
+  server.setRequestHandler('tools/list', async (req, ctx) => {
+    const forward = callerForwarder(deps.forwarding, req.params?._meta);
     const tools = await collect(McpMethod.ToolsList, callerOf(server, session, ctx), async (client, name) => {
       // A missing capability is "no tools", so any old count is cleared; collect() skips any other failure.
       const all = await emptyOnMissing(() => listEveryTool(client, forward.params(name, {})));
@@ -126,7 +126,7 @@ export function registerAggregate(mcp: McpServer, deps: AggregateDeps, session?:
     const caller = callerOf(server, session, ctx);
     const { serverName, name } = route(req.params.name, NameKind.Tool);
     const params = { ...req.params, name };
-    const forward = callerForwarder(deps.forwarding);
+    const forward = callerForwarder(deps.forwarding, req.params?._meta);
     // Readied here, past what the activity log records, so a forwarded header's value is never kept in it.
     const relay = (client: Client, sent: typeof params) =>
       relayedCall(client, forward.params(serverName, sent), caller, ctx, deps.callTimeoutMs(serverName));
@@ -148,8 +148,8 @@ export function registerAggregate(mcp: McpServer, deps: AggregateDeps, session?:
     );
   });
 
-  server.setRequestHandler('resources/list', async (_req, ctx) => {
-    const forward = callerForwarder(deps.forwarding);
+  server.setRequestHandler('resources/list', async (req, ctx) => {
+    const forward = callerForwarder(deps.forwarding, req.params?._meta);
     const resources = await collect(McpMethod.ResourcesList, callerOf(server, session, ctx), async (client, name) => {
       const all = await listEveryResource(client, forward.params(name, {}));
       return all.map((resource) => namespaceResource(name, resource));
@@ -157,9 +157,9 @@ export function registerAggregate(mcp: McpServer, deps: AggregateDeps, session?:
     return { resources };
   });
 
-  server.setRequestHandler('resources/templates/list', async (_req, ctx) => {
+  server.setRequestHandler('resources/templates/list', async (req, ctx) => {
     const caller = callerOf(server, session, ctx);
-    const forward = callerForwarder(deps.forwarding);
+    const forward = callerForwarder(deps.forwarding, req.params?._meta);
     const resourceTemplates = await collect(McpMethod.ResourceTemplatesList, caller, async (client, name) => {
       const all = await listEveryResourceTemplate(client, forward.params(name, {}));
       return all.map((template) => namespaceResourceTemplate(name, template));
@@ -168,7 +168,7 @@ export function registerAggregate(mcp: McpServer, deps: AggregateDeps, session?:
   });
 
   server.setRequestHandler('resources/read', async (req, ctx) => {
-    const forward = callerForwarder(deps.forwarding);
+    const forward = callerForwarder(deps.forwarding, req.params?._meta);
     return routedCall(
       McpMethod.ResourcesRead,
       NameKind.Resource,
@@ -180,8 +180,8 @@ export function registerAggregate(mcp: McpServer, deps: AggregateDeps, session?:
     );
   });
 
-  server.setRequestHandler('prompts/list', async (_req, ctx) => {
-    const forward = callerForwarder(deps.forwarding);
+  server.setRequestHandler('prompts/list', async (req, ctx) => {
+    const forward = callerForwarder(deps.forwarding, req.params?._meta);
     const prompts = await collect(McpMethod.PromptsList, callerOf(server, session, ctx), async (client, name) => {
       const all = await listEveryPrompt(client, forward.params(name, {}));
       return all.map((prompt) => namespacePrompt(name, prompt));
@@ -190,7 +190,7 @@ export function registerAggregate(mcp: McpServer, deps: AggregateDeps, session?:
   });
 
   server.setRequestHandler('prompts/get', async (req, ctx) => {
-    const forward = callerForwarder(deps.forwarding);
+    const forward = callerForwarder(deps.forwarding, req.params?._meta);
     return routedCall(
       McpMethod.PromptsGet,
       NameKind.Prompt,
@@ -210,7 +210,7 @@ export function registerAggregate(mcp: McpServer, deps: AggregateDeps, session?:
     const { serverName, name } = route(full, NameKind.CompletionRef);
     const strippedRef = isPromptRef ? { ...ref, name } : { ...ref, uri: name };
     const params = { ...req.params, ref: strippedRef };
-    const forward = callerForwarder(deps.forwarding);
+    const forward = callerForwarder(deps.forwarding, req.params?._meta);
     return track(
       deps,
       serverName,

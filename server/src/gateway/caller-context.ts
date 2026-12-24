@@ -1,6 +1,7 @@
 import { currentNodeRequest, type NodeRequest } from '@cubicecho/mcp-host';
 import type { CacheableRequestOptions } from '@modelcontextprotocol/client';
 import { requestCaller } from '../core/request-caller.ts';
+import { type TraceContext, traceOf, withTrace } from './trace-context.ts';
 
 /**
  * The `_meta` key a server is told its caller under. Only the router writes it: one a client sends is removed from
@@ -56,7 +57,8 @@ export interface CallerForwarder {
    * @typeParam P - The params.
    * @param name - The server, as the endpoint exposes it.
    * @param params - The params; not mutated.
-   * @returns The params without a caller the client claimed, and with the real one where the server is told it.
+   * @returns The params without a caller the client claimed, and with the real one and the trace where
+   * the server is told it.
    */
   params<P extends MetaParams>(name: string, params: P): P;
   /**
@@ -131,13 +133,19 @@ export function withoutClaimedCaller<P extends MetaParams>(params: P): P {
 }
 
 /**
- * Starts forwarding the caller of the upstream request being answered to the servers it reaches.
+ * Starts forwarding the upstream request being answered to the servers it reaches: its caller and its trace.
  *
  * @param forwardingOf - What the named server is sent; null when it is not told its caller.
+ * @param meta - The request's `_meta`, which may name its trace.
  * @returns The request's forwarder.
  */
-export function callerForwarder(forwardingOf: (name: string) => CallerForwarding | null): CallerForwarder {
+export function callerForwarder(
+  forwardingOf: (name: string) => CallerForwarding | null,
+  meta: Record<string, unknown> | undefined,
+): CallerForwarder {
   const req = currentNodeRequest();
+  // One trace for the whole request, however many servers a merged list asks.
+  let trace: TraceContext | undefined;
   return {
     params: (name, params) => {
       const kept = withoutClaimedCaller(params);
@@ -145,7 +153,11 @@ export function callerForwarder(forwardingOf: (name: string) => CallerForwarding
       if (forwarding === null) {
         return kept;
       }
-      return { ...kept, _meta: { ...kept?._meta, [CALLER_META_KEY]: callerContext(req, forwarding) } };
+      trace ??= traceOf(meta ?? {}, req?.headers ?? {});
+      return {
+        ...kept,
+        _meta: { ...withTrace(kept?._meta, trace), [CALLER_META_KEY]: callerContext(req, forwarding) },
+      };
     },
     listOptions: (name) => (forwardingOf(name) === null ? undefined : { cacheMode: 'refresh' }),
     readOptions: (name) => (forwardingOf(name) === null ? undefined : { cacheMode: 'bypass' }),
