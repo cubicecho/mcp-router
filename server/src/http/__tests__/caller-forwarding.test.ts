@@ -35,6 +35,31 @@ const ENDPOINTS = [
   { url: `/mcp/w/${SLUG}`, prefix: `${SERVER}__`, origin: { endpoint: EndpointKind.Workspace, workspace: SLUG } },
 ];
 
+/** Every other request the router proxies, by what a client calls; `prefix` is the endpoint's. */
+const REQUESTS: Array<{ method: string; send: (client: Client, prefix: string) => Promise<unknown> }> = [
+  { method: McpMethod.ToolsList, send: (client) => client.listTools() },
+  { method: McpMethod.ResourcesList, send: (client) => client.listResources() },
+  { method: McpMethod.ResourceTemplatesList, send: (client) => client.listResourceTemplates() },
+  { method: McpMethod.PromptsList, send: (client) => client.listPrompts() },
+  {
+    method: McpMethod.ResourcesRead,
+    send: (client, prefix) => client.readResource({ uri: `${prefix}note://one`, _meta: FORGED }),
+  },
+  {
+    method: McpMethod.PromptsGet,
+    send: (client, prefix) => client.getPrompt({ name: `${prefix}greet`, arguments: { who: 'you' }, _meta: FORGED }),
+  },
+  {
+    method: McpMethod.CompletionComplete,
+    send: (client, prefix) =>
+      client.complete({
+        ref: { type: 'ref/resource', uri: `${prefix}note://{id}` },
+        argument: { name: 'id', value: '' },
+        _meta: FORGED,
+      }),
+  },
+];
+
 const ERAS = [ProtocolEra.Modern, ProtocolEra.Legacy];
 
 describe('telling a server who calls it', () => {
@@ -158,6 +183,28 @@ describe('telling a server who calls it', () => {
         expect(lastCaller()).toEqual({ ...(await keyCaller(token)), ...origin, headers: { 'x-run-id': 'run-7' } });
       });
 
+      it.each(ENDPOINTS)('is named on every other request through $url', async ({ url, prefix, origin }) => {
+        await install();
+        const client = await open(url, era);
+        const expected = { ...(await keyCaller(token)), ...origin, headers: {} };
+
+        for (const { method, send } of REQUESTS) {
+          await send(client, prefix);
+          expect(lastCaller(method), method).toEqual(expected);
+        }
+      });
+
+      it.each(ENDPOINTS)('is never named through $url while forwarding is off', async ({ url, prefix }) => {
+        await install({ forwardCaller: false });
+        const client = await open(url, era);
+
+        for (const { method, send } of REQUESTS) {
+          await send(client, prefix);
+          expect(downstream.received(method).length, method).toBeGreaterThan(0);
+          expect(lastMeta(method), method).not.toHaveProperty([CALLER_META_KEY]);
+        }
+      });
+
       it.each([true, false])('cannot claim to be someone else, with forwarding set to %s', async (forwardCaller) => {
         await install({ forwardCaller });
         const client = await open('/mcp', era);
@@ -190,6 +237,28 @@ describe('telling a server who calls it', () => {
     expect(lastCaller()).toMatchObject({ headers: { 'x-run-token': 'secret' } });
     expect(JSON.stringify(downstream.received(McpMethod.ToolsCall))).not.toContain('run-7');
   });
+
+  it.each(ENDPOINTS)(
+    'asks the server again for each caller through $url, however long an answer may be cached',
+    async ({ url, prefix }) => {
+      await install();
+      const otherKey = await mintTestKey(database.db, auth, 'other agent');
+      const clients = [await open(url, ProtocolEra.Modern), await open(url, ProtocolEra.Modern, {}, otherKey)];
+
+      for (const client of clients) {
+        await client.readResource({ uri: `${prefix}note://one` });
+        await client.listTools();
+      }
+
+      const owners = (method: string) =>
+        downstream
+          .received(method)
+          .map(({ params }) => (params._meta?.[CALLER_META_KEY] as { owner?: string } | undefined)?.owner);
+      const expected = [(await keyCaller(token)).owner, (await keyCaller(otherKey)).owner];
+      expect(owners(McpMethod.ResourcesRead)).toEqual(expected);
+      expect(owners(McpMethod.ToolsList)).toEqual(expected);
+    },
+  );
 
   it('keeps forwarded header values out of the activity log', async () => {
     await install({ forwardHeaders: ['x-run-token'] });

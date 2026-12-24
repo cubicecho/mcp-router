@@ -1,4 +1,3 @@
-import { listAllPrompts, listAllResources, listAllResourceTemplates, listAllTools } from '@cubicecho/agent-mcp-pool';
 import { type McpServer, ProtocolError, ProtocolErrorCode } from '@cubicecho/mcp-host';
 import { CallVia, ISOLATION_HANDLE } from '@mcp-router/shared';
 import type { Client } from '@modelcontextprotocol/client';
@@ -16,6 +15,7 @@ import {
   splitNamespacedName,
   unknownNamespacedNameMessage,
 } from './naming.ts';
+import { listEveryPrompt, listEveryResource, listEveryResourceTemplate, listEveryTool } from './paged-lists.ts';
 import { isolatedToolCall, withSessionTools } from './session-handles.ts';
 import { subscribeHeld, unsubscribeHeld } from './subscriptions.ts';
 import { namespaceResultLinks } from './tool-result.ts';
@@ -110,9 +110,10 @@ export function registerAggregate(mcp: McpServer, deps: AggregateDeps, session?:
   };
 
   server.setRequestHandler('tools/list', async (_req, ctx) => {
+    const forward = callerForwarder(deps.forwarding);
     const tools = await collect(McpMethod.ToolsList, callerOf(server, session, ctx), async (client, name) => {
       // A missing capability is "no tools", so any old count is cleared; collect() skips any other failure.
-      const all = await emptyOnMissing(() => listAllTools(client));
+      const all = await emptyOnMissing(() => listEveryTool(client, forward.params(name, {})));
       deps.recordToolCount(name, all?.length ?? 0);
       deps.outputSchemas.record(name, all ?? []);
       const listed = deps.isolation(name) === ISOLATION_HANDLE ? withSessionTools(name, all ?? []) : (all ?? []);
@@ -128,7 +129,7 @@ export function registerAggregate(mcp: McpServer, deps: AggregateDeps, session?:
     const forward = callerForwarder(deps.forwarding);
     // Readied here, past what the activity log records, so a forwarded header's value is never kept in it.
     const relay = (client: Client, sent: typeof params) =>
-      relayedCall(client, forward(serverName, sent), caller, ctx, deps.callTimeoutMs(serverName));
+      relayedCall(client, forward.params(serverName, sent), caller, ctx, deps.callTimeoutMs(serverName));
     return track(
       deps,
       serverName,
@@ -148,8 +149,9 @@ export function registerAggregate(mcp: McpServer, deps: AggregateDeps, session?:
   });
 
   server.setRequestHandler('resources/list', async (_req, ctx) => {
+    const forward = callerForwarder(deps.forwarding);
     const resources = await collect(McpMethod.ResourcesList, callerOf(server, session, ctx), async (client, name) => {
-      const all = await listAllResources(client);
+      const all = await listEveryResource(client, forward.params(name, {}));
       return all.map((resource) => namespaceResource(name, resource));
     });
     return { resources };
@@ -157,42 +159,47 @@ export function registerAggregate(mcp: McpServer, deps: AggregateDeps, session?:
 
   server.setRequestHandler('resources/templates/list', async (_req, ctx) => {
     const caller = callerOf(server, session, ctx);
+    const forward = callerForwarder(deps.forwarding);
     const resourceTemplates = await collect(McpMethod.ResourceTemplatesList, caller, async (client, name) => {
-      const all = await listAllResourceTemplates(client);
+      const all = await listEveryResourceTemplate(client, forward.params(name, {}));
       return all.map((template) => namespaceResourceTemplate(name, template));
     });
     return { resourceTemplates };
   });
 
-  server.setRequestHandler('resources/read', async (req, ctx) =>
-    routedCall(
+  server.setRequestHandler('resources/read', async (req, ctx) => {
+    const forward = callerForwarder(deps.forwarding);
+    return routedCall(
       McpMethod.ResourcesRead,
       NameKind.Resource,
       req.params.uri,
       (uri) => ({ ...req.params, uri }),
       callerOf(server, session, ctx),
-      (client, params) => client.readResource(params),
-    ),
-  );
+      (client, params, serverName) =>
+        client.readResource(forward.params(serverName, params), forward.readOptions(serverName)),
+    );
+  });
 
   server.setRequestHandler('prompts/list', async (_req, ctx) => {
+    const forward = callerForwarder(deps.forwarding);
     const prompts = await collect(McpMethod.PromptsList, callerOf(server, session, ctx), async (client, name) => {
-      const all = await listAllPrompts(client);
+      const all = await listEveryPrompt(client, forward.params(name, {}));
       return all.map((prompt) => namespacePrompt(name, prompt));
     });
     return { prompts };
   });
 
-  server.setRequestHandler('prompts/get', async (req, ctx) =>
-    routedCall(
+  server.setRequestHandler('prompts/get', async (req, ctx) => {
+    const forward = callerForwarder(deps.forwarding);
+    return routedCall(
       McpMethod.PromptsGet,
       NameKind.Prompt,
       req.params.name,
       (name) => ({ ...req.params, name }),
       callerOf(server, session, ctx),
-      (client, params) => client.getPrompt(params),
-    ),
-  );
+      (client, params, serverName) => client.getPrompt(forward.params(serverName, params)),
+    );
+  });
 
   // The ref is namespaced like the prompt or resource it points at: strip it to route, and send it on un-prefixed.
   server.setRequestHandler('completion/complete', async (req, ctx) => {
@@ -203,14 +210,16 @@ export function registerAggregate(mcp: McpServer, deps: AggregateDeps, session?:
     const { serverName, name } = route(full, NameKind.CompletionRef);
     const strippedRef = isPromptRef ? { ...ref, name } : { ...ref, uri: name };
     const params = { ...req.params, ref: strippedRef };
+    const forward = callerForwarder(deps.forwarding);
     return track(
       deps,
       serverName,
       { via: CallVia.Aggregate, method: McpMethod.CompletionComplete, target: full, params, failuresOnly: true },
       async () => {
         return (
-          (await emptyOnMissing(() => deps.withClient(serverName, (client) => client.complete(params), caller))) ??
-          EMPTY_COMPLETION
+          (await emptyOnMissing(() =>
+            deps.withClient(serverName, (client) => client.complete(forward.params(serverName, params)), caller),
+          )) ?? EMPTY_COMPLETION
         );
       },
     );

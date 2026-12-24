@@ -1,4 +1,5 @@
-import { currentNodeRequest } from '@cubicecho/mcp-host';
+import { currentNodeRequest, type NodeRequest } from '@cubicecho/mcp-host';
+import type { CacheableRequestOptions } from '@modelcontextprotocol/client';
 import { requestCaller } from '../core/request-caller.ts';
 
 /**
@@ -47,24 +48,43 @@ export interface CallerContext extends EndpointOrigin {
 /** A request's params, as far as this module reads them. */
 type MetaParams = { _meta?: Record<string, unknown> } | undefined;
 
-/**
- * Readies one upstream request's params for the server it is sent to.
- *
- * @typeParam P - The params.
- * @param name - The server, as the endpoint exposes it.
- * @param params - The params; not mutated.
- * @returns The params without a caller the client claimed, and with the real one where the server is told it.
- */
-export type ForwardCaller = <P extends MetaParams>(name: string, params: P) => P;
+/** Sends one upstream request's caller to the servers the request reaches. */
+export interface CallerForwarder {
+  /**
+   * Readies the request's params for a server.
+   *
+   * @typeParam P - The params.
+   * @param name - The server, as the endpoint exposes it.
+   * @param params - The params; not mutated.
+   * @returns The params without a caller the client claimed, and with the real one where the server is told it.
+   */
+  params<P extends MetaParams>(name: string, params: P): P;
+  /**
+   * Picks how the SDK client's cache is used for one of the list methods.
+   *
+   * @param name - The server.
+   * @returns For a server told its caller, options that always ask it, since its answer may differ by caller. The
+   * answer is still stored: `callTool` reads the listed schemas from there.
+   */
+  listOptions(name: string): CacheableRequestOptions | undefined;
+  /**
+   * Picks how the SDK client's cache is used for `resources/read`.
+   *
+   * @param name - The server.
+   * @returns For a server told its caller, options that neither read nor write the cache, which is keyed by URI alone.
+   */
+  readOptions(name: string): CacheableRequestOptions | undefined;
+}
 
 /**
  * Picks the allow-listed headers a request carries.
  *
+ * @param req - The request, if it came over HTTP.
  * @param allowed - Lower-case header names.
- * @returns The current request's values, by name; a header it does not carry is left out.
+ * @returns The request's values, by name; a header it does not carry is left out.
  */
-function allowedHeaders(allowed: readonly string[]): Record<string, string> {
-  const sent = currentNodeRequest()?.headers ?? {};
+function allowedHeaders(req: NodeRequest | undefined, allowed: readonly string[]): Record<string, string> {
+  const sent = req?.headers ?? {};
   const picked: Record<string, string> = {};
   for (const name of allowed) {
     const value = sent[name];
@@ -76,19 +96,20 @@ function allowedHeaders(allowed: readonly string[]): Record<string, string> {
 }
 
 /**
- * Describes who the current request is from.
+ * Describes who a request is from.
  *
+ * @param req - The request, if it came over HTTP.
  * @param forwarding - The endpoint it came in by, and the headers to pass on.
  * @returns The caller, without the fields that have no value.
  */
-function callerContext({ headers, ...origin }: CallerForwarding): CallerContext {
-  const { owner, keyName, userId } = requestCaller(currentNodeRequest());
+function callerContext(req: NodeRequest | undefined, { headers, ...origin }: CallerForwarding): CallerContext {
+  const { owner, keyName, userId } = requestCaller(req);
   return {
     owner,
     ...(keyName === null ? {} : { keyName }),
     ...(userId === null ? {} : { userId }),
     ...origin,
-    headers: allowedHeaders(headers),
+    headers: allowedHeaders(req, headers),
   };
 }
 
@@ -110,18 +131,23 @@ export function withoutClaimedCaller<P extends MetaParams>(params: P): P {
 }
 
 /**
- * Starts forwarding one upstream request's caller to the servers it reaches.
+ * Starts forwarding the caller of the upstream request being answered to the servers it reaches.
  *
  * @param forwardingOf - What the named server is sent; null when it is not told its caller.
- * @returns Readies the request's params for a server. Called while the request is being answered.
+ * @returns The request's forwarder.
  */
-export function callerForwarder(forwardingOf: (name: string) => CallerForwarding | null): ForwardCaller {
-  return (name, params) => {
-    const kept = withoutClaimedCaller(params);
-    const forwarding = forwardingOf(name);
-    if (forwarding === null) {
-      return kept;
-    }
-    return { ...kept, _meta: { ...kept?._meta, [CALLER_META_KEY]: callerContext(forwarding) } };
+export function callerForwarder(forwardingOf: (name: string) => CallerForwarding | null): CallerForwarder {
+  const req = currentNodeRequest();
+  return {
+    params: (name, params) => {
+      const kept = withoutClaimedCaller(params);
+      const forwarding = forwardingOf(name);
+      if (forwarding === null) {
+        return kept;
+      }
+      return { ...kept, _meta: { ...kept?._meta, [CALLER_META_KEY]: callerContext(req, forwarding) } };
+    },
+    listOptions: (name) => (forwardingOf(name) === null ? undefined : { cacheMode: 'refresh' }),
+    readOptions: (name) => (forwardingOf(name) === null ? undefined : { cacheMode: 'bypass' }),
   };
 }

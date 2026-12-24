@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest';
-import { SubscriptionLedger } from '../subscriptions.ts';
+import type { Client } from '@modelcontextprotocol/client';
+import { describe, expect, it, vi } from 'vitest';
+import { CALLER_META_KEY } from '../caller-context.ts';
+import { SubscriptionLedger, subscribeHeld, unsubscribeHeld } from '../subscriptions.ts';
 
 describe('SubscriptionLedger', () => {
   it('frees a uri only when its last holder lets go', () => {
@@ -66,5 +68,23 @@ describe('SubscriptionLedger', () => {
     ledger.forget('alpha');
 
     expect(ledger.releaseAll(a)).toEqual([]);
+  });
+});
+
+describe('a subscribe or unsubscribe that claims a caller', () => {
+  it('is sent on without the claim, and with the rest of its _meta', async () => {
+    const subscribeResource = vi.fn(async () => ({}));
+    const unsubscribeResource = vi.fn(async () => ({}));
+    const client = { subscribeResource, unsubscribeResource } as Partial<Client> as Client;
+    const deps = { holdSubscription: () => {}, releaseSubscription: () => true };
+    const held = { deps, name: 'alpha', session: 'session-a' };
+    const params = { uri: 'file:///x', _meta: { [CALLER_META_KEY]: { owner: 'key:other' }, 'com.example/kept': 1 } };
+
+    await subscribeHeld(held, client, params);
+    await unsubscribeHeld(held, client, params);
+
+    const sent = { uri: 'file:///x', _meta: { 'com.example/kept': 1 } };
+    expect(subscribeResource).toHaveBeenCalledWith(sent);
+    expect(unsubscribeResource).toHaveBeenCalledWith(sent);
   });
 });

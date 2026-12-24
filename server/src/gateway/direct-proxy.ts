@@ -1,4 +1,3 @@
-import { listAllTools } from '@cubicecho/agent-mcp-pool';
 import { type McpServer, ProtocolError, ProtocolErrorCode } from '@cubicecho/mcp-host';
 import { CallVia, ISOLATION_HANDLE } from '@mcp-router/shared';
 import type { Client } from '@modelcontextprotocol/client';
@@ -6,6 +5,7 @@ import { relayedCall } from './call-options.ts';
 import { callerForwarder } from './caller-context.ts';
 import { EMPTY_COMPLETION, emptyOnMissing } from './capability.ts';
 import { McpMethod } from './mcp-method.ts';
+import { listEveryTool } from './paged-lists.ts';
 import { isolatedToolCall, withSessionTools } from './session-handles.ts';
 import { subscribeHeld, unsubscribeHeld } from './subscriptions.ts';
 import { type ProxyDeps, track } from './track.ts';
@@ -81,16 +81,20 @@ export function registerDirect(mcp: McpServer, name: string, deps: ProxyDeps, se
         { via: CallVia.Direct, method: McpMethod.ToolsList, params: req.params, failuresOnly: true },
         async () => {
           const caller = callerOf(server, session, ctx);
+          const forward = callerForwarder(deps.forwarding);
           if (deps.isolation(name) === ISOLATION_HANDLE) {
             // One page with the session tools in it: the handle argument is added to every tool, on any page.
-            const all = (await emptyOnMissing(() => withClient(caller, listAllTools))) ?? [];
+            const all =
+              (await emptyOnMissing(() => withClient(caller, (c) => listEveryTool(c, forward.params(name, {}))))) ?? [];
             deps.recordToolCount(name, all.length);
             deps.outputSchemas.record(name, all);
             return { tools: withSessionTools(name, all) };
           }
           // A missing capability means "no tools", so the old count is cleared;
           // any other failure propagates to track().
-          const result = await emptyOnMissing(() => withClient(caller, (c) => c.listTools(req.params)));
+          const result = await emptyOnMissing(() =>
+            withClient(caller, (c) => c.listTools(forward.params(name, req.params), forward.listOptions(name))),
+          );
           deps.recordToolCount(name, result?.tools.length ?? 0);
           deps.outputSchemas.record(name, result?.tools ?? []);
           return result ?? { tools: [] };
@@ -103,7 +107,7 @@ export function registerDirect(mcp: McpServer, name: string, deps: ProxyDeps, se
       const forward = callerForwarder(deps.forwarding);
       // Readied here, past what the activity log records, so a forwarded header's value is never kept in it.
       const relay = (client: Client, sent: typeof req.params) =>
-        relayedCall(client, forward(name, sent), caller, ctx, deps.callTimeoutMs(name));
+        relayedCall(client, forward.params(name, sent), caller, ctx, deps.callTimeoutMs(name));
       const recorded = {
         via: CallVia.Direct,
         method: McpMethod.ToolsCall,
@@ -122,27 +126,30 @@ export function registerDirect(mcp: McpServer, name: string, deps: ProxyDeps, se
   }
 
   if (advertised.resources) {
-    server.setRequestHandler('resources/list', async (req, ctx) =>
-      quietRead(McpMethod.ResourcesList, req.params, callerOf(server, session, ctx), { resources: [] }, (c) =>
-        c.listResources(req.params),
-      ),
-    );
+    server.setRequestHandler('resources/list', async (req, ctx) => {
+      const forward = callerForwarder(deps.forwarding);
+      return quietRead(McpMethod.ResourcesList, req.params, callerOf(server, session, ctx), { resources: [] }, (c) =>
+        c.listResources(forward.params(name, req.params), forward.listOptions(name)),
+      );
+    });
 
-    server.setRequestHandler('resources/templates/list', async (req, ctx) =>
-      quietRead(
+    server.setRequestHandler('resources/templates/list', async (req, ctx) => {
+      const forward = callerForwarder(deps.forwarding);
+      return quietRead(
         McpMethod.ResourceTemplatesList,
         req.params,
         callerOf(server, session, ctx),
         { resourceTemplates: [] },
-        (c) => c.listResourceTemplates(req.params),
-      ),
-    );
+        (c) => c.listResourceTemplates(forward.params(name, req.params), forward.listOptions(name)),
+      );
+    });
 
-    server.setRequestHandler('resources/read', async (req, ctx) =>
-      targetedCall(McpMethod.ResourcesRead, req.params.uri, req.params, callerOf(server, session, ctx), (c) =>
-        c.readResource(req.params),
-      ),
-    );
+    server.setRequestHandler('resources/read', async (req, ctx) => {
+      const forward = callerForwarder(deps.forwarding);
+      return targetedCall(McpMethod.ResourcesRead, req.params.uri, req.params, callerOf(server, session, ctx), (c) =>
+        c.readResource(forward.params(name, req.params), forward.readOptions(name)),
+      );
+    });
   }
 
   // Only where the downstream said it can, and only for a 2025 session, which is what holds a subscription: a
@@ -178,26 +185,33 @@ export function registerDirect(mcp: McpServer, name: string, deps: ProxyDeps, se
   }
 
   if (advertised.prompts) {
-    server.setRequestHandler('prompts/list', async (req, ctx) =>
-      quietRead(McpMethod.PromptsList, req.params, callerOf(server, session, ctx), { prompts: [] }, (c) =>
-        c.listPrompts(req.params),
-      ),
-    );
+    server.setRequestHandler('prompts/list', async (req, ctx) => {
+      const forward = callerForwarder(deps.forwarding);
+      return quietRead(McpMethod.PromptsList, req.params, callerOf(server, session, ctx), { prompts: [] }, (c) =>
+        c.listPrompts(forward.params(name, req.params), forward.listOptions(name)),
+      );
+    });
 
-    server.setRequestHandler('prompts/get', async (req, ctx) =>
-      targetedCall(McpMethod.PromptsGet, req.params.name, req.params, callerOf(server, session, ctx), (c) =>
-        c.getPrompt(req.params),
-      ),
-    );
+    server.setRequestHandler('prompts/get', async (req, ctx) => {
+      const forward = callerForwarder(deps.forwarding);
+      return targetedCall(McpMethod.PromptsGet, req.params.name, req.params, callerOf(server, session, ctx), (c) =>
+        c.getPrompt(forward.params(name, req.params)),
+      );
+    });
   }
 
   if (advertised.completions) {
     // Completions fire per keystroke; like list ops, only their failures are recorded.
-    server.setRequestHandler('completion/complete', async (req, ctx) =>
-      quietRead(McpMethod.CompletionComplete, req.params, callerOf(server, session, ctx), EMPTY_COMPLETION, (c) =>
-        c.complete(req.params),
-      ),
-    );
+    server.setRequestHandler('completion/complete', async (req, ctx) => {
+      const forward = callerForwarder(deps.forwarding);
+      return quietRead(
+        McpMethod.CompletionComplete,
+        req.params,
+        callerOf(server, session, ctx),
+        EMPTY_COMPLETION,
+        (c) => c.complete(forward.params(name, req.params)),
+      );
+    });
   }
 
   if (advertised.logging) {
