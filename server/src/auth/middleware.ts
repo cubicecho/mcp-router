@@ -76,13 +76,12 @@ export interface ApiKeyGuardOptions {
  *
  * @param auth - The auth instance, whose api-key plugin checks the key.
  * @param [options] - Whether the endpoints are open.
- * @returns Middleware that passes a request with a live API key, in `Authorization: Bearer` or `x-api-key`, and answers
- * anything else with the JSON error envelope: 401 for no key or a dead one, 400 for two different keys. While
- * the endpoints are open it passes every request, and a live key still says who it is from.
+ * @returns Middleware that passes a request with a live API key, in `Authorization: Bearer` or `x-api-key`.
  *
  * @remarks
- * A session never opens these: MCP clients carry keys. The old router token works here because boot imported it as a
- * key.
+ * Anything else, a session included, gets the JSON error envelope: 401 for no key or a dead one, 400 for two different
+ * keys. While the endpoints are open every request passes, and a live key still says who it is from. The old router
+ * token works here because boot imported it as a key.
  */
 export function createApiKeyMiddleware(auth: Auth, options: ApiKeyGuardOptions = {}): RequestHandler {
   const guard = credentialGuard(auth, readKeyCaller, NEEDS_KEY);

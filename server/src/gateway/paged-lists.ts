@@ -23,8 +23,11 @@ interface Page<T> {
  * @param method - The list's method, for the errors.
  * @param readPage - Asks for the page at a cursor; undefined asks for the first.
  * @returns Every page's items, in the order the server sent them.
- * @throws If the server repeats a cursor, or sends more pages than `GATEWAY_DEFAULTS.maxListPages`: either would page
- * for ever, and a cut-off list reads as a whole one.
+ * @throws If the server repeats a cursor.
+ * @throws If the server sends more pages than `GATEWAY_DEFAULTS.maxListPages`.
+ *
+ * @remarks
+ * Either would page for ever, and a cut-off list reads as a whole one.
  */
 async function drain<T>(method: string, readPage: (cursor: string | undefined) => Promise<Page<T>>): Promise<T[]> {
   const items: T[] = [];

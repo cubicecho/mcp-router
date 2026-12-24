@@ -57,16 +57,20 @@ export interface CallerForwarder {
    * @typeParam P - The params.
    * @param name - The server, as the endpoint exposes it.
    * @param params - The params; not mutated.
-   * @returns The params without a caller the client claimed, and with the real one and the trace where
-   * the server is told it.
+   * @returns The params without a caller the client claimed.
+   *
+   * @remarks
+   * For a server that is told its caller, they also carry the real one and the trace.
    */
   params<P extends MetaParams>(name: string, params: P): P;
   /**
    * Picks how the SDK client's cache is used for one of the list methods.
    *
    * @param name - The server.
-   * @returns For a server told its caller, options that always ask it, since its answer may differ by caller. The
-   * answer is still stored: `callTool` reads the listed schemas from there.
+   * @returns For a server told its caller, options that always ask it.
+   *
+   * @remarks
+   * Such a server's answer may differ by caller. It is still stored: `callTool` reads the listed schemas from there.
    */
   listOptions(name: string): CacheableRequestOptions | undefined;
   /**
