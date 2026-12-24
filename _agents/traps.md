@@ -29,6 +29,21 @@ these are the ones met while working on the code.
 - **Where:** `server/src/gateway/output-schemas.ts`, `server/src/gateway/direct-proxy.ts`,
   `server/src/gateway/aggregate-proxy.ts`
 
+## The SDK client answers from its own cache
+
+- **Symptom:** a server is asked once, and later callers get the first caller's
+  `resources/read` or list, with no request reaching the server.
+- **Cause:** the SDK v2 client keeps answers a server marks cacheable: reads by URI alone,
+  and one list of each kind per connection. Every caller of a server shares that
+  connection, and `_meta` is not part of the key.
+- **Avoid it by:** passing `cacheMode` on a request whose answer may differ by caller, as
+  `server/src/gateway/caller-context.ts::CallerForwarder` does: `bypass` for a read,
+  `refresh` for a list. A list must still be stored, because `callTool` reads the listed
+  schemas from there.
+- **Test it with:** a server that sends a `ttlMs`, and two callers. Without a `ttlMs`
+  nothing is cached and the test passes either way.
+- **Where:** `server/src/gateway/direct-proxy.ts`, `server/src/gateway/aggregate-proxy.ts`
+
 ## Two copies of graphql in the server tests
 
 - **Symptom:** server tests fail with graphql's "from another module or realm" error,
