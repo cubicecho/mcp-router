@@ -531,8 +531,10 @@ export function ServerDialog({ open, onOpenChange, server }: ServerDialogProps) 
                 form={form}
                 name="forwardHeadersText"
                 label="Client headers to pass on (one per line)"
+                labelClassName="font-sans"
                 rows={3}
                 className="font-mono"
+                descriptionClassName="font-sans"
                 placeholder="none"
                 description="Headers from the client's own request, sent along with who is calling. The client sets their values, so the server can't rely on them as proof. Headers that carry credentials are never passed on."
                 validators={{ onChange: ({ value }) => forwardHeadersError(value) }}
