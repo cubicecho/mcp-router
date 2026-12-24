@@ -169,7 +169,7 @@ A local stdio server installed from npm:
   "transport": {
     "type": "stdio",
     "command": "node",                      // executable or absolute bin path
-    "args": ["/data/servers/github/node_modules/.bin/github-mcp-server"],
+    "args": ["/data/servers/github/node_modules/github-mcp-server/dist/index.js"],
     "cwd": "/data/servers/github"           // optional
   },
   // Env vars passed to the child process. Values are PLAINTEXT — see

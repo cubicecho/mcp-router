@@ -77,9 +77,10 @@ docker compose up        # the container beside its Postgres (postgres:18); name
 ## Key Conventions
 
 **The `shared/` package is the contract.** Config shapes and the rules the GraphQL
-inputs are checked against are zod schemas in `shared/src/`. Server validates with them at every boundary (config load, GraphQL inputs);
-the app imports the inferred types via `@mcp-router/shared`. Never duplicate
-these shapes — extend the schema and let types flow.
+inputs are checked against are zod schemas in `shared/src/`. Server validates with
+them at every boundary (config load, GraphQL inputs); the app imports the inferred
+types via `@mcp-router/shared`. Never duplicate these shapes — extend the schema and
+let types flow.
 
 **Type inference — never hand-write types zod can infer:**
 ```typescript
