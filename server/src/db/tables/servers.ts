@@ -35,7 +35,7 @@ export const servers = pgTable(
     callTimeoutMs: integer('call_timeout_ms'),
     /** How callers share the downstream instance: `shared`, or an instance per session handle. */
     isolation: text('isolation').$type<Isolation>().notNull().default(ISOLATION_SHARED),
-    /** Whether the server is told who made each proxied request. */
+    /** Whether the server is told who made each request. */
     forwardCaller: boolean('forward_caller').notNull().default(CALLER_FORWARDING_DEFAULTS.forwardCaller),
     /** The client request headers sent with the caller, by lower-case name. */
     forwardHeaders: jsonb('forward_headers')

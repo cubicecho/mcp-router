@@ -1,6 +1,6 @@
 /**
- * Who a proxied MCP request is from, as the guard in front of `/mcp` read it, kept per request so the gateway can bind
- * a session handle to the credential that opened it, and name the caller to the server the request reaches.
+ * Who a request to a server is from, for the gateway to name to that server and to bind a session handle to the
+ * credential that opened it. For a proxied MCP request it is what the guard in front of `/mcp` read, kept per request.
  */
 import type { Identity } from './context.ts';
 
@@ -34,7 +34,17 @@ const callers = new WeakMap<object, RequestCaller>();
  * @param identity - What its credential was read as.
  */
 export function setRequestCaller(req: object, identity: Pick<Identity, 'keyId' | 'keyName' | 'userId'>): void {
-  callers.set(req, { owner: ownerOf(identity), keyName: identity.keyName, userId: identity.userId });
+  callers.set(req, requestCallerOf(identity));
+}
+
+/**
+ * Says who a credential's request is from.
+ *
+ * @param identity - What the credential was read as.
+ * @returns The caller; owned by {@link ANONYMOUS_OWNER} for nobody.
+ */
+export function requestCallerOf(identity: Pick<Identity, 'keyId' | 'keyName' | 'userId'>): RequestCaller {
+  return { owner: ownerOf(identity), keyName: identity.keyName, userId: identity.userId };
 }
 
 /**

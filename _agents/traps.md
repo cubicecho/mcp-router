@@ -42,7 +42,8 @@ these are the ones met while working on the code.
   schemas from there.
 - **Test it with:** a server that sends a `ttlMs`, and two callers. Without a `ttlMs`
   nothing is cached and the test passes either way.
-- **Where:** `server/src/gateway/direct-proxy.ts`, `server/src/gateway/aggregate-proxy.ts`
+- **Where:** `server/src/gateway/direct-proxy.ts`, `server/src/gateway/aggregate-proxy.ts`,
+  `server/src/gateway/ui-calls.ts`
 
 ## Two copies of graphql in the server tests
 

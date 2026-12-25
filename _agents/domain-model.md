@@ -242,11 +242,12 @@ key an `agent`, neither nobody. Owner: `server/src/auth/caller.ts::readCaller`;
 
 #### Caller context
 
-What a server is told of the caller behind a proxied request, in the request's `_meta`:
-the API key's id and name, its owner, the endpoint and workspace it came through, and
-the client headers on the server's list, beside the request's trace context. Only the
-router writes it. The header values are the client's own claims; the rest is what the
-router checked. On by default, and set per server and per workspace member. Owner:
+What a server is told of the caller behind a proxied request or a try-it call, in the
+request's `_meta`: the API key's id and name and its owner, or the signed-in person; the
+endpoint (`ui` for a try-it call) and workspace it came through; and the client headers on
+the server's list, beside the request's trace context. Only the router writes it. The
+header values are the client's own claims; the rest is what the router checked. On by
+default, and set per server and per workspace member. Owner:
 `server/src/gateway/caller-context.ts::CallerContext`, from
 `server/src/core/request-caller.ts::RequestCaller`; the trace in
 `server/src/gateway/trace-context.ts`.

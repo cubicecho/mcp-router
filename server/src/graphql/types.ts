@@ -350,7 +350,7 @@ export const EditServerInputType = new GraphQLInputObjectType({
     },
     forwardCaller: {
       type: GraphQLBoolean,
-      description: 'Whether the server is told who made each proxied request, in its `_meta`.',
+      description: 'Whether the server is told who made each request, in its `_meta`.',
     },
     forwardHeaders: {
       type: new GraphQLList(required(GraphQLString)),

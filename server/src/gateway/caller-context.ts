@@ -1,6 +1,6 @@
-import { currentNodeRequest, type NodeRequest } from '@cubicecho/mcp-host';
+import { currentNodeRequest } from '@cubicecho/mcp-host';
 import type { CacheableRequestOptions } from '@modelcontextprotocol/client';
-import { requestCaller } from '../core/request-caller.ts';
+import { type RequestCaller, requestCaller } from '../core/request-caller.ts';
 import { type TraceContext, traceOf, withTrace } from './trace-context.ts';
 
 /**
@@ -17,6 +17,8 @@ export const EndpointKind = {
   Server: 'server',
   /** `/mcp/w/<slug>`, a workspace's members merged. */
   Workspace: 'workspace',
+  /** The router's own API, for a try-it call: the UI's, or the same mutation made with an API key. */
+  Ui: 'ui',
 } as const;
 /** One of the {@link EndpointKind} values. */
 export type EndpointKind = (typeof EndpointKind)[keyof typeof EndpointKind];
@@ -24,7 +26,7 @@ export type EndpointKind = (typeof EndpointKind)[keyof typeof EndpointKind];
 /** Which endpoint a request came in by. */
 export interface EndpointOrigin {
   endpoint: EndpointKind;
-  /** The workspace's slug, for a workspace's endpoint. */
+  /** The workspace's slug, for a workspace's endpoint and for a try-it call made through one. */
   workspace?: string;
 }
 
@@ -36,14 +38,21 @@ export interface CallerForwarding extends EndpointOrigin {
 
 /** Who made a request, as a server reads it under {@link CALLER_META_KEY}. */
 export interface CallerContext extends EndpointOrigin {
-  /** `key:<id>` for an API key, or `anonymous`. */
+  /** `key:<id>` for an API key, `user:<id>` for a person signed in to the UI, or `anonymous`. */
   owner: string;
   /** The API key's name. */
   keyName?: string;
-  /** The person the key belongs to. */
+  /** The person the key belongs to, or who is signed in. */
   userId?: string;
   /** The allow-listed headers the client sent. Their values are the client's own claims. */
   headers: Record<string, string>;
+}
+
+/** Who made a request, and the headers it came with. */
+export interface RequestSource {
+  caller: RequestCaller;
+  /** Its HTTP headers, by lower-case name. */
+  headers: Readonly<Record<string, string | string[] | undefined>>;
 }
 
 /** A request's params, as far as this module reads them. */
@@ -83,14 +92,23 @@ export interface CallerForwarder {
 }
 
 /**
+ * Reads where the MCP request being answered came from.
+ *
+ * @returns Its caller and headers; nobody and none when it did not come over HTTP.
+ */
+function currentSource(): RequestSource {
+  const req = currentNodeRequest();
+  return { caller: requestCaller(req), headers: req?.headers ?? {} };
+}
+
+/**
  * Picks the allow-listed headers a request carries.
  *
- * @param req - The request, if it came over HTTP.
+ * @param sent - The request's headers, by lower-case name.
  * @param allowed - Lower-case header names.
  * @returns The request's values, by name; a header it does not carry is left out.
  */
-function allowedHeaders(req: NodeRequest | undefined, allowed: readonly string[]): Record<string, string> {
-  const sent = req?.headers ?? {};
+function allowedHeaders(sent: RequestSource['headers'], allowed: readonly string[]): Record<string, string> {
   const picked: Record<string, string> = {};
   for (const name of allowed) {
     const value = sent[name];
@@ -104,18 +122,18 @@ function allowedHeaders(req: NodeRequest | undefined, allowed: readonly string[]
 /**
  * Describes who a request is from.
  *
- * @param req - The request, if it came over HTTP.
+ * @param source - Who made it, and its headers.
  * @param forwarding - The endpoint it came in by, and the headers to pass on.
  * @returns The caller, without the fields that have no value.
  */
-function callerContext(req: NodeRequest | undefined, { headers, ...origin }: CallerForwarding): CallerContext {
-  const { owner, keyName, userId } = requestCaller(req);
+function callerContext(source: RequestSource, { headers, ...origin }: CallerForwarding): CallerContext {
+  const { owner, keyName, userId } = source.caller;
   return {
     owner,
     ...(keyName === null ? {} : { keyName }),
     ...(userId === null ? {} : { userId }),
     ...origin,
-    headers: allowedHeaders(req, headers),
+    headers: allowedHeaders(source.headers, headers),
   };
 }
 
@@ -141,13 +159,14 @@ export function withoutClaimedCaller<P extends MetaParams>(params: P): P {
  *
  * @param forwardingOf - What the named server is sent; null when it is not told its caller.
  * @param meta - The request's `_meta`, which may name its trace.
+ * @param [source] - Who made the request, and its headers; left out for a proxied MCP request.
  * @returns The request's forwarder.
  */
 export function callerForwarder(
   forwardingOf: (name: string) => CallerForwarding | null,
   meta: Record<string, unknown> | undefined,
+  source: RequestSource = currentSource(),
 ): CallerForwarder {
-  const req = currentNodeRequest();
   // One trace for the whole request, however many servers a merged list asks.
   let trace: TraceContext | undefined;
   return {
@@ -157,10 +176,10 @@ export function callerForwarder(
       if (forwarding === null) {
         return kept;
       }
-      trace ??= traceOf(meta ?? {}, req?.headers ?? {});
+      trace ??= traceOf(meta ?? {}, source.headers);
       return {
         ...kept,
-        _meta: { ...withTrace(kept?._meta, trace), [CALLER_META_KEY]: callerContext(req, forwarding) },
+        _meta: { ...withTrace(kept?._meta, trace), [CALLER_META_KEY]: callerContext(source, forwarding) },
       };
     },
     listOptions: (name) => (forwardingOf(name) === null ? undefined : { cacheMode: 'refresh' }),

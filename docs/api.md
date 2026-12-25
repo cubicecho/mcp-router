@@ -127,11 +127,11 @@ workspace's overrides. A server reads it from the request's `_meta`:
 ```jsonc
 "_meta": {
   "io.github.cubicecho.mcp-router/caller": {
-    "owner": "key:0197c1f0-…",       // the API key's id, or "anonymous" on an open /mcp
+    "owner": "key:0197c1f0-…",       // the API key's id, "user:<id>" for a person, or "anonymous" on an open /mcp
     "keyName": "build agent",        // left out without a key
-    "userId": "0197c1ee-…",          // the key's owner; left out when no person owns it
-    "endpoint": "workspace",         // "aggregate", "server" or "workspace"
-    "workspace": "coding-assistant", // the slug, on a workspace's endpoint only
+    "userId": "0197c1ee-…",          // the key's owner, or the person; left out when a key has no owner
+    "endpoint": "workspace",         // "aggregate", "server", "workspace" or "ui"
+    "workspace": "coding-assistant", // the slug, when it came through a workspace
     "headers": { "x-run-id": "42" }  // the allow-listed headers the client sent
   },
   "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
@@ -140,7 +140,13 @@ workspace's overrides. A server reads it from the request's `_meta`:
 ```
 
 It comes with `tools/call`, `resources/read`, `prompts/get`, `completion/complete` and the four list requests.
-Subscriptions, `logging/setLevel` and the calls made from the router's own UI carry no caller.
+Subscriptions, `logging/setLevel` and the lists the router's own UI shows carry no caller.
+
+A call from the UI's try-it panels says `"endpoint": "ui"`, with `workspace` when it was made in one, and names the
+person signed in: `owner` is `user:<id>`, and there is no `keyName`. Its `headers` hold the listed
+headers the UI's own request carries: none for the default list, but `user-agent`, or an `x-forwarded-for` from a reverse
+proxy, arrives if you list it. The same mutations called with an API key say `"ui"` too, but name the key and pass on
+the listed headers of that request.
 
 - **Trust it only from the router.** The router removes a caller block a client sends, so a client can't pretend to be
   someone else through it. Anyone who reaches your server some other way can send whatever they like. Give the

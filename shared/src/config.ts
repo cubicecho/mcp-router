@@ -237,7 +237,7 @@ export const serverConfigSchema = z
     callTimeoutMs: z.number().int().positive().optional(),
     /** How callers share the downstream instance; a workspace's instance follows its server's. */
     isolation: isolationSchema.default(ISOLATION_SHARED),
-    /** Tell the server who made each proxied request, in its `_meta`. */
+    /** Tell the server who made each request, in its `_meta`. */
     forwardCaller: z.boolean().default(CALLER_FORWARDING_DEFAULTS.forwardCaller),
     /** The client request headers sent with the caller. Empty sends none. */
     forwardHeaders: forwardHeadersSchema.default(() => [...CALLER_FORWARDING_DEFAULTS.forwardHeaders]),
