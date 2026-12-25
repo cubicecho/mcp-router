@@ -93,7 +93,7 @@ function allowedHeaders(req: NodeRequest | undefined, allowed: readonly string[]
   const sent = req?.headers ?? {};
   const picked: Record<string, string> = {};
   for (const name of allowed) {
-    const value = sent[name];
+    const value = Object.hasOwn(sent, name) ? sent[name] : undefined;
     if (value !== undefined) {
       picked[name] = Array.isArray(value) ? value.join(', ') : value;
     }
