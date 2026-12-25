@@ -1,6 +1,6 @@
 {
   "name": "mcp-router",
-  "version": "8.0.0",
+  "version": "8.1.0",
   "private": true,
   "description": "MCP Router - install MCP servers from npm or PyPI and re-expose them over streamable HTTP",
   "type": "module",
