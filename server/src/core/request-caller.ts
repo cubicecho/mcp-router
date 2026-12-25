@@ -34,7 +34,17 @@ const callers = new WeakMap<object, RequestCaller>();
  * @param identity - What its credential was read as.
  */
 export function setRequestCaller(req: object, identity: Pick<Identity, 'keyId' | 'keyName' | 'userId'>): void {
-  callers.set(req, { owner: ownerOf(identity), keyName: identity.keyName, userId: identity.userId });
+  callers.set(req, requestCallerOf(identity));
+}
+
+/**
+ * Says who a credential's request is from.
+ *
+ * @param identity - What the credential was read as.
+ * @returns The caller; owned by {@link ANONYMOUS_OWNER} for nobody.
+ */
+export function requestCallerOf(identity: Pick<Identity, 'keyId' | 'keyName' | 'userId'>): RequestCaller {
+  return { owner: ownerOf(identity), keyName: identity.keyName, userId: identity.userId };
 }
 
 /**
