@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { MODERN_PROTOCOL_VERSION, ProtocolEra } from '@cubicecho/mcp-host';
-import { type ServerConfig, serverConfigSchema, type WorkspaceMember } from '@mcp-router/shared';
+import { ISOLATION_HANDLE, type ServerConfig, serverConfigSchema, type WorkspaceMember } from '@mcp-router/shared';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { eq } from 'drizzle-orm';
 import request from 'supertest';
@@ -19,6 +19,7 @@ import { type RecordingServer, serveRecording } from '../../gateway/__tests__/fi
 import { CALLER_META_KEY, EndpointKind } from '../../gateway/caller-context.ts';
 import { GatewayManager } from '../../gateway/manager.ts';
 import { McpMethod } from '../../gateway/mcp-method.ts';
+import { OPEN_SESSION_TOOL, SESSION_HANDLE_ARG } from '../../gateway/session-handles.ts';
 import { createApp } from '../app.ts';
 
 /** The server every test proxies to. */
@@ -179,6 +180,17 @@ describe('telling a server who calls it', () => {
         const client = await open(url, era, { 'X-Run-Id': 'run-7' });
 
         await client.callTool({ name: `${prefix}echo`, arguments: {} });
+
+        expect(lastCaller()).toEqual({ ...(await keyCaller(token)), ...origin, headers: { 'x-run-id': 'run-7' } });
+      });
+
+      it.each(ENDPOINTS)('is named on a call in a session handle through $url', async ({ url, prefix, origin }) => {
+        await install({ isolation: ISOLATION_HANDLE });
+        const client = await open(url, era, { 'X-Run-Id': 'run-7' });
+        const opened = await client.callTool({ name: `${prefix}${OPEN_SESSION_TOOL}`, arguments: {} });
+        const { [SESSION_HANDLE_ARG]: handle } = opened.structuredContent as Record<string, unknown>;
+
+        await client.callTool({ name: `${prefix}echo`, arguments: { [SESSION_HANDLE_ARG]: handle } });
 
         expect(lastCaller()).toEqual({ ...(await keyCaller(token)), ...origin, headers: { 'x-run-id': 'run-7' } });
       });
