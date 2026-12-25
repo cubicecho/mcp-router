@@ -10,6 +10,7 @@ import {
 } from '@cubicecho/agent-mcp-pool';
 import { errorMessage } from '@cubicecho/server-kit/graphql';
 import type { ActivityEntry, StoredServer, StoredWorkspace } from '@mcp-router/shared';
+import { EndpointKind } from './caller-context.ts';
 import { emptyOnMissing } from './capability.ts';
 import type { DownstreamClient } from './downstream.ts';
 import { type EndpointScope, keyFor, scopeNames } from './endpoint-scope.ts';
@@ -92,7 +93,10 @@ export async function listServerPrompts(manager: GatewayManager, server: ListedS
  * @returns Its enabled members, each reaching its own instance in the workspace.
  */
 export function workspaceEndpointScope(workspace: StoredWorkspace, servers: ServerLookup): EndpointScope {
-  return { servers: () => enabledMembers(workspace, servers) };
+  return {
+    servers: () => enabledMembers(workspace, servers),
+    origin: () => ({ endpoint: EndpointKind.Workspace, workspace: workspace.slug }),
+  };
 }
 
 /**

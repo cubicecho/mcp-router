@@ -14,6 +14,7 @@ export const ANONYMOUS: Readonly<Identity> = Object.freeze({
   userId: null,
   role: null,
   keyId: null,
+  keyName: null,
   canManage: false,
 });
 
@@ -84,7 +85,7 @@ async function keyIdentity(auth: Auth, key: string): Promise<Identity> {
   const canManage =
     isEnvironmentKey(verified.referenceId, verified.metadata) ||
     (userId !== null && hasManageScope(verified.metadata) && (await isAdminUser(auth, userId)));
-  return { caller: CALLER_AGENT, userId, role: null, keyId: verified.id, canManage };
+  return { caller: CALLER_AGENT, userId, role: null, keyId: verified.id, keyName: verified.name, canManage };
 }
 
 /**
@@ -114,14 +115,14 @@ export async function readCaller(auth: Auth, headers: Headers): Promise<Identity
   const user = await sessionUser(auth, headers);
   if (user !== null) {
     const canManage = user.role === Role.Admin;
-    return { caller: CALLER_OPERATOR, userId: user.userId, role: user.role, keyId: null, canManage };
+    return { caller: CALLER_OPERATOR, userId: user.userId, role: user.role, keyId: null, keyName: null, canManage };
   }
   return keyIdentity(auth, bearer);
 }
 
 /**
  * Reads the machine caller a request to the proxied MCP endpoints is from, by its API key alone. A session is never
- * read there: MCP clients carry keys. On a trusted network the guard lets every request through without asking.
+ * read there: MCP clients carry keys.
  *
  * @param auth - The auth instance for this request.
  * @param headers - The request's headers.

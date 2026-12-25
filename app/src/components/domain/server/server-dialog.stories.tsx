@@ -261,6 +261,8 @@ export const EditsACommandServer: Story = {
         input: {
           transport: { type: 'stdio', command: 'bun', args: ['index.js', '/tmp'] },
           isolation: 'shared',
+          forwardCaller: true,
+          forwardHeaders: ['x-agent-id', 'x-run-id'],
           env: { ROOT_DIR: '/tmp' },
         },
       }),
@@ -289,6 +291,8 @@ export const EditsAnHttpServer: Story = {
         input: {
           transport: { type: 'streamable-http', url: 'https://docs.example.test/mcp/v2', headers: {} },
           isolation: 'shared',
+          forwardCaller: true,
+          forwardHeaders: ['x-agent-id', 'x-run-id'],
         },
       }),
     );
@@ -314,7 +318,40 @@ export const GivesEachAgentASessionOfItsOwn: Story = {
         input: {
           transport: { type: 'streamable-http', url: 'https://docs.example.test/mcp', headers: {} },
           isolation: 'handle',
+          forwardCaller: true,
+          forwardHeaders: ['x-agent-id', 'x-run-id'],
         },
+      }),
+    );
+  },
+};
+
+export const ChoosesWhatTheServerIsToldOfItsCallers: Story = {
+  args: { server: remoteServer() },
+  parameters: { api: { [UPDATE_ROUTE]: { updateServer: serverRow(remoteServer()) } } },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body);
+    const dialog = within(await body.findByRole('dialog', { name: 'Edit docs' }));
+    const tell = dialog.getByRole('switch', { name: 'Tell the server who is calling' });
+    await expect(tell).toBeChecked();
+    const headers = dialog.getByRole('textbox', { name: 'Client headers to pass on (one per line)' });
+    await expect(headers).toHaveValue('x-agent-id\nx-run-id');
+
+    // A header that carries credentials is refused before anything is sent.
+    await userEvent.clear(headers);
+    await userEvent.type(headers, 'Authorization');
+    await expect(await dialog.findByText('"authorization" carries credentials and is never forwarded')).toBeVisible();
+    await expect(headers).toBeInvalid();
+
+    await userEvent.clear(headers);
+    await userEvent.type(headers, 'X-Tenant');
+    await userEvent.click(tell);
+    await userEvent.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() =>
+      expect(apiRequest).toHaveBeenCalledWith(UPDATE_ROUTE, {
+        id: DOCS_ID,
+        input: expect.objectContaining({ forwardCaller: false, forwardHeaders: ['x-tenant'] }),
       }),
     );
   },

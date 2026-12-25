@@ -526,6 +526,8 @@ describe('dropSignInOnMove', () => {
     env: {},
     envMeta: {},
     isolation: 'shared' as const,
+    forwardCaller: true,
+    forwardHeaders: [],
     oauth: { clientId: 'kept', tokens: { access_token: 't' } },
   });
 

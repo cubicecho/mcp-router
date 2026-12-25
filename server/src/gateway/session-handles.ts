@@ -6,7 +6,7 @@ import {
   type Tool,
 } from '@cubicecho/mcp-host';
 import { ISOLATION_DEFAULTS, MS_PER_MINUTE } from '@mcp-router/shared';
-import { requestOwner } from '../core/request-owner.ts';
+import { requestCaller } from '../core/request-caller.ts';
 import type { DownstreamClient } from './downstream.ts';
 import { HandleError } from './handles.ts';
 import type { UpstreamCaller } from './upstream.ts';
@@ -144,7 +144,7 @@ export async function isolatedToolCall(
   caller: UpstreamCaller,
   relay: (client: DownstreamClient, params: Parameters<DownstreamClient['callTool']>[0]) => Promise<CallToolResult>,
 ): Promise<CallToolResult> {
-  const owner = requestOwner(currentNodeRequest());
+  const { owner } = requestCaller(currentNodeRequest());
   const handle = handleArg(params.arguments);
   try {
     if (params.name === OPEN_SESSION_TOOL) {

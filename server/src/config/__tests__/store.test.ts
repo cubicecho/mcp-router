@@ -20,6 +20,8 @@ const TEST_SERVER: ServerConfig = {
   env: { API_KEY: 'secret' },
   envMeta: { API_KEY: { isSecret: true } },
   isolation: 'shared',
+  forwardCaller: true,
+  forwardHeaders: [],
 };
 
 describe('ConfigStore', () => {

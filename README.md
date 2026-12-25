@@ -119,6 +119,13 @@ For a folder instead of a volume (QNAP), put its path in place of the volume's n
 18 or later too. The development database can be started empty: `docker compose -f docker-compose.dev.yml down -v`,
 which deletes its data.
 
+### Upgrading from 8.0: servers are told who is calling
+
+- **Every server is now told who makes each request**, third-party remotes included: the API key's id and name, the id
+  of the person who owns it, the workspace's slug, a trace id, and the client's `x-agent-id` and `x-run-id` headers. The
+  key itself is never sent. See [Who is calling](docs/api.md#who-is-calling).
+- **To stop it for a server,** edit the server and turn off **Tell the server who is calling**.
+
 ### Upgrading from 3.x: roles
 
 - **Only an admin manages the router**: servers, workspaces, settings, providers and people. The first
@@ -221,7 +228,8 @@ Send it as `Authorization: Bearer <api-key>` or `x-api-key: <api-key>`. The prox
 `/mcp/<name>`, `/mcp/w/<slug>`) take a key and nothing else (a UI session never opens them). An admin can open
 them without a key with **Settings → General → Open /mcp without a key**. It is off by default, and only takes
 effect while the router's address (`PUBLIC_URL`, or localhost) is a private one: turning it on at a public address
-is refused, and a router moved to a public address closes it by itself. `/graphql` and `/admin/mcp` always need a
+is refused, and a router moved to a public address closes it by itself. A client that still sends its key is known by
+it. `/graphql` and `/admin/mcp` always need a
 session or a key. On `/graphql` and
 `/admin/mcp` a key is an agent: it reads and uses what is there, and manages
 servers and workspaces only when an admin made it with that scope.
@@ -295,6 +303,8 @@ process contributes nothing until it does, so reconnect after it wakes to pick t
   `list_changed`, and a call's progress and logs on that call's own response. A server's elicitation is put to
   the 2025 session whose call asked for it, and declined for a 2026-07-28 call. Sampling and roots are not
   proxied yet
+- Servers are told who is calling: each proxied request names the API key, its owner and the workspace, and carries the
+  client's trace. See [Who is calling](docs/api.md#who-is-calling)
 - A sign-in (OIDC, or an account set up with a setup code) for the UI, and API keys for MCP clients and agents
 - Config lives in Postgres (`DATABASE_URL`), migrated on every boot. A router upgraded from the file-based
   config imports `DATA_DIR/config` on its first boot and renames the files `*.imported`
@@ -302,8 +312,8 @@ process contributes nothing until it does, so reconnect after it wakes to pick t
 ### Workspaces
 
 A workspace is a custom aggregate: pick servers on the **Workspaces** page and the workspace serves just
-those at `/mcp/w/<slug>`. Each member can override the server's `env`, `args` or `headers` for that workspace
-only. Members run as separate instances, so a workspace can run a server that is turned off globally, and its
+those at `/mcp/w/<slug>`. Each member can override the server's `env`, `args`, `headers` or URL, and what
+it is told of its callers, for that workspace only. Members run as separate instances, so a workspace can run a server that is turned off globally, and its
 overrides never touch the base server.
 
 ### Remote servers that need a login
@@ -387,6 +397,9 @@ endpoints are in [docs/api.md](docs/api.md).
 - **Do not expose the router directly to the internet.** It speaks plain HTTP, so keys and sessions would
   travel in cleartext. Put it behind a TLS-terminating reverse proxy (Caddy, nginx, Traefik) if it must be
   reachable remotely, and otherwise bind it to localhost or a private network.
+- **Servers learn who is calling.** Each one gets the id and name of the API key, its owner's id, the workspace and the
+  client headers on its list, never the key. Turn off **Tell the server who is calling** for a remote server that
+  should not have them.
 - Installed servers run as child processes of the router with the env vars you configure. Installing a
   server means running its code with access to those secrets. Install packages you trust.
 - **The Activity tab keeps recent request and response bodies in memory.** For debugging, the router keeps

@@ -15,7 +15,10 @@ import { useCanManage } from '@/lib/viewer';
  * Names the overrides a member carries, for the hint badges.
  *
  * @param member - The workspace member.
- * @returns Any of "env", "args", "headers" and "url", in that order; an empty override does not count.
+ * @returns Any of "env", "args", "headers", "url", "caller" and "client headers", in that order.
+ *
+ * @remarks
+ * An empty override does not count, except for the client headers, where it means none are passed on.
  */
 function overrideLabels(member: WorkspaceMember): string[] {
   const labels: string[] = [];
@@ -33,6 +36,12 @@ function overrideLabels(member: WorkspaceMember): string[] {
   }
   if (member.url) {
     labels.push('url');
+  }
+  if (member.forwardCaller !== undefined) {
+    labels.push('caller');
+  }
+  if (member.forwardHeaders !== undefined) {
+    labels.push('client headers');
   }
   return labels;
 }

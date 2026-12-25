@@ -29,6 +29,21 @@ these are the ones met while working on the code.
   `proxy.test.ts` have only the array case.
 - **Where:** `server/src/gateway/direct-proxy.ts`, `server/src/gateway/aggregate-proxy.ts`
 
+## The SDK client answers from its own cache
+
+- **Symptom:** a server is asked once, and later callers get the first caller's
+  `resources/read` or list, with no request reaching the server.
+- **Cause:** the SDK v2 client keeps answers a server marks cacheable: reads by URI alone,
+  and one list of each kind per connection. Every caller of a server shares that
+  connection, and `_meta` is not part of the key.
+- **Avoid it by:** passing `cacheMode` on a request whose answer may differ by caller, as
+  `server/src/gateway/caller-context.ts::CallerForwarder` does: `bypass` for a read,
+  `refresh` for a list. A list must still be stored, because `callTool` reads the listed
+  schemas from there.
+- **Test it with:** a server that sends a `ttlMs`, and two callers. Without a `ttlMs`
+  nothing is cached and the test passes either way.
+- **Where:** `server/src/gateway/direct-proxy.ts`, `server/src/gateway/aggregate-proxy.ts`
+
 ## Two copies of graphql in the server tests
 
 - **Symptom:** server tests fail with graphql's "from another module or realm" error,
@@ -64,6 +79,17 @@ these are the ones met while working on the code.
   `npx playwright install --with-deps chromium` as CI does (it needs root), or pointing
   `FONTCONFIG_FILE` at a config that names a folder of fonts.
 - **Where:** `app/vitest.stories.config.ts`, `.github/workflows/ci.yml`
+
+## A closing select hides the dialog under it
+
+- **Symptom:** a story picks an option in a select inside a dialog, and the next `getByRole` in the dialog throws
+  "Unable to find an accessible element", in Storybook always and under Vitest only sometimes.
+- **Cause:** an open select hides the rest of the page from assistive tech until its list has finished closing, and
+  role queries skip hidden elements.
+- **Avoid it by:** waiting for the list to go before the next query:
+  `await waitFor(() => expect(body.queryByRole('option')).not.toBeInTheDocument())`.
+- **Where:** `app/src/components/domain/auth/create-api-key-dialog.stories.tsx`,
+  `app/src/components/domain/workspace/workspace-dialog.stories.tsx`
 
 ## Type stripping refuses anything under node_modules
 

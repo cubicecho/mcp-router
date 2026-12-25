@@ -5,6 +5,7 @@ import { Router } from 'express';
 import type { ConfigStore } from '../config/store.ts';
 import { errorDetailMessage, httpNotFound, sendError } from '../core/errors.ts';
 import { registerAggregate } from './aggregate-proxy.ts';
+import { EndpointKind } from './caller-context.ts';
 import { PROXY_CAPABILITIES, proxyCapabilities } from './capability.ts';
 import { registerDirect } from './direct-proxy.ts';
 import { McpEndpoint } from './endpoint.ts';
@@ -160,7 +161,10 @@ export function createMcpRouter(deps: McpRouterDeps): Router {
       const config = store.getServer(id);
       return { id, name: config?.name ?? fallbackName };
     };
-    const scope: EndpointScope = { servers: () => [{ name: current().name, key: id }] };
+    const scope: EndpointScope = {
+      servers: () => [{ name: current().name, key: id }],
+      origin: () => ({ endpoint: EndpointKind.Server }),
+    };
     const deps = scopedDeps(manager, scope);
     const endpoint = new McpEndpoint({
       identify: async (era) => {
@@ -215,7 +219,11 @@ export function createMcpRouter(deps: McpRouterDeps): Router {
       const isLive = current?.enabled === true;
       return isLive ? enabledMembers(current, store) : [];
     };
-    await endpoints.get(key, aggregate({ servers: members })).serve(req, res);
+    const origin = () => ({
+      endpoint: EndpointKind.Workspace,
+      workspace: store.getWorkspace(workspaceId)?.slug ?? slug,
+    });
+    await endpoints.get(key, aggregate({ servers: members, origin })).serve(req, res);
   });
 
   router.all('/:name', async (req: Request, res: Response) => {

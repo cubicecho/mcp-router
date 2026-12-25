@@ -14,6 +14,8 @@ function remote(name: string, url: string, discovered?: ServerConfig['discovered
     env: {},
     envMeta: {},
     isolation: 'shared',
+    forwardCaller: true,
+    forwardHeaders: [],
     ...(discovered ? { discovered } : {}),
   };
 }

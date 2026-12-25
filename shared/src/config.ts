@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { NAME_DEFAULTS, ROUTER_DEFAULTS } from './defaults.ts';
+import { CALLER_FORWARDING_DEFAULTS, NAME_DEFAULTS, ROUTER_DEFAULTS } from './defaults.ts';
 
 // Schemas for the router's stored config: every settings, server and workspace row is validated against
 // them when read, and so is every write. They also describe what the first-boot import reads from the JSON files an
@@ -101,6 +101,26 @@ export const ISOLATION_HANDLE = 'handle' as const;
 export const isolationSchema = z.enum([ISOLATION_SHARED, ISOLATION_HANDLE]);
 /** One of {@link ISOLATION_SHARED} or {@link ISOLATION_HANDLE}. */
 export type Isolation = z.infer<typeof isolationSchema>;
+
+/** Request headers that carry a caller's credentials to the router. No server is ever sent one. */
+export const CREDENTIAL_HEADERS: ReadonlySet<string> = new Set([
+  'authorization',
+  'x-api-key',
+  'cookie',
+  'proxy-authorization',
+]);
+
+/** The client request headers a server is sent with its caller, by name in any case; kept in lower case. */
+export const forwardHeadersSchema = z.array(
+  z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[a-z0-9!#$%&'*+.^_`|~-]+$/, { error: ({ input }) => `"${input}" is not a header name` })
+    .refine((name) => !CREDENTIAL_HEADERS.has(name), {
+      error: ({ input }) => `"${input}" carries credentials and is never forwarded`,
+    }),
+);
 
 /** Names to string values: env vars, headers, prompt arguments. */
 export const stringMapSchema = z.record(z.string(), z.string());
@@ -217,6 +237,10 @@ export const serverConfigSchema = z
     callTimeoutMs: z.number().int().positive().optional(),
     /** How callers share the downstream instance; a workspace's instance follows its server's. */
     isolation: isolationSchema.default(ISOLATION_SHARED),
+    /** Tell the server who made each proxied request, in its `_meta`. */
+    forwardCaller: z.boolean().default(CALLER_FORWARDING_DEFAULTS.forwardCaller),
+    /** The client request headers sent with the caller. Empty sends none. */
+    forwardHeaders: forwardHeadersSchema.default(() => [...CALLER_FORWARDING_DEFAULTS.forwardHeaders]),
     /** OAuth sign-in for a remote server that asks for one; see {@link serverOAuthSchema}. */
     oauth: serverOAuthSchema.optional(),
     /** Set when the server was added from one found on the local network; see {@link discoveredFromSchema}. */
@@ -241,7 +265,7 @@ export type StoredServer = z.infer<typeof storedServerSchema>;
 /**
  * A server's place in a workspace, with optional overrides. Every member runs as an instance of its own under the
  * workspace, apart from the server's global one, overrides or not. `env` and `headers` merge over the server's
- * (the workspace's keys win); `args` and `url` replace the server's when set.
+ * (the workspace's keys win); the rest replace the server's when set.
  */
 export const workspaceMemberSchema = z
   .object({
@@ -256,6 +280,10 @@ export const workspaceMemberSchema = z
     /** Replaces the base server's streamable-http URL entirely when set (remote members) —
      *  e.g. to scope a shared upstream to a workspace-specific path. */
     url: z.url().optional(),
+    /** Whether the server is told who calls it through this workspace. Absent follows the server. */
+    forwardCaller: z.boolean().optional(),
+    /** Replaces the client request headers sent with the caller; empty sends none. Absent follows the server. */
+    forwardHeaders: forwardHeadersSchema.optional(),
   })
   .loose();
 

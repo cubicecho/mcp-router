@@ -83,6 +83,8 @@ export interface GatewaySettings {
   streamKeepAliveMs: number;
   /** How long a resource update for a 2025 session waits for the client to open its GET stream, in ms. */
   streamWaitMs: number;
+  /** Pages of one list read from a server before it is taken to page for ever. */
+  maxListPages: number;
 }
 
 /** The fixed gateway settings this build ships with. */
@@ -91,6 +93,7 @@ export const GATEWAY_DEFAULTS: Readonly<GatewaySettings> = Object.freeze({
   maxBufferedEvents: 256,
   streamKeepAliveMs: 60_000,
   streamWaitMs: 5_000,
+  maxListPages: 1_000,
 });
 
 /** Settings for the in-memory activity log. */

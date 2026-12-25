@@ -49,6 +49,9 @@ const serverRow = {
   envMeta: {},
   idleTimeoutMs: null,
   callTimeoutMs: null,
+  isolation: 'shared',
+  forwardCaller: true,
+  forwardHeaders: [],
   discovered: null,
 };
 

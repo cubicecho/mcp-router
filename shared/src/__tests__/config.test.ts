@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { instanceIdSchema, serverNameSchema, settingsFileSchema, slugify, suggestServerName } from '../config.ts';
+import {
+  forwardHeadersSchema,
+  instanceIdSchema,
+  serverNameSchema,
+  settingsFileSchema,
+  slugify,
+  suggestServerName,
+} from '../config.ts';
 import { ROUTER_DEFAULTS } from '../defaults.ts';
 
 describe('suggestServerName', () => {
@@ -22,6 +29,19 @@ describe('the settings contract', () => {
   it('parses an empty settings object to the router defaults', () => {
     expect(settingsFileSchema.parse({})).toMatchObject(ROUTER_DEFAULTS);
   });
+});
+
+describe('the headers a server is sent', () => {
+  it('keeps names in lower case', () => {
+    expect(forwardHeadersSchema.parse(['X-Run-Token', ' x-agent-id '])).toEqual(['x-run-token', 'x-agent-id']);
+  });
+
+  it.each(['authorization', 'Authorization', 'X-API-Key', 'cookie', 'Proxy-Authorization', 'two words', ''])(
+    'refuses "%s"',
+    (name) => {
+      expect(forwardHeadersSchema.safeParse([name]).success).toBe(false);
+    },
+  );
 });
 
 describe('ids', () => {

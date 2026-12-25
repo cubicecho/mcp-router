@@ -84,7 +84,7 @@ interface ServerMeta {
  * Resolves the downstream config for a server as used by a workspace: the base config with the overrides applied.
  *
  * @param base - The server's own config; not mutated.
- * @param member - The overrides: `env` and `headers` merge over the base, `args` and `url` replace it.
+ * @param member - The overrides: `env` and `headers` merge over the base, the rest replace it.
  * @param workspace - The owning workspace; when it is disabled, so is the result.
  * @returns A config under the base server's `id` and `name`, enabled only when both the workspace and the member are.
  *
@@ -98,6 +98,8 @@ function resolveMemberConfig(base: StoredServer, member: WorkspaceMember, worksp
     enabled: workspace.enabled && (member.enabled ?? true),
     transport: memberTransport(base.transport, member),
     env: member.env ? { ...base.env, ...member.env } : base.env,
+    forwardCaller: member.forwardCaller ?? base.forwardCaller,
+    forwardHeaders: member.forwardHeaders ?? base.forwardHeaders,
   };
 }
 
@@ -560,6 +562,20 @@ export class GatewayManager {
    */
   isolation(key: InstanceKey): Isolation {
     return this.meta.get(key)?.config.isolation ?? ISOLATION_SHARED;
+  }
+
+  /**
+   * Reads which client request headers an instance is sent with its caller.
+   *
+   * @param key - The instance.
+   * @returns The header names, in lower case; null when the instance is not told its caller, or is unknown.
+   *
+   * @remarks
+   * Read per request, so an edit applies to the next one without a restart.
+   */
+  forwardedHeaders(key: InstanceKey): readonly string[] | null {
+    const config = this.meta.get(key)?.config;
+    return config?.forwardCaller ? config.forwardHeaders : null;
   }
 
   /**

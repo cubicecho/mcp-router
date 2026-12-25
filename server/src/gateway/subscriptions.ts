@@ -1,4 +1,5 @@
 import type { Client } from '@modelcontextprotocol/client';
+import { withoutClaimedCaller } from './caller-context.ts';
 import type { InstanceKey } from './instance-key.ts';
 import type { ProxyDeps } from './track.ts';
 
@@ -122,7 +123,7 @@ export async function subscribeHeld(
   client: Client,
   params: SubscribeParams,
 ): Promise<EmptyResult> {
-  const result = await client.subscribeResource(params);
+  const result = await client.subscribeResource(withoutClaimedCaller(params));
   held.deps.holdSubscription(held.name, params.uri, held.session);
   return result;
 }
@@ -141,7 +142,7 @@ export async function unsubscribeHeld(
   params: SubscribeParams,
 ): Promise<EmptyResult> {
   const isLastHolder = held.deps.releaseSubscription(held.name, params.uri, held.session);
-  return isLastHolder ? client.unsubscribeResource(params) : {};
+  return isLastHolder ? client.unsubscribeResource(withoutClaimedCaller(params)) : {};
 }
 
 /** A `resources/subscribe` or `resources/unsubscribe`'s params: the URI, as the downstream knows it. */

@@ -640,6 +640,8 @@ describe('MCP session lifecycle', () => {
         env: {},
         envMeta: {},
         isolation: ISOLATION_HANDLE,
+        forwardCaller: true,
+        forwardHeaders: [],
       });
       await manager.reconcile(store.getServers(), store.getWorkspaces());
       const owner = await open('/mcp/browser', { era });
@@ -976,6 +978,8 @@ describe('MCP session lifecycle', () => {
       env: {},
       envMeta: {},
       isolation: 'shared',
+      forwardCaller: true,
+      forwardHeaders: [],
     });
     await store.saveWorkspace({ name: 'Later', slug: 'later', enabled: true, members: {} });
     await manager.reconcile(store.getServers(), store.getWorkspaces());
@@ -1026,6 +1030,8 @@ describe('MCP session lifecycle', () => {
         env: {},
         envMeta: {},
         isolation: ISOLATION_SHARED,
+        forwardCaller: true,
+        forwardHeaders: [],
       });
       await store.saveWorkspace({
         name: 'Team',
@@ -1136,6 +1142,8 @@ describe('MCP session lifecycle', () => {
       env: {},
       envMeta: {},
       isolation: 'shared',
+      forwardCaller: true,
+      forwardHeaders: [],
     });
     await store.saveWorkspace({
       name: 'Team',

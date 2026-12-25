@@ -3,7 +3,7 @@ import { toHeaders } from '@cubicecho/server-kit/http';
 import type { RequestHandler } from 'express';
 import type { Identity } from '../core/context.ts';
 import { httpBadInput, httpUnauthenticated, sendError } from '../core/errors.ts';
-import { ownerOf, setRequestOwner } from '../core/request-owner.ts';
+import { setRequestCaller } from '../core/request-caller.ts';
 import type { Auth } from './better-auth.ts';
 import { ConflictingKeysError, readCaller, readKeyCaller } from './caller.ts';
 
@@ -29,8 +29,7 @@ function credentialGuard(auth: Auth, read: ReadIdentity, refusal: string): Reque
           sendError(res, httpUnauthenticated(refusal));
           return;
         }
-        // The gateway binds a session handle to the credential that opened it.
-        setRequestOwner(req, ownerOf(identity));
+        setRequestCaller(req, identity);
         next();
       })
       .catch((error: unknown) => {
@@ -40,6 +39,26 @@ function credentialGuard(auth: Auth, read: ReadIdentity, refusal: string): Reque
         }
         next(new Error(`Could not check the credential: ${errorMessage(error)}`, { cause: error }));
       });
+  };
+}
+
+/**
+ * Builds the guard of an endpoint open to everyone: it reads who a request is from, and never refuses it.
+ *
+ * @param auth - The auth instance.
+ * @returns The middleware. A request with no key, a dead one or two different ones goes through as nobody.
+ */
+function openGuard(auth: Auth): RequestHandler {
+  return (req, _res, next) => {
+    readKeyCaller(auth, toHeaders(req.headers))
+      .then((identity) => setRequestCaller(req, identity))
+      .catch((error: unknown) => {
+        const isUnreadable = !(error instanceof ConflictingKeysError);
+        if (isUnreadable) {
+          console.warn(`[auth] could not check a key sent to the open /mcp: ${errorMessage(error)}`);
+        }
+      })
+      .finally(() => next());
   };
 }
 
@@ -57,18 +76,18 @@ export interface ApiKeyGuardOptions {
  *
  * @param auth - The auth instance, whose api-key plugin checks the key.
  * @param [options] - Whether the endpoints are open.
- * @returns Middleware that passes a request with a live API key, in `Authorization: Bearer` or `x-api-key`, and answers
- * anything else with the JSON error envelope: 401 for no key or a dead one, 400 for two different keys. On a trusted
- * network it passes every request.
+ * @returns Middleware that passes a request with a live API key, in `Authorization: Bearer` or `x-api-key`.
  *
  * @remarks
- * A session never opens these: MCP clients carry keys. The old router token works here because boot imported it as a
- * key.
+ * Anything else, a session included, gets the JSON error envelope: 401 for no key or a dead one, 400 for two different
+ * keys. While the endpoints are open every request passes, and a live key still says who it is from. The old router
+ * token works here because boot imported it as a key.
  */
 export function createApiKeyMiddleware(auth: Auth, options: ApiKeyGuardOptions = {}): RequestHandler {
   const guard = credentialGuard(auth, readKeyCaller, NEEDS_KEY);
+  const open = openGuard(auth);
   const { isOpen = () => false } = options;
-  return (req, res, next) => (isOpen() ? next() : guard(req, res, next));
+  return (req, res, next) => (isOpen() ? open : guard)(req, res, next);
 }
 
 /**

@@ -110,6 +110,8 @@ describe('ServerDialog', () => {
     expect(updateSpy).toHaveBeenCalledWith(server.id, {
       transport: { type: 'stdio', command: 'node', args: ['/path/bin.js'], cwd: undefined },
       isolation: 'shared',
+      forwardCaller: true,
+      forwardHeaders: ['x-agent-id', 'x-run-id'],
       env: { API_KEY: 'new-secret' },
     });
     expect(installSpy).not.toHaveBeenCalled();

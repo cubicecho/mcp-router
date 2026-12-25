@@ -48,7 +48,7 @@ Who can change things, and through what.
 | Admin | the first account, then accounts others make admins; a signed-in person with role `admin` | the web UI (a better-auth session over GraphQL) | everything: settings, people, keys, providers, servers, workspaces |
 | User | a signed-in person who is not an admin | the web UI (session) | their own keys and sign-in details; reads servers with their credentials masked |
 | Agent | an API key, optionally with the `manage-servers` scope while its owner is an admin | `Authorization: Bearer` or `x-api-key` on `/graphql`, `/admin/mcp`, `/mcp*` | reads and uses; manages servers and workspaces only with the scope |
-| MCP client | any streamable-HTTP client — with a key, or without one while `openMcp` is on at a private address | `/mcp`, `/mcp/<name>`, `/mcp/w/<slug>` | nothing persisted: calls, reads, subscriptions |
+| MCP client | any streamable-HTTP client — with a key, or without one while `openMcp` is on at a private address, where a key it sends still names it | `/mcp`, `/mcp/<name>`, `/mcp/w/<slug>` | nothing persisted: calls, reads, subscriptions |
 | The router itself | the key `MCP_ROUTER_API_KEY` sets, owned by `router` with the manage scope | `/graphql`, `/admin/mcp` | manages servers and workspaces with no account behind it; never settings, people or keys |
 | OIDC provider | an identity provider outside the router (the environment's, or one paired by Dynamic Client Registration) | the sign-in callback | its own `sso_providers` row; pairing and disconnecting are the admin's |
 | Downstream servers | the installed and proxied MCP servers | the connections the gateway dials | their own runtime state: `status`, `lastError`, tool listings |
@@ -143,6 +143,8 @@ What always holds, and the code that enforces it.
 | When a configuration table changes, the system shall reconcile the gateway from the store's `change` event; a resolver that needs the gateway settled shall await `applyConfig` after the write. | `server/src/config/store.ts::ConfigStore`, `server/src/gateway/reconcile.ts::reconcileOnChange`; GraphQL writes reload the store in `server/src/graphql/write-hooks.ts` |
 | The system shall never send a secret value to the UI, nor filter or sort by one. | `server/src/graphql/secrets.ts::maskSecrets`, `server/src/graphql/secrets.ts::readsNoSecrets` |
 | The system shall refuse `/mcp*` requests without a key unless `openMcp` is on and the router's address is private. | `server/src/auth/middleware.ts` (reads `openMcp` on every request) |
+| A client shall never supply its own caller context: the system shall remove one it claims from every request it relays, whether or not the server is told its caller. | `server/src/gateway/caller-context.ts::withoutClaimedCaller`, called by both proxies and `server/src/gateway/subscriptions.ts` |
+| The system shall never send a server the header a caller's credential came in. | `shared/src/config.ts::forwardHeadersSchema` (refuses `CREDENTIAL_HEADERS`) |
 | The system shall gate every write that runs a command on the host behind `canManage`. | `server/src/core/context.ts` (`canManage`), `server/src/graphql/permissions.ts` |
 | The system shall refuse to boot unless `DATABASE_URL` is a `postgres://` URL and the database is Postgres 18 or later. | server-kit's `prepareDatabase`, called from `server/src/index.ts` |
 | A spawned child shall receive only the pool's `MINIMAL_CHILD_ENV` allowlist plus its configured env, never the router's `process.env`. | `server/src/gateway/manager.ts` (`childEnv: MINIMAL_CHILD_ENV`) |
@@ -159,7 +161,7 @@ reads without code; everything about the code comes after `Owner:`.
 An MCP server the router runs or proxies: installed from npm or PyPI, or
 added by URL as a remote. It runs as a stdio child process or as a remote
 streamable-HTTP connection, and is served at its own endpoint, in aggregates and in
-workspaces. Owner: `shared/src/config.ts::serverConfigSchema`; the row in
+workspaces. It is told its callers' caller context unless that is turned off. Owner: `shared/src/config.ts::serverConfigSchema`; the row in
 `server/src/db/tables/servers.ts`.
 
 #### Installer
@@ -195,8 +197,9 @@ per-member overrides. Owner: `shared/src/config.ts::workspaceConfigSchema`.
 
 #### Workspace member
 
-One server in a workspace, with optional `env`/`args`/`headers`/`url` overrides that
-apply to that workspace only. It runs as its own instance, so a workspace can run a
+One server in a workspace, with optional overrides that apply to that workspace only:
+`env`, `args`, `headers`, `url`, and what it is told of its callers (`forwardCaller`,
+`forwardHeaders`). One left out follows the server. It runs as its own instance, so a workspace can run a
 server that is turned off globally. Owner: `shared/src/config.ts::workspaceMemberSchema`;
 `server/src/gateway/members.ts`.
 
@@ -236,6 +239,17 @@ reaped when idle or when the instance goes away. Owner:
 Who a request comes from, read once from its credential: a session is an `operator`, a
 key an `agent`, neither nobody. Owner: `server/src/auth/caller.ts::readCaller`;
 `server/src/core/context.ts::createContextFactory`.
+
+#### Caller context
+
+What a server is told of the caller behind a proxied request, in the request's `_meta`:
+the API key's id and name, its owner, the endpoint and workspace it came through, and
+the client headers on the server's list, beside the request's trace context. Only the
+router writes it. The header values are the client's own claims; the rest is what the
+router checked. On by default, and set per server and per workspace member. Owner:
+`server/src/gateway/caller-context.ts::CallerContext`, from
+`server/src/core/request-caller.ts::RequestCaller`; the trace in
+`server/src/gateway/trace-context.ts`.
 
 #### Admin
 
@@ -280,7 +294,8 @@ side. Owner: `server/src/sso/`; `server/src/auth/better-auth.ts`.
 #### openMcp
 
 The setting that lets `/mcp*` take clients without a key. Off by default, and only in
-effect while the router's address is private. Owner: `openMcp` on
+effect while the router's address is private. A client that sends a key anyway is
+still known by it. Owner: `openMcp` on
 `shared/src/config.ts::settingsFileSchema`; enforced in
 `server/src/auth/middleware.ts`.
 

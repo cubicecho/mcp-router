@@ -128,6 +128,8 @@ export function serverToRow(value: ServerConfig): ServerValues {
     idleTimeoutMs: value.idleTimeoutMs ?? null,
     callTimeoutMs: value.callTimeoutMs ?? null,
     isolation: value.isolation,
+    forwardCaller: value.forwardCaller,
+    forwardHeaders: value.forwardHeaders,
     oauth: value.oauth ?? null,
     discovered: value.discovered ?? null,
   };
@@ -179,5 +181,7 @@ export function memberToRow(value: WorkspaceMember): MemberValues {
     args: value.args ?? null,
     headers: value.headers ?? null,
     url: value.url ?? null,
+    forwardCaller: value.forwardCaller ?? null,
+    forwardHeaders: value.forwardHeaders ?? null,
   };
 }

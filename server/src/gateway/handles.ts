@@ -19,7 +19,7 @@ export class HandleError extends Error {
 interface OpenHandle {
   /** The instance the handle was opened on: a server's own, or a workspace member's. */
   base: InstanceKey;
-  /** Who opened it (`requestOwner`); nobody else may use it. */
+  /** Who opened it (`requestCaller`); nobody else may use it. */
   owner: string;
   /** Fires after the idle timeout; restarted on every use. */
   timer: NodeJS.Timeout;

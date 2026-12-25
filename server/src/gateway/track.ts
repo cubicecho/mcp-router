@@ -2,6 +2,7 @@ import { ProtocolError, ProtocolErrorCode, SdkError, SdkErrorCode } from '@cubic
 import type { Isolation } from '@mcp-router/shared';
 import { errorDetailMessage } from '../core/errors.ts';
 import type { ActivityRecord } from './activity-log.ts';
+import type { CallerForwarding } from './caller-context.ts';
 import type { WithClient } from './downstream.ts';
 import { type RecordedCallContext, recordedCall } from './recorded-call.ts';
 import type { HandleDeps } from './session-handles.ts';
@@ -40,6 +41,8 @@ export interface ProxyDeps extends HandleDeps {
   withClient: WithClient;
   /** How the named server's callers share its instance, read per request so an edit applies at once. */
   isolation: (name: string) => Isolation;
+  /** What the named server is told about its caller, read per request; null when it is told nothing. */
+  forwarding: (name: string) => CallerForwarding | null;
   /** Notes how many tools the named server last listed. */
   recordToolCount: (name: string, count: number) => void;
   /** Writes an entry to the named server's activity log. */
