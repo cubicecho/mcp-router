@@ -530,13 +530,21 @@ describe('telling a server who calls it', () => {
       expect(CALLER_META_KEY in lastMeta(McpMethod.ToolsCall)).toBe(member);
     });
 
-    it('passes on the listed headers it came with, and keeps their values out of the activity log', async () => {
+    it('passes on the listed headers it came with, and no other', async () => {
       await install({ forwardHeaders: ['x-run-token'] });
 
       await tryIt(CALL_SERVER_TOOL, token, { 'X-Run-Token': 'secret', 'X-Run-Id': 'run-7' });
 
       expect(lastCaller()).toMatchObject({ headers: { 'x-run-token': 'secret' } });
       expect(JSON.stringify(downstream.received(McpMethod.ToolsCall))).not.toContain('run-7');
+    });
+
+    it('keeps forwarded header values out of the activity log', async () => {
+      await install({ forwardHeaders: ['x-run-token'] });
+
+      await tryIt(CALL_SERVER_TOOL, token, { 'X-Run-Token': 'secret' });
+
+      expect(lastCaller()).toMatchObject({ headers: { 'x-run-token': 'secret' } });
       const activity = manager.getActivity(store.getServerByName(SERVER)?.id ?? '');
       expect(activity).toHaveLength(1);
       expect(JSON.stringify(activity)).not.toContain('secret');
@@ -546,17 +554,17 @@ describe('telling a server who calls it', () => {
       'asks the server again for each person through $field, however long an answer may be cached',
       async (call) => {
         await install();
-        const people = [
-          await signInTestOperator(database.db, auth),
-          await signInTestOperator(database.db, auth, 'other@router.test'),
-        ];
+        const first = await signInTestOperator(database.db, auth);
+        const second = await signInTestOperator(database.db, auth, 'other@router.test');
 
-        for (const { token: session } of people) {
-          await tryIt(call, session);
-        }
+        await tryIt(call, first.token);
+        await tryIt(call, second.token);
 
         const callers = downstream.received(call.method).map(({ params }) => params._meta?.[CALLER_META_KEY]);
-        expect(callers).toEqual(people.map(({ userId }) => expect.objectContaining({ userId })));
+        expect(callers).toEqual([
+          expect.objectContaining({ userId: first.userId }),
+          expect.objectContaining({ userId: second.userId }),
+        ]);
       },
     );
   });
