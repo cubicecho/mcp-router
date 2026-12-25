@@ -1,6 +1,6 @@
 /**
- * Who a proxied MCP request is from, as the guard in front of `/mcp` read it, kept per request so the gateway can bind
- * a session handle to the credential that opened it, and name the caller to the server the request reaches.
+ * Who a request to a server is from, for the gateway to name to that server and to bind a session handle to the
+ * credential that opened it. For a proxied MCP request it is what the guard in front of `/mcp` read, kept per request.
  */
 import type { Identity } from './context.ts';
 

@@ -9,7 +9,7 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createTestAuth, mintTestKey } from '../../auth/__tests__/test-auth.ts';
+import { createTestAuth, mintTestKey, signInTestOperator } from '../../auth/__tests__/test-auth.ts';
 import type { Auth } from '../../auth/better-auth.ts';
 import type { ConfigStore } from '../../config/store.ts';
 import { createTestDb, createTestStore, resetTestDb } from '../../db/__tests__/test-db.ts';
@@ -57,6 +57,71 @@ const REQUESTS: Array<{ method: string; send: (client: Client, prefix: string) =
         argument: { name: 'id', value: '' },
         _meta: FORGED,
       }),
+  },
+];
+
+/** What a server is told of where a try-it call on it was made. */
+const ON_SERVER = { endpoint: EndpointKind.Ui };
+/** And of one made through the workspace. */
+const IN_WORKSPACE = { endpoint: EndpointKind.Ui, workspace: SLUG };
+
+/** One try-it mutation: its arguments past the id, the fields it selects, and the request it sends the server. */
+interface TryIt {
+  field: string;
+  args: string;
+  select: string;
+  method: string;
+  origin: typeof ON_SERVER | typeof IN_WORKSPACE;
+}
+
+const CALL_SERVER_TOOL: TryIt = {
+  field: 'callServerTool',
+  args: 'tool: "echo"',
+  select: 'isError',
+  method: McpMethod.ToolsCall,
+  origin: ON_SERVER,
+};
+const CALL_WORKSPACE_TOOL: TryIt = {
+  field: 'callWorkspaceTool',
+  args: `tool: "${SERVER}__echo"`,
+  select: 'isError',
+  method: McpMethod.ToolsCall,
+  origin: IN_WORKSPACE,
+};
+const TRY_IT_READS: TryIt[] = [
+  {
+    field: 'readServerResource',
+    args: 'uri: "note://one"',
+    select: 'contents',
+    method: McpMethod.ResourcesRead,
+    origin: ON_SERVER,
+  },
+  {
+    field: 'readWorkspaceResource',
+    args: `uri: "${SERVER}__note://one"`,
+    select: 'contents',
+    method: McpMethod.ResourcesRead,
+    origin: IN_WORKSPACE,
+  },
+];
+/** Every try-it mutation. */
+const TRY_IT: TryIt[] = [
+  CALL_SERVER_TOOL,
+  CALL_WORKSPACE_TOOL,
+  ...TRY_IT_READS,
+  {
+    field: 'getServerPrompt',
+    args: 'prompt: "greet", arguments: { who: "you" }',
+    select: 'messages',
+    method: McpMethod.PromptsGet,
+    origin: ON_SERVER,
+  },
+  {
+    field: 'getWorkspacePrompt',
+    args: `prompt: "${SERVER}__greet", arguments: { who: "you" }`,
+    select: 'messages',
+    method: McpMethod.PromptsGet,
+    origin: IN_WORKSPACE,
   },
 ];
 
@@ -403,6 +468,97 @@ describe('telling a server who calls it', () => {
       .send({ jsonrpc: '2.0', id: 9, method: McpMethod.ToolsCall, params: { name: `${SERVER}__echo` } });
 
     expect(lastCaller()).toMatchObject({ endpoint: EndpointKind.Workspace, workspace: 'crew' });
+  });
+
+  describe('on a try-it call', () => {
+    /** Runs one try-it mutation with a credential, and expects it to succeed. */
+    const tryIt = async (
+      { field, args, select, origin }: TryIt,
+      credential: string,
+      headers: Record<string, string> = {},
+    ) => {
+      const id = origin === IN_WORKSPACE ? store.getWorkspaceBySlug(SLUG)?.id : store.getServerByName(SERVER)?.id;
+      const res = await request(`http://127.0.0.1:${port}`)
+        .post('/graphql')
+        .set({ Authorization: `Bearer ${credential}`, ...headers })
+        .send({ query: `mutation { ${field}(id: "${id}", ${args}) { ${select} } }` });
+      expect(res.body.errors).toBeUndefined();
+    };
+
+    it.each(TRY_IT)('names the signed-in person through $field, with a trace', async (call) => {
+      await install();
+      const { token: session, userId } = await signInTestOperator(database.db, auth);
+
+      await tryIt(call, session);
+
+      expect(lastCaller(call.method)).toEqual({ owner: `user:${userId}`, userId, ...call.origin, headers: {} });
+      expect(lastMeta(call.method)).toHaveProperty('traceparent');
+    });
+
+    it.each(TRY_IT)('names nobody through $field while forwarding is off', async (call) => {
+      await install({ forwardCaller: false });
+      const { token: session } = await signInTestOperator(database.db, auth);
+
+      await tryIt(call, session, { 'X-Run-Id': 'run-7' });
+
+      expect(downstream.received(call.method)).toHaveLength(1);
+      expect(lastMeta(call.method)).not.toHaveProperty([CALLER_META_KEY]);
+      expect(lastMeta(call.method)).not.toHaveProperty('traceparent');
+    });
+
+    it.each(TRY_IT)('names the API key $field is called with', async (call) => {
+      await install();
+
+      await tryIt(call, token);
+
+      expect(lastCaller(call.method)).toEqual({ ...(await keyCaller(token)), ...call.origin, headers: {} });
+    });
+
+    it.each([
+      { server: false, member: true },
+      { server: true, member: false },
+    ])('follows a member set to $member on a server set to $server', async ({ server, member }) => {
+      await install({ forwardCaller: server });
+      const workspace = store.getWorkspaceBySlug(SLUG);
+      const id = store.getServerByName(SERVER)?.id ?? '';
+      const members = { [id]: { enabled: true, forwardCaller: member } };
+      await store.saveWorkspace({ name: 'Team', slug: SLUG, enabled: true, ...workspace, members });
+      await manager.reconcile(store.getServers(), store.getWorkspaces());
+
+      await tryIt(CALL_WORKSPACE_TOOL, token);
+
+      expect(CALLER_META_KEY in lastMeta(McpMethod.ToolsCall)).toBe(member);
+    });
+
+    it('passes on the listed headers it came with, and keeps their values out of the activity log', async () => {
+      await install({ forwardHeaders: ['x-run-token'] });
+
+      await tryIt(CALL_SERVER_TOOL, token, { 'X-Run-Token': 'secret', 'X-Run-Id': 'run-7' });
+
+      expect(lastCaller()).toMatchObject({ headers: { 'x-run-token': 'secret' } });
+      expect(JSON.stringify(downstream.received(McpMethod.ToolsCall))).not.toContain('run-7');
+      const activity = manager.getActivity(store.getServerByName(SERVER)?.id ?? '');
+      expect(activity).toHaveLength(1);
+      expect(JSON.stringify(activity)).not.toContain('secret');
+    });
+
+    it.each(TRY_IT_READS)(
+      'asks the server again for each person through $field, however long an answer may be cached',
+      async (call) => {
+        await install();
+        const people = [
+          await signInTestOperator(database.db, auth),
+          await signInTestOperator(database.db, auth, 'other@router.test'),
+        ];
+
+        for (const { token: session } of people) {
+          await tryIt(call, session);
+        }
+
+        const callers = downstream.received(call.method).map(({ params }) => params._meta?.[CALLER_META_KEY]);
+        expect(callers).toEqual(people.map(({ userId }) => expect.objectContaining({ userId })));
+      },
+    );
   });
 
   describe('on an open /mcp', () => {

@@ -317,13 +317,16 @@ uses **explicit handles** instead:
 Every caller of a server shares one downstream connection, so a server can't tell them apart by itself. While
 `forwardCaller` is on, which it is by default, the router names the caller in `_meta` of each proxied request:
 
-- The block is `_meta["io.github.cubicecho.mcp-router/caller"]`: `owner` (`key:<id>` or `anonymous`), `keyName` and
-  `userId` when there are any, `endpoint` (`aggregate`, `server` or `workspace`), `workspace` (the slug) on a
-  workspace's endpoint, and `headers`. Its shape for a server's author is in [docs/api.md](docs/api.md#who-is-calling).
+- The block is `_meta["io.github.cubicecho.mcp-router/caller"]`: `owner` (`key:<id>`, `user:<id>` or `anonymous`),
+  `keyName` and `userId` when there are any, `endpoint` (`aggregate`, `server`, `workspace` or `ui`), `workspace` (the
+  slug) for a request through a workspace, and `headers`. Its shape for a server's author is in
+  [docs/api.md](docs/api.md#who-is-calling).
 - It goes on `tools/call`, `resources/read`, `prompts/get`, `completion/complete` and the four lists, on all three
   endpoints and both protocol eras. A merged list asks each member with the caller and the trace only, not the rest
   of the client's `_meta`. Subscriptions and `logging/setLevel` are not one caller's, so they carry none, and neither
-  do the UI's try-it calls or the router's own listings.
+  do the router's own listings.
+- The UI's try-it calls (`callServerTool` and its siblings) carry it too, with `endpoint: ui`: the signed-in person, or
+  the API key that called the mutation, and the listed headers of the `/graphql` request. The browser sends none.
 - **Only the router writes it.** One a client sends is removed from every proxied request that relays the client's
   `_meta`, with forwarding on or off. The rest of the client's `_meta` passes through.
 - `headers` holds the client request headers named in `forwardHeaders` (`x-agent-id` and `x-run-id` at first). Their
@@ -335,7 +338,8 @@ Every caller of a server shares one downstream connection, so a server can't tel
 - A workspace member's `forwardCaller` and `forwardHeaders` replace the server's; left out, they follow it. All of it
   is read per request, so an edit applies to the next one without a restart.
 - The SDK client caches `resources/read` by URI, and lists per connection, which would hand one caller another's
-  answer. For a server that is told its caller, a read bypasses that cache and a 1:1 list refreshes it.
+  answer. For a server that is told its caller, a read (a try-it one included) bypasses that cache and a 1:1 list
+  refreshes it.
 - On an open `/mcp` a key is optional, but one that is sent still names its caller. One that does not hold leaves the
   request `anonymous`; nobody is refused.
 
@@ -871,5 +875,5 @@ Design notes and the mDNS convention are in `@cubicecho/mcp-discovery`'s SPECS.m
   key read on an open `/mcp`.
 - [x] C3 Trace context passed on, or started (`gateway/trace-context.ts`).
 - [ ] C4 `listAll*` in agent-mcp-pool take `_meta`, so `gateway/paged-lists.ts` can go.
-- [ ] C5 A caller on the UI's try-it calls.
+- [x] C5 A caller on the UI's try-it calls.
 - [ ] C6 OpenTelemetry spans of the router's own.

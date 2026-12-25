@@ -17,6 +17,8 @@ export const EndpointKind = {
   Server: 'server',
   /** `/mcp/w/<slug>`, a workspace's members merged. */
   Workspace: 'workspace',
+  /** The router's own API, for a try-it call: the UI's, or the same mutation made with an API key. */
+  Ui: 'ui',
 } as const;
 /** One of the {@link EndpointKind} values. */
 export type EndpointKind = (typeof EndpointKind)[keyof typeof EndpointKind];
@@ -24,7 +26,7 @@ export type EndpointKind = (typeof EndpointKind)[keyof typeof EndpointKind];
 /** Which endpoint a request came in by. */
 export interface EndpointOrigin {
   endpoint: EndpointKind;
-  /** The workspace's slug, for a workspace's endpoint. */
+  /** The workspace's slug, for a workspace's endpoint and for a try-it call made through one. */
   workspace?: string;
 }
 
@@ -36,11 +38,11 @@ export interface CallerForwarding extends EndpointOrigin {
 
 /** Who made a request, as a server reads it under {@link CALLER_META_KEY}. */
 export interface CallerContext extends EndpointOrigin {
-  /** `key:<id>` for an API key, or `anonymous`. */
+  /** `key:<id>` for an API key, `user:<id>` for a person signed in to the UI, or `anonymous`. */
   owner: string;
   /** The API key's name. */
   keyName?: string;
-  /** The person the key belongs to. */
+  /** The person the key belongs to, or who is signed in. */
   userId?: string;
   /** The allow-listed headers the client sent. Their values are the client's own claims. */
   headers: Record<string, string>;

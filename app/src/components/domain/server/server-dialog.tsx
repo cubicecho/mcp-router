@@ -525,7 +525,7 @@ export function ServerDialog({ open, onOpenChange, server }: ServerDialogProps) 
                 form={form}
                 name="forwardCaller"
                 label="Tell the server who is calling"
-                description="Sends the API key's name, its user, the workspace and a trace id with every request, but never the key itself. Turn this off for a server you don't want to have them."
+                description="Sends the API key's name, its user, the workspace and a trace id with every request, but never the key itself. A call you try here sends your user id. Turn this off for a server you don't want to have them."
               />
               <TextareaField
                 form={form}

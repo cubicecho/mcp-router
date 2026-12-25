@@ -304,7 +304,8 @@ process contributes nothing until it does, so reconnect after it wakes to pick t
   the 2025 session whose call asked for it, and declined for a 2026-07-28 call. Sampling and roots are not
   proxied yet
 - Servers are told who is calling: each proxied request names the API key, its owner and the workspace, and carries the
-  client's trace. See [Who is calling](docs/api.md#who-is-calling)
+  client's trace. A call from the UI's try-it panels names the person signed in. See
+  [Who is calling](docs/api.md#who-is-calling)
 - A sign-in (OIDC, or an account set up with a setup code) for the UI, and API keys for MCP clients and agents
 - Config lives in Postgres (`DATABASE_URL`), migrated on every boot. A router upgraded from the file-based
   config imports `DATA_DIR/config` on its first boot and renames the files `*.imported`
@@ -398,8 +399,8 @@ endpoints are in [docs/api.md](docs/api.md).
   travel in cleartext. Put it behind a TLS-terminating reverse proxy (Caddy, nginx, Traefik) if it must be
   reachable remotely, and otherwise bind it to localhost or a private network.
 - **Servers learn who is calling.** Each one gets the id and name of the API key, its owner's id, the workspace and the
-  client headers on its list, never the key. Turn off **Tell the server who is calling** for a remote server that
-  should not have them.
+  client headers on its list, never the key. A try-it call from the UI sends the id of the person signed in.
+  Turn off **Tell the server who is calling** for a remote server that should not have them.
 - Installed servers run as child processes of the router with the env vars you configure. Installing a
   server means running its code with access to those secrets. Install packages you trust.
 - **The Activity tab keeps recent request and response bodies in memory.** For debugging, the router keeps

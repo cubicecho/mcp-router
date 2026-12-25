@@ -1,6 +1,8 @@
 import type { McpServer } from '@cubicecho/mcp-host';
 import { CallVia, ErrorCode, type StoredWorkspace, workspaceFileSchema } from '@mcp-router/shared';
 import { afterEach, describe, expect, it } from 'vitest';
+import { requestCaller } from '../../core/request-caller.ts';
+import { EndpointKind, type RequestSource } from '../caller-context.ts';
 import { workspaceInstanceKey } from '../instance-key.ts';
 import { McpMethod } from '../mcp-method.ts';
 import { NameKind } from '../naming.ts';
@@ -38,6 +40,9 @@ const acme = (members: Record<string, unknown>): StoredWorkspace =>
  */
 const inAcme = (name: string): string => workspaceInstanceKey(acme({}).id, testId(name));
 
+/** A call from nobody, with no headers. Who is named to the server is tested in `caller-forwarding.test.ts`. */
+const NOBODY: RequestSource = { caller: requestCaller(undefined), headers: {} };
+
 let gateway: GatewayHarness | undefined;
 
 afterEach(async () => {
@@ -47,7 +52,11 @@ afterEach(async () => {
 
 describe('locateOnServer', () => {
   it('places every call on the server, under the name as given', () => {
-    expect(locateOnServer(testId('a'))(NameKind.Tool, 'b__echo')).toEqual({ key: testId('a'), target: 'b__echo' });
+    expect(locateOnServer(testId('a'))(NameKind.Tool, 'b__echo')).toEqual({
+      key: testId('a'),
+      target: 'b__echo',
+      origin: { endpoint: EndpointKind.Ui },
+    });
   });
 });
 
@@ -61,6 +70,7 @@ describe('locateInWorkspace', () => {
     expect(locate(NameKind.Resource, 'a__note://a')).toEqual({
       key: inAcme('a'),
       target: 'note://a',
+      origin: { endpoint: EndpointKind.Ui, workspace: 'acme' },
     });
   });
 
@@ -84,7 +94,7 @@ describe('try-it calls', () => {
     gateway = await startGateway({ a: surfaces }, [workspace]);
     const request = { name: 'a__echo', arguments: { msg: 'hi' } };
 
-    const result = await callUiTool(gateway.manager, locateInWorkspace(workspace, gateway.servers), request);
+    const result = await callUiTool(gateway.manager, locateInWorkspace(workspace, gateway.servers), request, NOBODY);
 
     expect(result.content).toEqual([{ type: 'text', text: 'echoed' }]);
     expect(gateway.manager.getActivity(inAcme('a'))).toEqual([
@@ -103,8 +113,8 @@ describe('try-it calls', () => {
     gateway = await startGateway({ a: surfaces });
     const locate = locateOnServer(testId('a'));
 
-    const read = await readUiResource(gateway.manager, locate, { uri: 'note://a' });
-    const prompt = await getUiPrompt(gateway.manager, locate, { name: 'greet', arguments: {} });
+    const read = await readUiResource(gateway.manager, locate, { uri: 'note://a' }, NOBODY);
+    const prompt = await getUiPrompt(gateway.manager, locate, { name: 'greet', arguments: {} }, NOBODY);
 
     expect(read.contents).toEqual([{ uri: 'note://a', text: 'hello' }]);
     expect(prompt.messages).toHaveLength(1);
@@ -118,7 +128,7 @@ describe('try-it calls', () => {
     gateway = await startGateway({ a: surfaces });
 
     await expect(
-      readUiResource(gateway.manager, locateOnServer(testId('a')), { uri: 'note://missing' }),
+      readUiResource(gateway.manager, locateOnServer(testId('a')), { uri: 'note://missing' }, NOBODY),
     ).rejects.toMatchObject({
       code: ErrorCode.UpstreamFailed,
       message: 'Resource "note://missing" failed to read',
@@ -133,7 +143,7 @@ describe('try-it calls', () => {
     await gateway.manager.reconcile([remoteConfig('a', UNREACHABLE_URL, { enabled: false })]);
 
     await expect(
-      callUiTool(gateway.manager, locateOnServer(testId('a')), { name: 'echo', arguments: {} }),
+      callUiTool(gateway.manager, locateOnServer(testId('a')), { name: 'echo', arguments: {} }, NOBODY),
     ).rejects.toMatchObject({
       code: ErrorCode.NotFound,
       message: expect.stringContaining('Server "a" is disabled'),

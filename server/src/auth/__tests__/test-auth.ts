@@ -41,20 +41,18 @@ export interface TestOperator {
 export const TEST_ADMIN_EMAIL = 'admin@router.test';
 
 /**
- * Signs the test admin in, making the account the first time.
+ * Signs an admin in, making the account the first time.
  *
  * @param db - The test database.
  * @param auth - The auth instance.
+ * @param [email] - Whose account.
  * @returns The session.
  */
-export async function signInTestOperator(db: DB, auth: Auth): Promise<TestOperator> {
-  const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, TEST_ADMIN_EMAIL));
+export async function signInTestOperator(db: DB, auth: Auth, email = TEST_ADMIN_EMAIL): Promise<TestOperator> {
+  const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, email));
   const [made] = existing
     ? [existing]
-    : await db
-        .insert(users)
-        .values({ email: TEST_ADMIN_EMAIL, name: 'Test admin', role: Role.Admin })
-        .returning({ id: users.id });
+    : await db.insert(users).values({ email, name: 'Test admin', role: Role.Admin }).returning({ id: users.id });
   const userId = made?.id ?? '';
   const { internalAdapter } = await auth.$context;
   const { token } = await internalAdapter.createSession(userId);

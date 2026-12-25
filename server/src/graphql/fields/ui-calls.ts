@@ -2,7 +2,9 @@ import { promptGetRequestSchema, resourceReadRequestSchema, toolCallRequestSchem
 import { GraphQLJSON, GraphQLUUID } from '@vantreeseba/drizzle-graphql';
 import { type GraphQLFieldConfigArgumentMap, type GraphQLFieldConfigMap, GraphQLNonNull, GraphQLString } from 'graphql';
 import type { Context } from '../../core/context.ts';
+import { requestCallerOf } from '../../core/request-caller.ts';
 import { parseOrThrow } from '../../core/validation.ts';
+import type { RequestSource } from '../../gateway/caller-context.ts';
 import {
   callUiTool,
   getUiPrompt,
@@ -87,6 +89,17 @@ const SERVER_NAMING = 'as the server names it';
 const WORKSPACE_NAMING = 'prefixed `<server>__` as the workspace aggregate names it';
 
 /**
+ * Says who makes a call, for a server that is told its caller.
+ *
+ * @param ctx - The request.
+ * @returns The person or key behind it, and its headers.
+ */
+const sourceOf = (ctx: Context): RequestSource => ({
+  caller: requestCallerOf(ctx),
+  headers: Object.fromEntries(ctx.headers),
+});
+
+/**
  * Calls a tool and reads its result into `McpToolResult`.
  *
  * @param ctx - The request.
@@ -96,7 +109,7 @@ const WORKSPACE_NAMING = 'prefixed `<server>__` as the workspace aggregate names
  */
 async function toolResult(ctx: Context, locate: LocateUiCall, args: ToolArgs) {
   const request = parseOrThrow(toolCallRequestSchema, { name: args.tool, arguments: args.arguments ?? {} }, 'Call');
-  const result = await callUiTool(ctx.manager, locate, request);
+  const result = await callUiTool(ctx.manager, locate, request, sourceOf(ctx));
   return {
     content: Array.isArray(result.content) ? result.content : [],
     structuredContent: result.structuredContent ?? null,
@@ -114,7 +127,7 @@ async function toolResult(ctx: Context, locate: LocateUiCall, args: ToolArgs) {
  */
 async function resourceResult(ctx: Context, locate: LocateUiCall, args: ResourceArgs) {
   const request = parseOrThrow(resourceReadRequestSchema, { uri: args.uri }, 'Read');
-  const result = await readUiResource(ctx.manager, locate, request);
+  const result = await readUiResource(ctx.manager, locate, request, sourceOf(ctx));
   return { contents: result.contents };
 }
 
@@ -132,7 +145,7 @@ async function promptResult(ctx: Context, locate: LocateUiCall, args: PromptArgs
     { name: args.prompt, arguments: args.arguments ?? {} },
     'Prompt',
   );
-  const result = await getUiPrompt(ctx.manager, locate, request);
+  const result = await getUiPrompt(ctx.manager, locate, request, sourceOf(ctx));
   return { description: result.description ?? null, messages: result.messages };
 }
 

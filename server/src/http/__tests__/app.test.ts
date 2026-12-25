@@ -287,14 +287,14 @@ describe('the management API over /graphql', () => {
       `mutation { readServerResource(id: "${serverIdOf(store, 'hosted')}", uri: "file:///a.txt") { contents } }`,
     );
     expect(read.data.readServerResource.contents[0]).toMatchObject({ uri: 'file:///a.txt', text: 'hello' });
-    expect(readResource).toHaveBeenCalledWith({ uri: 'file:///a.txt' });
+    expect(readResource).toHaveBeenCalledWith(expect.objectContaining({ uri: 'file:///a.txt' }), expect.anything());
 
     const got = await gql(
       `mutation($args: JSON) { getServerPrompt(id: "${serverIdOf(store, 'hosted')}", prompt: "greet", arguments: $args) { description messages } }`,
       { args: { topic: 'weather' } },
     );
     expect(got.data.getServerPrompt.description).toBe('prompt greet');
-    expect(getPrompt).toHaveBeenCalledWith({ name: 'greet', arguments: { topic: 'weather' } });
+    expect(getPrompt).toHaveBeenCalledWith(expect.objectContaining({ name: 'greet', arguments: { topic: 'weather' } }));
 
     // Both UI invocations land in the activity log, newest first.
     const entries = manager.getActivity(serverIdOf(store, 'hosted'));
@@ -386,14 +386,14 @@ describe('the management API over /graphql', () => {
       `mutation { callWorkspaceTool(id: "${workspaceIdOf(store, 'team')}", tool: "hosted__echo", arguments: { a: 1 }) { content isError } }`,
     );
     expect(called.data.callWorkspaceTool).toEqual({ content: [{ type: 'text', text: 'boom' }], isError: true });
-    expect(callTool).toHaveBeenCalledWith({ name: 'echo', arguments: { a: 1 } });
+    expect(callTool).toHaveBeenCalledWith(expect.objectContaining({ name: 'echo', arguments: { a: 1 } }));
 
     // A downstream that throws is UPSTREAM_FAILED, logged with the thrown message.
     const read = await gql(
       `mutation { readWorkspaceResource(id: "${workspaceIdOf(store, 'team')}", uri: "hosted__file:///a.txt") { contents } }`,
     );
     expect(read.errors[0].extensions.code).toBe(ErrorCode.UpstreamFailed);
-    expect(readResource).toHaveBeenCalledWith({ uri: 'file:///a.txt' });
+    expect(readResource).toHaveBeenCalledWith(expect.objectContaining({ uri: 'file:///a.txt' }), expect.anything());
 
     // A name that resolves to no member is the caller's error, and is not logged anywhere.
     const unknown = await gql(
