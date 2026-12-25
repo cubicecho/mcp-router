@@ -7,9 +7,13 @@ import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestAuth, TEST_ROUTER_URL } from '../../auth/__tests__/test-auth.ts';
 import type { Auth } from '../../auth/better-auth.ts';
+import { IMPORTED_KEY_OWNER, ImportedFrom, importToken } from '../../auth/keys.ts';
 import type { ConfigStore } from '../../config/store.ts';
 import { createTestDb, createTestStore, resetTestDb } from '../../db/__tests__/test-db.ts';
 import type { Database } from '../../db/client.ts';
+import { accounts } from '../../db/tables/accounts.ts';
+import { apikeys } from '../../db/tables/apikeys.ts';
+import { sessions } from '../../db/tables/sessions.ts';
 import { GatewayManager } from '../../gateway/manager.ts';
 import { reconcileOnChange } from '../../gateway/reconcile.ts';
 import { createApp } from '../../http/app.ts';
@@ -179,6 +183,7 @@ describe('roles', () => {
       'mutation { updateSetting(set: { maxSessions: 9 }, where: { id: { eq: 1 } }) { id } }',
       '{ people { id } }',
       `mutation { setUserRole(userId: "${userId}", role: admin) { id } }`,
+      `mutation { deleteUser(userId: "${userId}") }`,
     ]) {
       expect(await codeOf(query, user)).toBe(ErrorCode.Forbidden);
       expect(await codeOf(query, scoped)).toBe(ErrorCode.Forbidden);
@@ -224,5 +229,65 @@ describe('roles', () => {
     expect(await codeOf(`mutation { setUserRole(userId: "${adminId}", role: user) { id } }`, admin)).toBe(
       ErrorCode.Conflict,
     );
+  });
+
+  describe('deleting an account', () => {
+    const deletes = (id: string) => `mutation { deleteUser(userId: "${id}") }`;
+    const NOBODY = '00000000-0000-4000-8000-00000000dead';
+
+    it('takes the person’s sessions, provider links, sign-in links and keys with it, and nobody else’s', async () => {
+      const [adminId, userId] = [await idOf(admin), await idOf(user)];
+      const { internalAdapter } = await auth.$context;
+      await internalAdapter.linkAccount({ userId, providerId: 'oidc', accountId: 'subject-1' });
+      await importToken(database.db, 'an-old-router-token-0123456789', ImportedFrom.Env);
+      const [theirKey, adminKey] = [await makeKey(user, false), await makeKey(admin, false)];
+      const link = (await gql('mutation { createSignInLink { token } }', user)).data.createSignInLink.token;
+      expect(await codeOf('{ servers { id } }', theirKey)).toBeUndefined();
+
+      expect((await gql(deletes(userId), admin)).data.deleteUser).toBe(true);
+
+      expect(await codeOf('{ me { id } }', user)).toBe(ErrorCode.Unauthenticated);
+      expect(await codeOf('{ servers { id } }', theirKey)).toBe(ErrorCode.Unauthenticated);
+      expect(await codeOf(`mutation { spendSignInLink(token: "${link}") { token } }`)).toBe(ErrorCode.BadUserInput);
+      expect(await codeOf('{ servers { id } }', adminKey)).toBeUndefined();
+      expect((await gql('{ people { id } }', admin)).data.people).toEqual([{ id: adminId }]);
+      expect(await database.db.select().from(accounts)).toEqual([]);
+      const sessionOwners = await database.db.select({ userId: sessions.userId }).from(sessions);
+      expect(sessionOwners).toEqual([{ userId: adminId }]);
+      const keyOwners = await database.db.select({ owner: apikeys.referenceId }).from(apikeys);
+      expect(keyOwners.map(({ owner }) => owner).sort()).toEqual([adminId, IMPORTED_KEY_OWNER].sort());
+    });
+
+    it('takes the person’s keys when their id is written in uppercase', async () => {
+      const theirKey = await makeKey(user, false);
+      const uppercaseId = (await idOf(user)).toUpperCase();
+
+      expect((await gql(deletes(uppercaseId), admin)).data.deleteUser).toBe(true);
+
+      expect(await codeOf('{ servers { id } }', theirKey)).toBe(ErrorCode.Unauthenticated);
+    });
+
+    it('refuses the last admin and changes nothing', async () => {
+      const scoped = await makeKey(admin, true);
+      expect(await codeOf(deletes(await idOf(admin)), admin)).toBe(ErrorCode.Conflict);
+      expect(await codeOf('mutation { reloadConfig { reloaded } }', admin)).toBeUndefined();
+      expect(await codeOf('mutation { reloadConfig { reloaded } }', scoped)).toBeUndefined();
+    });
+
+    it('lets an admin delete their own account while there is another', async () => {
+      const [adminId, userId] = [await idOf(admin), await idOf(user)];
+      await gql(`mutation { setUserRole(userId: "${userId}", role: admin) { id } }`, admin);
+      expect((await gql(deletes(adminId), admin)).data.deleteUser).toBe(true);
+      expect(await codeOf('{ me { id } }', admin)).toBe(ErrorCode.Unauthenticated);
+      expect(await codeOf(deletes(userId), user)).toBe(ErrorCode.Conflict);
+    });
+
+    it('answers NOT_FOUND for an id with no account', async () => {
+      expect(await codeOf(deletes(NOBODY), admin)).toBe(ErrorCode.NotFound);
+    });
+
+    it('refuses a caller who is signed out', async () => {
+      expect(await codeOf(deletes(await idOf(user)))).toBe(ErrorCode.Unauthenticated);
+    });
   });
 });

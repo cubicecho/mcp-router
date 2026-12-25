@@ -110,3 +110,14 @@ these are the ones met while working on the code.
 - **Avoid it by:** running the container with `network_mode: host` when testing
   discovery (and reaching Postgres on a published port).
 - **Where:** `docker-compose.yml`, `server/src/discovery/`
+
+## An id argument compared with a text column
+
+- **Symptom:** a query by a person's id finds their account but none of their API keys,
+  with no error.
+- **Cause:** the `UUID` scalar accepts an id in uppercase and passes it on unchanged. A
+  `uuid` column (`users.id`) matches it in any case, but `apikeys.reference_id` is text,
+  so it matches only the lowercase form Postgres prints.
+- **Avoid it by:** reading the account first and comparing `reference_id` with the row's
+  own `id`, never with the argument.
+- **Where:** `server/src/db/tables/apikeys.ts`, `server/src/auth/admin.ts`

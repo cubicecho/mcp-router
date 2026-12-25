@@ -53,6 +53,7 @@ curl -s http://localhost:3000/graphql \
 | The signed-in person | `me` | a session |
 | Sessions | `getSession`, `listSessions`, `signOut`, `revokeSession(token)`, `revokeSessions`, `revokeOtherSessions` | a session |
 | API keys | `apiKeys`, `createApiKey(name, expiresInDays)`, `revokeApiKey(id)` | a session |
+| Everyone with an account: list them, change a role, delete one | `people`, `setUserRole(userId, role)`, `deleteUser(userId)` | an admin's session |
 
 `setUp` and `spendSignInLink` answer `{ token, userId }`: `token` is the new session's bearer token. `setUp` needs
 the setup code (`SETUP_CODE`, or the one in the boot log) unless `OPEN_SETUP` is on. `authConfig.setup` is
@@ -64,11 +65,16 @@ spending a link are throttled per address.
 that is left out `expiresInDays` never expires. `apiKeys` lists the key `MCP_ROUTER_API_KEY` sets with
 `fromEnvironment: true`; `revokeApiKey` refuses it with `CONFLICT`, since the variable sets it.
 
+`deleteUser(userId)` deletes a person's account with their sessions, provider links and API keys, and answers `true`.
+It refuses the last admin with `CONFLICT`, and answers `NOT_FOUND` for an id with no account. Someone a provider still
+lets in can sign in again and get a new account, so remove them at the provider first.
+
 **Who may call what.** The caller comes from the credential: a session is the operator, an API key an agent, neither
 nobody. An agent reads and uses what is there, without the servers' credentials, as a user does. An admin, or a key an
 admin made with `canManage`, or the key `MCP_ROUTER_API_KEY` sets (for a service such as ai-router that runs the
 router headless), manages servers and workspaces. Only an admin, signed in, edits settings,
-providers and people (`people`, `setUserRole`); only a person manages keys, their own or, for an admin, everyone's.
+providers and people (`people`, `setUserRole`, `deleteUser`); only a person manages keys, their own or, for an admin,
+everyone's.
 
 A workspace's try-it calls take the name its aggregate shows (`<server>__<tool>`) and run on that member's own
 instance, with the workspace's overrides. Every try-it call is recorded in the activity log.

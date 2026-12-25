@@ -619,6 +619,19 @@ export function useSetUserRole() {
 }
 
 /**
+ * Deletes a person's account.
+ *
+ * @returns The mutation; takes the person's id, and invalidates every sign-in query and the API keys.
+ */
+export function useDeleteUser() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (userId: string) => api.deleteUser(userId),
+    onSuccess: () => invalidate(queryKeys.auth, queryKeys.apiKeys),
+  });
+}
+
+/**
  * Lists the operator's API keys.
  *
  * @returns The query; `data` is every key, without its secret.

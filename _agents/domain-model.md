@@ -120,7 +120,8 @@ refuses that at a public address. Owner: server-kit's setup gate, wired in
 stateDiagram-v2
   [*] --> made: created from a session (shown once), or imported at boot
   made --> used: presented as Bearer or x-api-key
-  used --> revoked: revoked in Settings
+  made --> revoked: revoked in Settings, or its owner's account is deleted
+  used --> revoked: revoked in Settings, or its owner's account is deleted
   revoked --> [*]
 ```
 
@@ -147,6 +148,7 @@ What always holds, and the code that enforces it.
 | The system shall never send a server the header a caller's credential came in. | `shared/src/config.ts::forwardHeadersSchema` (refuses `CREDENTIAL_HEADERS`) |
 | The system shall gate every write that runs a command on the host behind `canManage`. | `server/src/core/context.ts` (`canManage`), `server/src/graphql/permissions.ts` |
 | The system shall refuse to boot unless `DATABASE_URL` is a `postgres://` URL and the database is Postgres 18 or later. | server-kit's `prepareDatabase`, called from `server/src/index.ts` |
+| Once the router is set up, the system shall refuse to demote or delete the last admin. | `server/src/auth/admin.ts::setUserRole`, `server/src/auth/admin.ts::deleteUser`, under one advisory lock |
 | A spawned child shall receive only the pool's `MINIMAL_CHILD_ENV` allowlist plus its configured env, never the router's `process.env`. | `server/src/gateway/manager.ts` (`childEnv: MINIMAL_CHILD_ENV`) |
 
 ## Glossary

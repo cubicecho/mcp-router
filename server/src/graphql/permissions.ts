@@ -168,5 +168,6 @@ export const permissions: PermissionsMap = {
     createApiKey: isOperator,
     revokeApiKey: isOperator,
     setUserRole: isAdmin,
+    deleteUser: isAdmin,
   },
 };

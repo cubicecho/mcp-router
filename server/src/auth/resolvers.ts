@@ -20,7 +20,7 @@ import { type Context, PEOPLE_ONLY } from '../core/context.ts';
 import { parseOrThrow } from '../core/validation.ts';
 import { Role, users } from '../db/tables/users.ts';
 import { handField } from '../graphql/hand-field.ts';
-import { setUserRole } from './admin.ts';
+import { deleteUser, setUserRole } from './admin.ts';
 import { AuthFlow } from './flows.ts';
 import { type ApiKeySummary, createKey, type KeyAccess, listKeys, revokeKey } from './keys.ts';
 
@@ -227,6 +227,11 @@ interface RoleArgs {
   role: Role;
 }
 
+/** The arguments of `deleteUser`. */
+interface DeleteUserArgs {
+  userId: string;
+}
+
 /**
  * The sign-in queries: how to sign in, and who is signed in.
  *
@@ -346,6 +351,17 @@ export function authMutations(): GraphQLFieldConfigMap<unknown, Context> {
       description: 'Gives a person a role. Only for an admin. CONFLICT for demoting the last one.',
       args: { userId: { type: new GraphQLNonNull(GraphQLUUID) }, role: { type: required(RoleType) } },
       resolve: ({ userId, role }, ctx) => setUserRole(ctx.db, userId, role),
+    }),
+    deleteUser: handField<DeleteUserArgs>({
+      type: required(GraphQLBoolean),
+      description:
+        "Deletes a person's account, with their sessions and API keys. Only for an admin. CONFLICT for the last one. " +
+        'Someone a provider still lets in can sign in again and get a new account, so remove them there first.',
+      args: { userId: { type: new GraphQLNonNull(GraphQLUUID) } },
+      resolve: async ({ userId }, ctx) => {
+        await deleteUser(ctx.db, userId);
+        return true;
+      },
     }),
     revokeApiKey: handField<RevokeArgs>({
       type: required(GraphQLBoolean),

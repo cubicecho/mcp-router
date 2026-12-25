@@ -3,6 +3,7 @@ import { conflict, notFound } from '@cubicecho/server-kit/graphql';
 import { and, asc, eq, exists, ne, sql } from 'drizzle-orm';
 import type { DB } from '../db/client.ts';
 import { accounts } from '../db/tables/accounts.ts';
+import { apikeys } from '../db/tables/apikeys.ts';
 import { sessions } from '../db/tables/sessions.ts';
 import { Role, type User, users } from '../db/tables/users.ts';
 
@@ -35,6 +36,24 @@ async function lockAdmin(tx: Transaction): Promise<void> {
 async function hasAdmin(tx: Transaction): Promise<boolean> {
   const [admin] = await tx.select({ id: users.id }).from(users).where(eq(users.role, Role.Admin)).limit(1);
   return admin !== undefined;
+}
+
+/**
+ * Refuses to go on when a person is the only admin.
+ *
+ * @param tx - The transaction, holding the admin lock.
+ * @param userId - The person about to stop being an admin.
+ * @throws CONFLICT when nobody else is one.
+ */
+async function requireOtherAdmin(tx: Transaction, userId: string): Promise<void> {
+  const [other] = await tx
+    .select({ id: users.id })
+    .from(users)
+    .where(and(eq(users.role, Role.Admin), ne(users.id, userId)))
+    .limit(1);
+  if (other === undefined) {
+    throw conflict('Someone has to be the admin. Make another person an admin first.');
+  }
 }
 
 /**
@@ -159,16 +178,38 @@ export async function setUserRole(db: DB, userId: string, role: Role): Promise<U
       throw notFound(`No user with id "${userId}".`);
     }
     if (role !== Role.Admin) {
-      const [other] = await tx
-        .select({ id: users.id })
-        .from(users)
-        .where(and(eq(users.role, Role.Admin), ne(users.id, userId)))
-        .limit(1);
-      if (other === undefined) {
-        throw conflict('Someone has to be the admin. Make another person an admin first.');
-      }
+      await requireOtherAdmin(tx, userId);
     }
     const [updated] = await tx.update(users).set({ role }).where(eq(users.id, userId)).returning();
     return updated ?? user;
+  });
+}
+
+/**
+ * Deletes a person's account, with their sessions, provider links and API keys, which stop working on their next
+ * request.
+ *
+ * @param db - The database.
+ * @param userId - The person.
+ * @throws NOT_FOUND for nobody.
+ * @throws CONFLICT for the last admin.
+ *
+ * @remarks
+ * Someone a provider still lets in gets a new account when they sign in again.
+ */
+export async function deleteUser(db: DB, userId: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    await lockAdmin(tx);
+    const [user] = await tx.select({ id: users.id, role: users.role }).from(users).where(eq(users.id, userId));
+    if (user === undefined) {
+      throw notFound(`No user with id "${userId}".`);
+    }
+    if (user.role === Role.Admin) {
+      await requireOtherAdmin(tx, userId);
+    }
+    // Sessions and provider links cascade from the account. A key's `reference_id` is no foreign key,
+    // but text that holds the id as the account's row prints it.
+    await tx.delete(apikeys).where(eq(apikeys.referenceId, user.id));
+    await tx.delete(users).where(eq(users.id, userId));
   });
 }
