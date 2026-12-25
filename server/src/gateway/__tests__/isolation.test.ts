@@ -1,4 +1,3 @@
-import { setTimeout as sleep } from 'node:timers/promises';
 import type { CallToolResult, McpServer } from '@cubicecho/mcp-host';
 import { BOTH_ERAS, type Client } from '@cubicecho/mcp-host/testing';
 import {
@@ -8,7 +7,7 @@ import {
   type StoredServer,
   settingsFileSchema,
 } from '@mcp-router/shared';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { registerAggregate } from '../aggregate-proxy.ts';
 import { PROXY_CAPABILITIES } from '../capability.ts';
 import { registerDirect } from '../direct-proxy.ts';
@@ -33,6 +32,7 @@ const BROWSER = testId('browser');
 const cleanups: (() => Promise<void>)[] = [];
 
 afterEach(async () => {
+  vi.useRealTimers();
   for (const cleanup of cleanups.splice(0).reverse()) {
     await cleanup();
   }
@@ -196,13 +196,18 @@ describe('GatewayManager session handles', () => {
   });
 
   it('closes a handle and its downstream session after the idle timeout', async () => {
-    const { manager, remote } = await startBrowser({}, { handleIdleTimeoutMs: 50 });
+    const handleIdleTimeoutMs = 50;
+    const { manager, remote } = await startBrowser({}, { handleIdleTimeoutMs });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const handle = await manager.openHandle(BROWSER, ALICE);
     await callOn(manager, handle, 'recall');
+    expect(remote.openSessions()).toBe(1);
 
-    await sleep(100);
+    vi.advanceTimersByTime(handleIdleTimeoutMs);
+    // Real timers again: `expect.poll` advances fake ones on every try.
+    vi.useRealTimers();
 
-    await expect.poll(() => remote.openSessions()).toBe(0);
+    await expect.poll(() => remote.openSessions(), { timeout: 20_000 }).toBe(0);
     await expect(callOn(manager, handle, 'recall')).rejects.toThrow(HandleError);
   });
 
