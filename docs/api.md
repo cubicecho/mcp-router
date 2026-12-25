@@ -143,8 +143,10 @@ It comes with `tools/call`, `resources/read`, `prompts/get`, `completion/complet
 Subscriptions, `logging/setLevel` and the lists the router's own UI shows carry no caller.
 
 A call from the UI's try-it panels says `"endpoint": "ui"`, with `workspace` when it was made in one, and names the
-person signed in: `owner` is `user:<id>`, and there is no `keyName`. Its `headers` are empty, since the browser sends none
-of the listed ones. The same mutations called with an API key say `"ui"` too, but name the key and pass on its headers.
+person signed in: `owner` is `user:<id>`, and there is no `keyName`. Its `headers` hold the listed
+headers the UI's own request carries: none for the default list, but `user-agent`, or an `x-forwarded-for` from a reverse
+proxy, arrives if you list it. The same mutations called with an API key say `"ui"` too, but name the key and pass on
+the listed headers of that request.
 
 - **Trust it only from the router.** The router removes a caller block a client sends, so a client can't pretend to be
   someone else through it. Anyone who reaches your server some other way can send whatever they like. Give the

@@ -326,7 +326,8 @@ Every caller of a server shares one downstream connection, so a server can't tel
   of the client's `_meta`. Subscriptions and `logging/setLevel` are not one caller's, so they carry none, and neither
   do the router's own listings.
 - The UI's try-it calls (`callServerTool` and its siblings) carry it too, with `endpoint: ui`: the signed-in person, or
-  the API key that called the mutation, and the listed headers of the `/graphql` request. The browser sends none.
+  the API key that called the mutation, and the listed headers of the `/graphql` request. From the UI
+  that is none for the default list.
 - **Only the router writes it.** One a client sends is removed from every proxied request that relays the client's
   `_meta`, with forwarding on or off. The rest of the client's `_meta` passes through.
 - `headers` holds the client request headers named in `forwardHeaders` (`x-agent-id` and `x-run-id` at first). Their
